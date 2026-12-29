@@ -278,6 +278,38 @@
     background: rgba(201, 169, 110, 0.62);
   }
 
+  .admin-shell,
+  .admin-shell *,
+  .admin-scrollbar {
+    color-scheme: light;
+    scrollbar-color: rgba(112, 128, 144, 0.35) transparent;
+    scrollbar-width: thin;
+  }
+  .admin-shell::-webkit-scrollbar,
+  .admin-shell *::-webkit-scrollbar,
+  .admin-scrollbar::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .admin-shell::-webkit-scrollbar-track,
+  .admin-shell *::-webkit-scrollbar-track,
+  .admin-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .admin-shell::-webkit-scrollbar-thumb,
+  .admin-shell *::-webkit-scrollbar-thumb,
+  .admin-scrollbar::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background-color: rgba(112, 128, 144, 0.38);
+    background-clip: content-box;
+  }
+  .admin-shell::-webkit-scrollbar-thumb:hover,
+  .admin-shell *::-webkit-scrollbar-thumb:hover,
+  .admin-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(80, 100, 118, 0.58);
+  }
+
   .theme-transition { @apply transition-colors duration-200; }
 
   .gradient-text {

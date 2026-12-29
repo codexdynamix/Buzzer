@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminAPI } from '@/services/apiService';
 import { userManagementService } from '@/services/admin';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/context/AuthContext';
-import { Shield, UserPlus, Trash2, Edit, RefreshCw, Ban, Clock3, Search, UserRound, ShieldCheck, Users } from 'lucide-react';
+import { Shield, UserPlus, Trash2, Edit, RefreshCw, Ban, Clock3, Search, UserRound, ShieldCheck, Users, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -54,6 +54,9 @@ type UserTimeline = {
   timeline: Array<{ id: string; type: string; timestamp: string; summary: string; status: string }>;
 };
 
+type AccountFilter = 'all' | 'customers' | 'staff' | 'needs-attention';
+type AccountSort = 'newest' | 'oldest' | 'name';
+
 const ROLE_LABELS: Record<StaffRole, string> = {
   superadmin: 'Super Admin',
   operations: 'Operations & CRM',
@@ -69,6 +72,10 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [accessFilter, setAccessFilter] = useState<AccountFilter>('all');
+  const [sortBy, setSortBy] = useState<AccountSort>('newest');
+  const [pageSize, setPageSize] = useState<number>(25);
+  const [currentPage, setCurrentPage] = useState<number>(1);
   const [newAdminEmail, setNewAdminEmail] = useState<string>('');
   const [newAdminRole, setNewAdminRole] = useState<StaffRole | ''>('');
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
@@ -190,41 +197,63 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
     }
   }, [isLoading, searchParams, setSearchParams, users]);
   
-  const filteredUsers = users.filter(user => 
-    user.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    user.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    user.phoneNumber?.includes(searchQuery)
-  );
+  const filteredUsers = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    const matchesAccess = (account: User) => {
+      if (accessFilter === 'staff') return isStaffRole(account.staffRole);
+      if (accessFilter === 'customers') return !isStaffRole(account.staffRole) && account.role !== 'admin';
+      if (accessFilter === 'needs-attention') return account.role === 'admin' && !isStaffRole(account.staffRole);
+      return true;
+    };
+    const matchesSearch = (account: User) =>
+      !query ||
+      [account.name, account.email, account.phoneNumber]
+        .some(value => value?.toLocaleLowerCase().includes(query));
+    const bySort = (first: User, second: User) => {
+      if (sortBy === 'name') return (first.name || '').localeCompare(second.name || '');
+      const firstDate = first.createdAt ? Date.parse(first.createdAt) : 0;
+      const secondDate = second.createdAt ? Date.parse(second.createdAt) : 0;
+      return sortBy === 'newest' ? secondDate - firstDate : firstDate - secondDate;
+    };
+
+    return users.filter(account => matchesAccess(account) && matchesSearch(account)).sort(bySort);
+  }, [accessFilter, searchQuery, sortBy, users]);
+  const pageCount = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safePage = Math.min(currentPage, pageCount);
+  const visibleUsers = filteredUsers.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [accessFilter, pageSize, searchQuery, sortBy]);
+
+  useEffect(() => {
+    if (currentPage > pageCount) setCurrentPage(pageCount);
+  }, [currentPage, pageCount]);
   
   if (isLoading) {
     return (
       <div className="flex min-h-[320px] items-center justify-center">
-        <div className="h-11 w-11 animate-spin rounded-full border-[3px] border-[#DCE5ED] border-t-[#2E7480]"></div>
+        <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#DCE5ED] border-t-[#43877F]"></div>
       </div>
     );
   }
   
   const staffCount = users.filter(account => isStaffRole(account.staffRole)).length;
-  const customerCount = users.length - staffCount;
+  const customerCount = users.filter(account => !isStaffRole(account.staffRole) && account.role !== 'admin').length;
+  const firstVisible = filteredUsers.length ? (safePage - 1) * pageSize + 1 : 0;
+  const lastVisible = Math.min(safePage * pageSize, filteredUsers.length);
 
   return (
-    <div className="mx-auto mt-1 max-w-[1500px] space-y-5">
-      <section className="relative isolate flex flex-col justify-between gap-6 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#10243A] via-[#173B58] to-[#28616C] px-6 py-7 text-white shadow-[0_20px_50px_-28px_rgba(16,36,58,0.65)] sm:flex-row sm:items-center sm:px-8 sm:py-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-72 w-72 rounded-full border border-white/10" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 right-24 h-72 w-72 rounded-full bg-[#F2C66D]/10 blur-3xl" />
-        <div className="relative">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#F2C66D]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#8CCBC2]" />
-            People & permissions
-          </span>
-          <h2 className="mt-4 text-3xl font-bold tracking-[-0.04em] text-white sm:text-4xl">Account directory</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[#D0DCE6]">
-            One clear view of your community, staff, and account access.
-          </p>
+    <div className="mx-auto mt-0 max-w-[1560px] space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#43877F]">People & access</p>
+          <h2 className="mt-1 text-xl font-bold tracking-tight text-[#243447] sm:text-2xl">Account directory</h2>
+          <p className="mt-1 text-[13px] text-[#778596]">Search and manage community accounts and staff access.</p>
         </div>
         {canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="relative h-12 shrink-0 rounded-2xl border border-white/25 bg-[#F2C66D] px-5 font-bold text-[#10243A] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#FFD77E]">
+            <Button className="h-9 shrink-0 rounded-lg bg-[#347C74] px-3.5 text-xs font-semibold text-white shadow-none transition hover:bg-[#286C65]">
               <UserPlus className="mr-2 h-4 w-4" /> Grant staff access
             </Button>
           </DialogTrigger>
@@ -263,56 +292,81 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             </DialogFooter>
           </DialogContent>
         </Dialog>}
-      </section>
+      </header>
 
-      <section aria-label="Account totals" className="grid gap-4 sm:grid-cols-3">
+      <section aria-label="Account totals" className="grid gap-2.5 sm:grid-cols-3">
         {[
-          { label: 'Total accounts', value: users.length, icon: Users, accent: 'bg-[#2E7480]', iconTone: 'bg-[#E3F2F1] text-[#28616C]' },
-          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck, accent: 'bg-[#D9A63C]', iconTone: 'bg-[#FFF3D7] text-[#946A19]' },
-          { label: 'Customer accounts', value: customerCount, icon: UserRound, accent: 'bg-[#6686B5]', iconTone: 'bg-[#EAF0FA] text-[#46678F]' },
+          { label: 'Total accounts', value: users.length, icon: Users, iconTone: 'bg-[#EFF5F4] text-[#43877F]' },
+          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck, iconTone: 'bg-[#F1F3F7] text-[#66798D]' },
+          { label: 'Customer accounts', value: customerCount, icon: UserRound, iconTone: 'bg-[#F1F3F7] text-[#66798D]' },
         ].map(stat => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="group relative flex min-h-[108px] items-center gap-4 overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white px-5 py-5 shadow-[0_8px_24px_-20px_rgba(16,36,58,0.55)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_28px_-20px_rgba(16,36,58,0.38)]">
-              <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${stat.accent}`} />
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${stat.iconTone}`}>
-                <Icon className="h-5 w-5" aria-hidden="true" />
+            <div key={stat.label} className="flex min-h-[76px] items-center gap-3 rounded-xl border border-[#E2E8EE] bg-white px-3.5 py-3 shadow-sm sm:px-4">
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${stat.iconTone}`}>
+                <Icon className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <p className="text-[30px] font-bold leading-none tracking-tight text-[#10243A]">{stat.value.toLocaleString()}</p>
-                <p className="mt-2 whitespace-nowrap text-xs font-semibold text-[#718096]">{stat.label}</p>
+                <p className="text-xl font-bold leading-none tracking-tight text-[#243447]">{stat.value.toLocaleString()}</p>
+                <p className="mt-1.5 whitespace-nowrap text-[11px] font-medium text-[#778596]">{stat.label}</p>
               </div>
             </div>
           );
         })}
       </section>
 
-      <section className="overflow-hidden rounded-[24px] border border-[#E1E8EF] bg-white shadow-[0_18px_44px_-32px_rgba(16,36,58,0.5)]">
-        <div className="flex flex-col gap-4 border-b border-[#E8EDF2] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="hidden h-10 w-1 rounded-full bg-[#2E7480] sm:block" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-lg font-bold tracking-tight text-[#10243A]">All accounts</h3>
-                <Badge variant="secondary" className="rounded-full border-0 bg-[#EEF3F7] px-2.5 text-[11px] font-bold text-[#526A7E]">
-                  {filteredUsers.length.toLocaleString()}
-                </Badge>
-              </div>
-              <p className="mt-1 text-xs text-[#718096]">
-                {searchQuery ? `${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}` : 'Search, review, and manage platform access'}
+      <section className="overflow-hidden rounded-xl border border-[#E2E8EE] bg-white shadow-sm">
+        <div className="space-y-3 border-b border-[#E8EDF2] px-3 py-3 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="text-sm font-bold text-[#304255]">Accounts</h3>
+              <Badge variant="secondary" className="rounded-md border-0 bg-[#F0F3F6] px-2 py-0.5 text-[10px] font-semibold text-[#617184]">
+                {filteredUsers.length.toLocaleString()}
+              </Badge>
+              <p className="hidden text-[11px] text-[#8995A2] sm:block">
+                {searchQuery || accessFilter !== 'all'
+                  ? `${filteredUsers.length.toLocaleString()} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}`
+                  : `${users.length.toLocaleString()} total`}
               </p>
             </div>
           </div>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
-            <label className="relative min-w-0 flex-1 sm:w-72">
+          <div className="grid min-w-0 grid-cols-2 gap-2 xl:flex xl:items-center">
+            <label className="relative col-span-2 min-w-0 xl:w-72">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8292A3]" aria-hidden="true" />
               <Input
                 aria-label="Search accounts"
                 placeholder="Search name, email or phone"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-11 rounded-2xl border-[#E2E8F0] bg-[#F7F9FC] pl-9 text-sm placeholder:text-[#93A1B0] focus-visible:ring-[#2E7480]"
+                className="h-9 rounded-lg border-[#E1E7ED] bg-[#FAFBFC] pl-9 text-xs placeholder:text-[#98A3AF] focus-visible:ring-[#43877F]"
               />
+            </label>
+            <label className="min-w-0 xl:w-44">
+              <span className="sr-only">Filter accounts by access</span>
+              <select
+                aria-label="Filter accounts by access"
+                value={accessFilter}
+                onChange={event => setAccessFilter(event.target.value as AccountFilter)}
+                className="h-9 w-full rounded-lg border border-[#E1E7ED] bg-white px-2.5 text-xs text-[#526273] outline-none focus:border-[#6FA49E] focus:ring-2 focus:ring-[#4D8D85]/10"
+              >
+                <option value="all">All access types</option>
+                <option value="customers">Customers</option>
+                <option value="staff">Staff</option>
+                <option value="needs-attention">Needs staff setup</option>
+              </select>
+            </label>
+            <label className="min-w-0 xl:w-40">
+              <span className="sr-only">Sort accounts</span>
+              <select
+                aria-label="Sort accounts"
+                value={sortBy}
+                onChange={event => setSortBy(event.target.value as AccountSort)}
+                className="h-9 w-full rounded-lg border border-[#E1E7ED] bg-white px-2.5 text-xs text-[#526273] outline-none focus:border-[#6FA49E] focus:ring-2 focus:ring-[#4D8D85]/10"
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name">Name A–Z</option>
+              </select>
             </label>
             <Button
               onClick={fetchUsers}
@@ -320,27 +374,41 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               size="icon"
               title="Refresh accounts"
               aria-label="Refresh accounts"
-              className="h-11 w-11 shrink-0 rounded-2xl border-[#E2E8F0] bg-white text-[#526A7E] transition hover:border-[#B8D4D2] hover:bg-[#F0F7F6] hover:text-[#28616C]"
+              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] xl:justify-self-auto"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
+            {(searchQuery || accessFilter !== 'all' || sortBy !== 'newest') && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSearchQuery('');
+                  setAccessFilter('all');
+                  setSortBy('newest');
+                }}
+                className="col-span-2 h-8 justify-self-start rounded-lg px-2 text-xs text-[#66798D] hover:bg-[#F3F6F8] xl:col-span-1"
+              >
+                <X className="mr-1.5 h-3.5 w-3.5" /> Clear filters
+              </Button>
+            )}
           </div>
         </div>
 
-        <Table className="w-full min-w-[815px] table-fixed">
+        <Table className="w-full table-fixed">
             <TableHeader>
-              <TableRow className="border-[#E8EDF2] bg-[#F6F8FB] hover:bg-[#F6F8FB]">
-                <TableHead className="w-[190px] pl-5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
-                <TableHead className="w-[170px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
-                <TableHead className="w-[80px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
-                <TableHead className="w-[135px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Access</TableHead>
-                <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Joined</TableHead>
-                <TableHead className="w-[120px] pr-6 text-right text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Actions</TableHead>
+              <TableRow className="border-[#E8EDF2] bg-[#F8FAFB] hover:bg-[#F8FAFB]">
+                <TableHead className="w-[48%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[32%] xl:w-[21%]">Account</TableHead>
+                <TableHead className="hidden w-[30%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:table-cell xl:w-[22%]">Email</TableHead>
+                <TableHead className="hidden w-[14%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] xl:table-cell">Phone</TableHead>
+                <TableHead className="w-[28%] px-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[20%] xl:w-[16%]">Access</TableHead>
+                <TableHead className="hidden w-[17%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] xl:table-cell">Joined</TableHead>
+                <TableHead className="w-[24%] px-1.5 text-right text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[18%] xl:w-[10%]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredUsers.length > 0 ? (
-                filteredUsers.map((account) => {
+              {visibleUsers.length > 0 ? (
+                visibleUsers.map((account) => {
                   const initials = (account.name || account.email || 'U')
                     .trim()
                     .split(/\s+/)
@@ -350,45 +418,49 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   const isCurrentUser = account.id === currentUser?.id;
 
                   return (
-                    <TableRow key={account.id} className="border-[#EDF1F5] transition-colors hover:bg-[#F7FAFC]">
-                      <TableCell className="pl-5">
+                    <TableRow key={account.id} className="border-[#EDF1F5] transition-colors hover:bg-[#FAFCFC]">
+                      <TableCell className="px-3 py-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E4F2F1] to-[#EAF0FA] text-xs font-bold text-[#28616C] ring-1 ring-inset ring-[#D6E6E8]">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFF5F4] text-[11px] font-bold text-[#34776F]">
                             {initials}
                           </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-semibold text-[#172B3F]" title={account.name || undefined}>{account.name || 'Unnamed account'}</span>
-                            {isCurrentUser && <span className="mt-0.5 block text-[11px] font-bold text-[#9B741F]">You</span>}
+                          <span className="min-w-0 leading-tight">
+                            <span className="block truncate text-xs font-semibold text-[#34475A]" title={account.name || undefined}>{account.name || 'Unnamed account'}</span>
+                            <span className="mt-1 block truncate text-[10px] text-[#8995A2] md:hidden">{account.email || 'No email on file'}</span>
+                            <span className="mt-1 hidden truncate text-[10px] text-[#8995A2] md:block xl:hidden">{account.phoneNumber || 'No phone on file'}</span>
+                            {isCurrentUser && <span className="mt-1 inline-block rounded bg-[#EFF5F4] px-1 py-0.5 text-[9px] font-bold text-[#34776F]">You</span>}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[170px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
-                      <TableCell className="max-w-[80px] truncate whitespace-nowrap text-sm text-[#526A7E]" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
-                      <TableCell className="px-2">
+                      <TableCell className="hidden max-w-0 truncate px-3 text-xs text-[#617184] md:table-cell" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="hidden max-w-0 truncate whitespace-nowrap px-3 text-xs text-[#617184] xl:table-cell" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
+                      <TableCell className="px-2 py-2">
                         {isStaffRole(account.staffRole) ? (
-                          <Badge variant="secondary" className="whitespace-nowrap rounded-full border border-[#D4E4E7] bg-[#EAF5F4] px-2.5 text-[#28616C]">
+                          <Badge variant="secondary" title={ROLE_LABELS[account.staffRole]} className="max-w-full truncate rounded-md border border-[#DCE9E6] bg-[#EFF6F4] px-1.5 py-0.5 text-[9px] font-semibold text-[#34776F] sm:text-[10px]">
                             {ROLE_LABELS[account.staffRole]}
                           </Badge>
                         ) : account.role === 'admin' ? (
-                          <Badge variant="outline" className="whitespace-nowrap rounded-full border-amber-200 bg-amber-50 text-amber-800">Role needs attention</Badge>
+                          <Badge variant="outline" title="Admin role needs staff setup" className="max-w-full truncate rounded-md border-[#F0DFB6] bg-[#FFF8E9] px-1.5 py-0.5 text-[9px] font-semibold text-[#806221] sm:text-[10px]">
+                            <span className="sm:hidden">Needs setup</span><span className="hidden sm:inline">Needs staff setup</span>
+                          </Badge>
                         ) : (
-                          <Badge variant="outline" className="whitespace-nowrap rounded-full border-[#E1E8EF] bg-[#F5F7FA] text-[#526A7E]">Customer</Badge>
+                          <Badge variant="outline" className="max-w-full truncate rounded-md border-[#E5EAF0] bg-[#F7F9FA] px-1.5 py-0.5 text-[9px] font-medium text-[#66798D] sm:text-[10px]">Customer</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-xs text-[#718096]">
+                      <TableCell className="hidden whitespace-nowrap px-3 text-[11px] text-[#778596] xl:table-cell">
                         {account.createdAt && !Number.isNaN(new Date(account.createdAt).getTime())
                           ? new Date(account.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
                           : '—'}
                       </TableCell>
-                      <TableCell className="pr-6">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-[#718096] hover:bg-[#EAF5F4] hover:text-[#28616C]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
-                            <Clock3 className="h-4 w-4" />
+                      <TableCell className="px-1.5 py-2">
+                        <div className="flex items-center justify-end gap-0.5">
+                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
+                            <Clock3 className="h-3.5 w-3.5" />
                           </Button>
                           {(canManageUsers || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-[#718096] hover:bg-[#EAF5F4] hover:text-[#28616C]" aria-label={`Manage ${account.name || 'user'}`}>
-                                <Edit className="h-4 w-4" />
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" aria-label={`Manage ${account.name || 'user'}`}>
+                                <Edit className="h-3.5 w-3.5" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
@@ -429,18 +501,71 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               ) : (
                 <TableRow>
                   <TableCell colSpan={6} className="h-40 text-center">
-                    <div className="flex flex-col items-center justify-center gap-2 text-[#6E7A8A]">
-                      <Users className="h-6 w-6 text-[#AAB1B9]" aria-hidden="true" />
-                      <p className="text-sm font-semibold text-[#1A2733]">{searchQuery ? 'No matching accounts' : 'No accounts yet'}</p>
-                      <p className="text-xs">{searchQuery ? 'Try a different name, email or phone number.' : 'Accounts will appear here when people join Buzzer.'}</p>
+                    <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-[#778596]">
+                      <Users className="mb-1 h-5 w-5 text-[#A8B2BD]" aria-hidden="true" />
+                      <p className="text-xs font-semibold text-[#425467]">{users.length && (searchQuery || accessFilter !== 'all') ? 'No matching accounts' : 'No accounts yet'}</p>
+                      <p className="text-[11px]">{users.length && (searchQuery || accessFilter !== 'all') ? 'Try another search or access filter.' : 'Accounts will appear here when people join Buzzer.'}</p>
+                      {users.length > 0 && (searchQuery || accessFilter !== 'all') && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="mt-1 h-7 rounded-md px-2 text-[11px] text-[#34776F]"
+                          onClick={() => { setSearchQuery(''); setAccessFilter('all'); }}
+                        >
+                          Clear search and filter
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-        <div className="border-t border-[#E8EDF2] px-5 py-3 text-xs text-[#718096] sm:px-6">
-          Showing <span className="font-semibold text-[#10243A]">{filteredUsers.length.toLocaleString()}</span> of <span className="font-semibold text-[#10243A]">{users.length.toLocaleString()}</span> accounts
+        <div className="flex flex-col gap-3 border-t border-[#E8EDF2] px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <p className="text-[11px] text-[#778596]">
+            Showing <span className="font-semibold text-[#425467]">{firstVisible.toLocaleString()}–{lastVisible.toLocaleString()}</span> of <span className="font-semibold text-[#425467]">{filteredUsers.length.toLocaleString()}</span>
+            {filteredUsers.length !== users.length && <span> · {users.length.toLocaleString()} total</span>}
+          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+            <label className="flex items-center gap-1.5 text-[11px] text-[#778596]">
+              Rows
+              <select
+                aria-label="Rows per page"
+                value={pageSize}
+                onChange={event => setPageSize(Number(event.target.value))}
+                className="h-8 rounded-md border border-[#E1E7ED] bg-white px-2 text-[11px] text-[#526273] outline-none focus:border-[#6FA49E]"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+              </select>
+            </label>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Previous page"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(page => Math.max(1, page - 1))}
+                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#617184] disabled:opacity-40"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="min-w-[76px] text-center text-[11px] text-[#617184]" aria-live="polite">Page {safePage} of {pageCount}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Next page"
+                disabled={safePage >= pageCount}
+                onClick={() => setCurrentPage(page => Math.min(pageCount, page + 1))}
+                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#617184] disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
         </div>
       </section>
 
