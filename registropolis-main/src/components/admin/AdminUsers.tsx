@@ -327,16 +327,15 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <Table className="w-full min-w-[1000px] table-fixed">
+        <Table className="w-full min-w-[815px] table-fixed">
             <TableHeader>
               <TableRow className="border-[#E8EDF2] bg-[#F6F8FB] hover:bg-[#F6F8FB]">
-                <TableHead className="w-[220px] pl-6 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
-                <TableHead className="w-[260px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
-                <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
-                <TableHead className="w-[155px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Access</TableHead>
-                <TableHead className="w-[145px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Joined</TableHead>
-                <TableHead className="w-[100px] pr-6 text-right text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Actions</TableHead>
+                <TableHead className="w-[170px] pl-6 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
+                <TableHead className="w-[180px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
+                <TableHead className="w-[90px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
+                <TableHead className="w-[135px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Access</TableHead>
+                <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Joined</TableHead>
+                <TableHead className="w-[120px] pr-6 text-right text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -363,8 +362,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[260px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-[#526A7E]">{account.phoneNumber || '—'}</TableCell>
+                      <TableCell className="max-w-[180px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="max-w-[90px] truncate whitespace-nowrap text-sm text-[#526A7E]" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
                       <TableCell>
                         {isStaffRole(account.staffRole) ? (
                           <Badge variant="secondary" className="whitespace-nowrap rounded-full border border-[#D4E4E7] bg-[#EAF5F4] px-2.5 text-[#28616C]">
@@ -440,9 +439,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               )}
             </TableBody>
           </Table>
-        </div>
-        <div className="border-t border-[#E8E2D8] px-5 py-3 text-xs text-[#6E7A8A] sm:px-6">
-          Showing <span className="font-semibold text-[#1A2733]">{filteredUsers.length.toLocaleString()}</span> of <span className="font-semibold text-[#1A2733]">{users.length.toLocaleString()}</span> accounts
+        <div className="border-t border-[#E8EDF2] px-5 py-3 text-xs text-[#718096] sm:px-6">
+          Showing <span className="font-semibold text-[#10243A]">{filteredUsers.length.toLocaleString()}</span> of <span className="font-semibold text-[#10243A]">{users.length.toLocaleString()}</span> accounts
         </div>
       </section>
 
