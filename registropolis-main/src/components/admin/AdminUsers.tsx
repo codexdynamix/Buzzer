@@ -341,6 +341,16 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 className="h-9 rounded-lg border-[#E1E7ED] bg-[#FAFBFC] pl-9 text-xs placeholder:text-[#98A3AF] focus-visible:ring-[#43877F]"
               />
             </label>
+            <Button
+              onClick={fetchUsers}
+              variant="outline"
+              size="icon"
+              title="Refresh accounts"
+              aria-label="Refresh accounts"
+              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] sm:order-last sm:justify-self-auto"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
             <label className="min-w-0 sm:w-40">
               <span className="sr-only">Filter accounts by access</span>
               <select
@@ -368,16 +378,6 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 <option value="name">Name A–Z</option>
               </select>
             </label>
-            <Button
-              onClick={fetchUsers}
-              variant="outline"
-              size="icon"
-              title="Refresh accounts"
-              aria-label="Refresh accounts"
-              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] sm:justify-self-auto"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </Button>
             {(searchQuery || accessFilter !== 'all' || sortBy !== 'newest') && (
               <Button
                 type="button"
