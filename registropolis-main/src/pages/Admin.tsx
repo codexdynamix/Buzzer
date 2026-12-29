@@ -191,14 +191,14 @@ const Admin = () => {
   ];
 
   return (
-      <div className="admin-shell min-h-screen bg-[#FAFAF7] text-[#0F1923]">
-        <header className="sticky top-0 z-40 border-b border-[#E8E2D8] bg-[#FAFAF7]/95 px-4 py-3 backdrop-blur-xl lg:px-7">
+      <div className="admin-shell min-h-screen bg-[#F3F6FA] text-[#10243A]">
+        <header className="sticky top-0 z-40 border-b border-[#E3E9F0] bg-white/95 px-4 py-3 shadow-[0_1px_0_rgba(15,23,42,0.03)] backdrop-blur-xl lg:px-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#C9A96E]/50 bg-[#1A3353] font-black text-[#C9A96E] shadow-sm">BZ</div>
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#102A43] font-black text-[#F2C66D] shadow-lg shadow-[#102A43]/20">BZ</div>
               <div>
-                <h1 className="font-extrabold tracking-tight text-[#0F1923]">BUZZER OPERATIONS</h1>
-                <p className="text-[11px] text-[#6E7A8A]">Back-office workspace</p>
+                <h1 className="font-extrabold tracking-tight text-[#10243A]">BUZZER OPERATIONS</h1>
+                <p className="text-[11px] text-[#718096]">Back-office workspace</p>
               </div>
             </div>
             <div className="relative order-3 w-full max-w-xl lg:order-none lg:flex-1 lg:px-6">
@@ -210,11 +210,11 @@ const Admin = () => {
                   onChange={event => setGlobalSearch(event.target.value)}
                   placeholder="Search users, listings, businesses, tickets…"
                   aria-label="Search CRM records"
-                  className="w-full rounded-xl border border-[#E8E2D8] bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#C9A96E]"
+                className="w-full rounded-2xl border border-[#E2E8F0] bg-[#F7F9FC] py-2.5 pl-9 pr-3 text-sm outline-none transition focus:border-[#3B7C83] focus:ring-2 focus:ring-[#3B7C83]/15"
                 />
               </div>
               {globalSearch.trim().length >= 2 && (
-                <div className="absolute left-0 right-0 top-full z-50 mt-1 max-h-80 overflow-y-auto rounded-xl border border-[#E8E2D8] bg-white p-2 shadow-xl lg:left-6">
+                <div className="absolute left-0 right-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-[#E2E8F0] bg-white p-2 shadow-xl lg:left-6">
                   {searchError ? (
                     <p className="p-3 text-xs text-red-600">{searchError}</p>
                   ) : searchResults.length ? searchResults.map(result => (
@@ -222,13 +222,13 @@ const Admin = () => {
                       key={`${result.type}-${result.id}`}
                       type="button"
                       onClick={() => openSearchResult(result.href)}
-                      className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-[#F5F0E8]"
+                      className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-[#F3F6FA]"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-xs font-semibold text-[#1A3353]">{result.label}</span>
-                        <span className="block truncate text-[10px] text-[#6E7A8A]">{result.type} · {result.detail || result.id}</span>
+                        <span className="block truncate text-sm font-semibold text-[#102A43]">{result.label}</span>
+                        <span className="block truncate text-xs text-[#718096]">{result.type} · {result.detail || result.id}</span>
                       </span>
-                      <span className="text-[10px] text-[#87909A]">Open</span>
+                      <span className="text-xs text-[#718096]">Open</span>
                     </button>
                   )) : (
                     <p className="p-3 text-xs text-[#6E7A8A]">No matching records.</p>
@@ -241,7 +241,7 @@ const Admin = () => {
                 <button
                   type="button"
                   onClick={() => setPiiMasked(value => !value)}
-                  className="flex items-center gap-1.5 rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs font-semibold text-[#1A3353] hover:bg-[#F5F0E8]"
+                className="flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#24445F] transition hover:bg-[#F3F6FA]"
                   aria-pressed={!piiMasked}
                 >
                   {piiMasked ? <EyeOff size={14} /> : <Eye size={14} />}
@@ -250,15 +250,15 @@ const Admin = () => {
               )}
               <div className="hidden text-right sm:block">
                 <div className="text-xs font-bold">{user?.name || 'Staff member'}</div>
-                <div className="text-[10px] text-[#6E7A8A]">{user?.staffTitle || staffProfile.title}</div>
+                <div className="text-[10px] text-[#718096]">{user?.staffTitle || staffProfile.title}</div>
               </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#C9A96E]/50 bg-[#F5F0E8] text-sm font-bold text-[#1A3353]" aria-hidden="true">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E8D39D] bg-[#FFF6DE] text-sm font-bold text-[#24445F]" aria-hidden="true">
                 {(user?.name || 'S').charAt(0)}
               </div>
               <button
                 type="button"
                 onClick={() => void signOut()}
-                className="flex items-center gap-1.5 rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs font-semibold text-[#6E7A8A] hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+              className="flex items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#607086] transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
               >
                 <LogOut size={14} />
                 <span>Sign out</span>
@@ -267,12 +267,12 @@ const Admin = () => {
           </div>
         </header>
 
-        <div className="mx-auto grid min-h-[calc(100vh-65px)] max-w-[1600px] lg:grid-cols-[248px_minmax(0,1fr)]">
-          <aside className="border-b border-[#E8E2D8] bg-white/70 p-3 lg:sticky lg:top-[65px] lg:h-[calc(100vh-65px)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-4">
+        <div className="mx-auto grid min-h-[calc(100vh-65px)] max-w-[1800px] lg:grid-cols-[248px_minmax(0,1fr)]">
+          <aside className="border-b border-[#203A55] bg-[#10243A] p-3 text-white lg:sticky lg:top-[65px] lg:h-[calc(100vh-65px)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-[#203A55] lg:p-4">
             <nav aria-label="Back-office modules" className="admin-tab-scroll flex gap-2 overflow-x-auto lg:block lg:space-y-5">
               {sections.map(section => (
                 <div key={section.group} className="shrink-0 lg:space-y-1">
-                  <div className="hidden px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-[#87909A] lg:block">
+                  <div className="hidden px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-[#F2C66D]/75 lg:block">
                     {section.group}
                   </div>
                   {section.items.map(item => {
@@ -286,14 +286,14 @@ const Admin = () => {
                         aria-current={isActive ? 'page' : undefined}
                         className={`flex min-h-10 items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors lg:w-full ${
                           isActive
-                            ? 'bg-[#1A3353] text-white shadow-sm'
-                            : 'text-[#526070] hover:bg-[#F5F0E8] hover:text-[#1A3353]'
+                            ? 'bg-[#F2C66D] text-[#10243A] shadow-[0_8px_20px_-10px_rgba(242,198,109,0.8)]'
+                            : 'text-[#C5D0DC] hover:bg-white/10 hover:text-white'
                         }`}
                       >
-                        <Icon size={16} className={isActive ? 'text-[#C9A96E]' : 'text-[#6E7A8A]'} />
+                        <Icon size={16} className={isActive ? 'text-[#10243A]' : 'text-[#90A4B8]'} />
                         <span>{item.label}</span>
                         {item.id === 'support' && kpis.openTickets > 0 && (
-                          <span className="ml-auto rounded-full bg-[#C9A96E] px-1.5 py-0.5 text-[10px] font-bold text-[#0F1923]">{kpis.openTickets}</span>
+                          <span className="ml-auto rounded-full bg-[#8CCBC2] px-1.5 py-0.5 text-[10px] font-bold text-[#10243A]">{kpis.openTickets}</span>
                         )}
                       </button>
                     );
@@ -301,18 +301,18 @@ const Admin = () => {
                 </div>
               ))}
             </nav>
-            <div className="mt-6 hidden rounded-xl border border-[#E8E2D8] bg-[#F5F0E8] p-3 lg:block">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#1A3353]">
-                <Activity size={14} className="text-emerald-600" />
+            <div className="mt-6 hidden rounded-2xl border border-white/10 bg-white/[0.06] p-4 lg:block">
+              <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                <Activity size={14} className="text-[#8CCBC2]" />
                 Staff access active
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#6E7A8A]">
+              <p className="mt-1 text-[11px] leading-relaxed text-[#AFC0D0]">
                 Your role controls which modules and actions are available.
               </p>
             </div>
           </aside>
 
-          <main className="min-w-0 p-4 sm:p-6 lg:p-8">
+          <main className="min-w-0 bg-[#F3F6FA] p-4 sm:p-5 lg:p-7">
             {activeTab === 'overview' && (
               <div className="space-y-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">

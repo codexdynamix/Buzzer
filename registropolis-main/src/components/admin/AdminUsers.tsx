@@ -198,8 +198,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   
   if (isLoading) {
     return (
-      <div className="flex justify-center items-center min-h-[300px]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
+      <div className="flex min-h-[320px] items-center justify-center">
+        <div className="h-11 w-11 animate-spin rounded-full border-[3px] border-[#DCE5ED] border-t-[#2E7480]"></div>
       </div>
     );
   }
@@ -208,18 +208,23 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const customerCount = users.length - staffCount;
 
   return (
-    <div className="mx-auto mt-2 max-w-[1400px] space-y-6">
-      <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8A6A32]">People & permissions</p>
-          <h2 className="mt-1 text-3xl font-bold tracking-tight text-[#0F1923]">User directory</h2>
-          <p className="mt-2 max-w-2xl text-sm text-[#6E7A8A]">
-            Review customer accounts and manage staff access from one place.
+    <div className="mx-auto mt-1 max-w-[1500px] space-y-5">
+      <section className="relative isolate flex flex-col justify-between gap-6 overflow-hidden rounded-[26px] bg-gradient-to-br from-[#10243A] via-[#173B58] to-[#28616C] px-6 py-7 text-white shadow-[0_20px_50px_-28px_rgba(16,36,58,0.65)] sm:flex-row sm:items-center sm:px-8 sm:py-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-28 h-72 w-72 rounded-full border border-white/10" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 right-24 h-72 w-72 rounded-full bg-[#F2C66D]/10 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#F2C66D]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#8CCBC2]" />
+            People & permissions
+          </span>
+          <h2 className="mt-4 text-3xl font-bold tracking-[-0.04em] text-white sm:text-4xl">Account directory</h2>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-[#D0DCE6]">
+            One clear view of your community, staff, and account access.
           </p>
         </div>
         {canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
-            <Button className="h-11 shrink-0 rounded-xl bg-[#1A3353] px-5 text-white hover:bg-[#24436A]">
+            <Button className="relative h-12 shrink-0 rounded-2xl border border-white/25 bg-[#F2C66D] px-5 font-bold text-[#10243A] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#FFD77E]">
               <UserPlus className="mr-2 h-4 w-4" /> Grant staff access
             </Button>
           </DialogTrigger>
@@ -260,44 +265,54 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         </Dialog>}
       </section>
 
-      <section aria-label="Account totals" className="grid gap-3 sm:grid-cols-3">
+      <section aria-label="Account totals" className="grid gap-4 sm:grid-cols-3">
         {[
-          { label: 'Total accounts', value: users.length, icon: Users },
-          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck },
-          { label: 'Customer accounts', value: customerCount, icon: UserRound },
+          { label: 'Total accounts', value: users.length, icon: Users, accent: 'bg-[#2E7480]', iconTone: 'bg-[#E3F2F1] text-[#28616C]' },
+          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck, accent: 'bg-[#D9A63C]', iconTone: 'bg-[#FFF3D7] text-[#946A19]' },
+          { label: 'Customer accounts', value: customerCount, icon: UserRound, accent: 'bg-[#6686B5]', iconTone: 'bg-[#EAF0FA] text-[#46678F]' },
         ].map(stat => {
           const Icon = stat.icon;
           return (
-            <div key={stat.label} className="flex items-center gap-4 rounded-2xl border border-[#E8E2D8] bg-white px-5 py-4 shadow-[0_1px_3px_rgba(15,25,35,0.04)]">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F0E8] text-[#1A3353]">
+            <div key={stat.label} className="group relative flex min-h-[108px] items-center gap-4 overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white px-5 py-5 shadow-[0_8px_24px_-20px_rgba(16,36,58,0.55)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_28px_-20px_rgba(16,36,58,0.38)]">
+              <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${stat.accent}`} />
+              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${stat.iconTone}`}>
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-2xl font-bold leading-none text-[#0F1923]">{stat.value.toLocaleString()}</p>
-                <p className="mt-1.5 text-xs font-medium text-[#6E7A8A]">{stat.label}</p>
+                <p className="text-[30px] font-bold leading-none tracking-tight text-[#10243A]">{stat.value.toLocaleString()}</p>
+                <p className="mt-2 text-xs font-semibold text-[#718096]">{stat.label}</p>
               </div>
+              <span aria-hidden="true" className="ml-auto self-end pb-1 text-[10px] font-bold uppercase tracking-[0.12em] text-[#A2ADBA]">Accounts</span>
             </div>
           );
         })}
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-[#E8E2D8] bg-white shadow-[0_1px_3px_rgba(15,25,35,0.04)]">
-        <div className="flex flex-col gap-4 border-b border-[#E8E2D8] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div>
-            <h3 className="text-base font-bold text-[#0F1923]">All accounts</h3>
-            <p className="mt-1 text-xs text-[#6E7A8A]">
-              {searchQuery ? `${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}` : 'Search and review platform accounts'}
-            </p>
+      <section className="overflow-hidden rounded-[24px] border border-[#E1E8EF] bg-white shadow-[0_18px_44px_-32px_rgba(16,36,58,0.5)]">
+        <div className="flex flex-col gap-4 border-b border-[#E8EDF2] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <span className="hidden h-10 w-1 rounded-full bg-[#2E7480] sm:block" />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg font-bold tracking-tight text-[#10243A]">All accounts</h3>
+                <Badge variant="secondary" className="rounded-full border-0 bg-[#EEF3F7] px-2.5 text-[11px] font-bold text-[#526A7E]">
+                  {filteredUsers.length.toLocaleString()}
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-[#718096]">
+                {searchQuery ? `${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}` : 'Search, review, and manage platform access'}
+              </p>
+            </div>
           </div>
           <div className="flex w-full items-center gap-2 sm:w-auto">
             <label className="relative min-w-0 flex-1 sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87909A]" aria-hidden="true" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8292A3]" aria-hidden="true" />
               <Input
                 aria-label="Search accounts"
                 placeholder="Search name, email or phone"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-10 rounded-xl border-[#E8E2D8] pl-9 focus-visible:ring-[#1A3353]"
+                className="h-11 rounded-2xl border-[#E2E8F0] bg-[#F7F9FC] pl-9 text-sm placeholder:text-[#93A1B0] focus-visible:ring-[#2E7480]"
               />
             </label>
             <Button
@@ -306,7 +321,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               size="icon"
               title="Refresh accounts"
               aria-label="Refresh accounts"
-              className="h-10 w-10 shrink-0 rounded-xl border-[#E8E2D8]"
+              className="h-11 w-11 shrink-0 rounded-2xl border-[#E2E8F0] bg-white text-[#526A7E] transition hover:border-[#B8D4D2] hover:bg-[#F0F7F6] hover:text-[#28616C]"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -314,15 +329,15 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <Table className="min-w-[920px]">
+          <Table className="min-w-[1080px]">
             <TableHeader>
-              <TableRow className="border-[#E8E2D8] bg-[#FAFAF7]/80 hover:bg-[#FAFAF7]/80">
-                <TableHead className="w-[250px] pl-6 text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Account</TableHead>
-                <TableHead className="w-[250px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Email</TableHead>
-                <TableHead className="w-[160px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Phone</TableHead>
-                <TableHead className="w-[180px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Access</TableHead>
-                <TableHead className="w-[140px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Joined</TableHead>
-                <TableHead className="w-[100px] pr-6 text-right text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Actions</TableHead>
+              <TableRow className="border-[#E8EDF2] bg-[#F6F8FB] hover:bg-[#F6F8FB]">
+                <TableHead className="w-[250px] pl-6 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
+                <TableHead className="w-[300px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
+                <TableHead className="w-[150px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
+                <TableHead className="w-[180px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Access</TableHead>
+                <TableHead className="w-[150px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Joined</TableHead>
+                <TableHead className="w-[100px] pr-6 text-right text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -337,44 +352,44 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   const isCurrentUser = account.id === currentUser?.id;
 
                   return (
-                    <TableRow key={account.id} className="border-[#F0ECE5] transition-colors hover:bg-[#FAFAF7]/70">
+                    <TableRow key={account.id} className="border-[#EDF1F5] transition-colors hover:bg-[#F7FAFC]">
                       <TableCell className="pl-6">
                         <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF0F5] text-xs font-bold text-[#1A3353]">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E4F2F1] to-[#EAF0FA] text-xs font-bold text-[#28616C] ring-1 ring-inset ring-[#D6E6E8]">
                             {initials}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-[#1A2733]">{account.name || 'Unnamed account'}</span>
-                            {isCurrentUser && <span className="mt-0.5 block text-[11px] font-medium text-[#8A6A32]">You</span>}
+                            <span className="block truncate text-sm font-semibold text-[#172B3F]">{account.name || 'Unnamed account'}</span>
+                            {isCurrentUser && <span className="mt-0.5 block text-[11px] font-bold text-[#9B741F]">You</span>}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[250px] truncate text-sm text-[#526070]" title={account.email || undefined}>{account.email || '—'}</TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-[#526070]">{account.phoneNumber || '—'}</TableCell>
+                      <TableCell className="max-w-[300px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-[#526A7E]">{account.phoneNumber || '—'}</TableCell>
                       <TableCell>
                         {isStaffRole(account.staffRole) ? (
-                          <Badge variant="secondary" className="whitespace-nowrap border border-[#D8E4EF] bg-[#EAF0F5] text-[#1A3353]">
+                          <Badge variant="secondary" className="whitespace-nowrap rounded-full border border-[#D4E4E7] bg-[#EAF5F4] px-2.5 text-[#28616C]">
                             {ROLE_LABELS[account.staffRole]}
                           </Badge>
                         ) : account.role === 'admin' ? (
-                          <Badge variant="outline" className="whitespace-nowrap border-amber-200 bg-amber-50 text-amber-800">Role needs attention</Badge>
+                          <Badge variant="outline" className="whitespace-nowrap rounded-full border-amber-200 bg-amber-50 text-amber-800">Role needs attention</Badge>
                         ) : (
-                          <Badge variant="outline" className="whitespace-nowrap border-[#E8E2D8] bg-[#FAFAF7] text-[#526070]">Customer</Badge>
+                          <Badge variant="outline" className="whitespace-nowrap rounded-full border-[#E1E8EF] bg-[#F5F7FA] text-[#526A7E]">Customer</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-[#6E7A8A]">
+                      <TableCell className="whitespace-nowrap text-sm text-[#718096]">
                         {account.createdAt && !Number.isNaN(new Date(account.createdAt).getTime())
                           ? new Date(account.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
                           : '—'}
                       </TableCell>
                       <TableCell className="pr-6">
                         <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg text-[#526070] hover:bg-[#F5F0E8] hover:text-[#1A3353]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
+                          <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-[#718096] hover:bg-[#EAF5F4] hover:text-[#28616C]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
                             <Clock3 className="h-4 w-4" />
                           </Button>
                           {(canManageUsers || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg text-[#526070] hover:bg-[#F5F0E8] hover:text-[#1A3353]" aria-label={`Manage ${account.name || 'user'}`}>
+                              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-xl text-[#718096] hover:bg-[#EAF5F4] hover:text-[#28616C]" aria-label={`Manage ${account.name || 'user'}`}>
                                 <Edit className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
