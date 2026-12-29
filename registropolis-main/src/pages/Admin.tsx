@@ -113,6 +113,11 @@ const Admin = () => {
   const [searchError, setSearchError] = useState('');
 
   useEffect(() => {
+    document.documentElement.classList.add('admin-body');
+    return () => document.documentElement.classList.remove('admin-body');
+  }, []);
+
+  useEffect(() => {
     if (!isAdminTab(requestedTab) || !allowedNavigation.some(item => item.id === requestedTab)) {
       setSearchParams({ tab: activeTab }, { replace: true });
     }
@@ -191,7 +196,7 @@ const Admin = () => {
   ];
 
   return (
-      <div className="admin-shell h-screen overflow-y-auto bg-[#F5F7FA] text-[#243447]">
+      <div className="admin-shell min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#243447]">
         <header className="sticky top-0 z-40 border-b border-[#E4E9EF] bg-white px-4 py-2.5 lg:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -269,9 +274,9 @@ const Admin = () => {
 
         <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-[1920px] lg:grid-cols-[232px_minmax(0,1fr)]">
           <aside className="border-b border-[#E4E9EF] bg-white p-2.5 text-[#4C5C6D] lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-[#E4E9EF] lg:p-3">
-            <nav aria-label="Back-office modules" className="admin-tab-scroll scrollbar-hide flex gap-1.5 overflow-x-auto lg:block lg:space-y-4">
+            <nav aria-label="Back-office modules" className="grid grid-cols-2 gap-1.5 lg:block lg:space-y-4">
               {sections.map(section => (
-                <div key={section.group} className="shrink-0 lg:space-y-1.5">
+                <div key={section.group} className="contents lg:block lg:space-y-1.5">
                   <div className="hidden px-3 pb-1 text-[10px] font-bold tracking-[0.12em] text-[#94A0AC] lg:block">
                     {section.group}
                   </div>
@@ -284,14 +289,14 @@ const Admin = () => {
                         type="button"
                         onClick={() => selectTab(item.id)}
                         aria-current={isActive ? 'page' : undefined}
-                        className={`flex min-h-9 items-center gap-2.5 whitespace-nowrap rounded-lg border-l-2 px-2.5 py-2 text-left text-[12px] font-semibold transition-colors lg:w-full ${
+                        className={`flex min-h-9 w-full min-w-0 items-center gap-2.5 rounded-lg border-l-2 px-2 py-2 text-left text-[11px] font-semibold transition-colors sm:text-[12px] lg:px-2.5 ${
                           isActive
                             ? 'border-[#43877F] bg-[#EAF4F2] text-[#246D65]'
                             : 'border-transparent text-[#59697A] hover:bg-[#F4F7F9] hover:text-[#243447]'
                         }`}
                       >
-                        <Icon size={15} className={isActive ? 'text-[#43877F]' : 'text-[#8996A4]'} />
-                        <span>{item.label}</span>
+                        <Icon size={15} className={`shrink-0 ${isActive ? 'text-[#43877F]' : 'text-[#8996A4]'}`} />
+                        <span className="min-w-0 truncate">{item.label}</span>
                         {item.id === 'support' && kpis.openTickets > 0 && (
                           <span className="ml-auto rounded-full bg-[#FFF3D7] px-1.5 py-0.5 text-[10px] font-bold text-[#806221]">{kpis.openTickets}</span>
                         )}

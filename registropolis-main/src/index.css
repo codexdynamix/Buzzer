@@ -278,6 +278,7 @@
     background: rgba(201, 169, 110, 0.62);
   }
 
+  .admin-body,
   .admin-shell,
   .admin-shell *,
   .admin-scrollbar {
@@ -285,17 +286,20 @@
     scrollbar-color: rgba(112, 128, 144, 0.35) transparent;
     scrollbar-width: thin;
   }
+  .admin-body::-webkit-scrollbar,
   .admin-shell::-webkit-scrollbar,
   .admin-shell *::-webkit-scrollbar,
   .admin-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
+  .admin-body::-webkit-scrollbar-track,
   .admin-shell::-webkit-scrollbar-track,
   .admin-shell *::-webkit-scrollbar-track,
   .admin-scrollbar::-webkit-scrollbar-track {
     background: transparent;
   }
+  .admin-body::-webkit-scrollbar-thumb,
   .admin-shell::-webkit-scrollbar-thumb,
   .admin-shell *::-webkit-scrollbar-thumb,
   .admin-scrollbar::-webkit-scrollbar-thumb {
@@ -304,6 +308,7 @@
     background-color: rgba(112, 128, 144, 0.38);
     background-clip: content-box;
   }
+  .admin-body::-webkit-scrollbar-thumb:hover,
   .admin-shell::-webkit-scrollbar-thumb:hover,
   .admin-shell *::-webkit-scrollbar-thumb:hover,
   .admin-scrollbar::-webkit-scrollbar-thumb:hover {
