@@ -330,9 +330,9 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         <Table className="w-full min-w-[815px] table-fixed">
             <TableHeader>
               <TableRow className="border-[#E8EDF2] bg-[#F6F8FB] hover:bg-[#F6F8FB]">
-                <TableHead className="w-[170px] pl-6 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
-                <TableHead className="w-[180px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
-                <TableHead className="w-[90px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
+                <TableHead className="w-[190px] pl-5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
+                <TableHead className="w-[170px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Email</TableHead>
+                <TableHead className="w-[80px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Phone</TableHead>
                 <TableHead className="w-[135px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Access</TableHead>
                 <TableHead className="w-[120px] text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Joined</TableHead>
                 <TableHead className="w-[120px] pr-6 text-right text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Actions</TableHead>
@@ -351,20 +351,20 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
 
                   return (
                     <TableRow key={account.id} className="border-[#EDF1F5] transition-colors hover:bg-[#F7FAFC]">
-                      <TableCell className="pl-6">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E4F2F1] to-[#EAF0FA] text-xs font-bold text-[#28616C] ring-1 ring-inset ring-[#D6E6E8]">
+                      <TableCell className="pl-5">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#E4F2F1] to-[#EAF0FA] text-xs font-bold text-[#28616C] ring-1 ring-inset ring-[#D6E6E8]">
                             {initials}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-[#172B3F]">{account.name || 'Unnamed account'}</span>
+                            <span className="block truncate text-[13px] font-semibold text-[#172B3F]" title={account.name || undefined}>{account.name || 'Unnamed account'}</span>
                             {isCurrentUser && <span className="mt-0.5 block text-[11px] font-bold text-[#9B741F]">You</span>}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="max-w-[180px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
-                      <TableCell className="max-w-[90px] truncate whitespace-nowrap text-sm text-[#526A7E]" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
-                      <TableCell>
+                      <TableCell className="max-w-[170px] truncate text-sm text-[#526A7E]" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="max-w-[80px] truncate whitespace-nowrap text-sm text-[#526A7E]" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
+                      <TableCell className="px-2">
                         {isStaffRole(account.staffRole) ? (
                           <Badge variant="secondary" className="whitespace-nowrap rounded-full border border-[#D4E4E7] bg-[#EAF5F4] px-2.5 text-[#28616C]">
                             {ROLE_LABELS[account.staffRole]}
@@ -375,7 +375,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                           <Badge variant="outline" className="whitespace-nowrap rounded-full border-[#E1E8EF] bg-[#F5F7FA] text-[#526A7E]">Customer</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="whitespace-nowrap text-sm text-[#718096]">
+                      <TableCell className="whitespace-nowrap text-xs text-[#718096]">
                         {account.createdAt && !Number.isNaN(new Date(account.createdAt).getTime())
                           ? new Date(account.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
                           : '—'}
