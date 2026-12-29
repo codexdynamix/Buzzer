@@ -330,8 +330,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               </p>
             </div>
           </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2 xl:flex xl:items-center">
-            <label className="relative col-span-2 min-w-0 xl:w-72">
+          <div className="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
+            <label className="relative col-span-2 min-w-0 lg:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8292A3]" aria-hidden="true" />
               <Input
                 aria-label="Search accounts"
@@ -341,7 +341,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 className="h-9 rounded-lg border-[#E1E7ED] bg-[#FAFBFC] pl-9 text-xs placeholder:text-[#98A3AF] focus-visible:ring-[#43877F]"
               />
             </label>
-            <label className="min-w-0 xl:w-44">
+            <label className="min-w-0 lg:w-40">
               <span className="sr-only">Filter accounts by access</span>
               <select
                 aria-label="Filter accounts by access"
@@ -355,7 +355,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 <option value="needs-attention">Needs staff setup</option>
               </select>
             </label>
-            <label className="min-w-0 xl:w-40">
+            <label className="min-w-0 lg:w-36">
               <span className="sr-only">Sort accounts</span>
               <select
                 aria-label="Sort accounts"
@@ -374,7 +374,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               size="icon"
               title="Refresh accounts"
               aria-label="Refresh accounts"
-              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] xl:justify-self-auto"
+              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] lg:justify-self-auto"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -387,7 +387,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   setAccessFilter('all');
                   setSortBy('newest');
                 }}
-                className="col-span-2 h-8 justify-self-start rounded-lg px-2 text-xs text-[#66798D] hover:bg-[#F3F6F8] xl:col-span-1"
+                className="col-span-2 h-8 justify-self-start rounded-lg px-2 text-xs text-[#66798D] hover:bg-[#F3F6F8] lg:col-span-1"
               >
                 <X className="mr-1.5 h-3.5 w-3.5" /> Clear filters
               </Button>
@@ -426,8 +426,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                           </span>
                           <span className="min-w-0 leading-tight">
                             <span className="block truncate text-xs font-semibold text-[#34475A]" title={account.name || undefined}>{account.name || 'Unnamed account'}</span>
-                            <span className="mt-1 block truncate text-[10px] text-[#8995A2] md:hidden">{account.email || 'No email on file'}</span>
-                            <span className="mt-1 hidden truncate text-[10px] text-[#8995A2] md:block xl:hidden">{account.phoneNumber || 'No phone on file'}</span>
+                            {account.email && <span className="mt-1 block truncate text-[10px] text-[#8995A2] md:hidden">{account.email}</span>}
+                            {account.phoneNumber && <span className="mt-1 hidden truncate text-[10px] text-[#8995A2] md:block xl:hidden">{account.phoneNumber}</span>}
                             {isCurrentUser && <span className="mt-1 inline-block rounded bg-[#EFF5F4] px-1 py-0.5 text-[9px] font-bold text-[#34776F]">You</span>}
                           </span>
                         </div>
