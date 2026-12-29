@@ -328,7 +328,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         </div>
 
         <div className="overflow-x-auto">
-          <Table className="min-w-[1000px]">
+          <Table className="w-full min-w-[1000px] table-fixed">
             <TableHeader>
               <TableRow className="border-[#E8EDF2] bg-[#F6F8FB] hover:bg-[#F6F8FB]">
                 <TableHead className="w-[220px] pl-6 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7B8998]">Account</TableHead>
