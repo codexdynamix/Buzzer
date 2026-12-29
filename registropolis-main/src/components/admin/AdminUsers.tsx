@@ -9,11 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { useAuth } from '@/context/AuthContext';
-import { Shield, UserPlus, Trash2, Edit, Eye, RefreshCw, MessageSquare, Ban, Clock3 } from 'lucide-react';
+import { Shield, UserPlus, Trash2, Edit, RefreshCw, Ban, Clock3, Search, UserRound, ShieldCheck, Users } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { 
   DropdownMenu, 
   DropdownMenuContent, 
@@ -205,156 +204,233 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
     );
   }
   
+  const staffCount = users.filter(account => isStaffRole(account.staffRole)).length;
+  const customerCount = users.length - staffCount;
+
   return (
-    <div className="space-y-4 mt-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold">User Management</h2>
-        <div className="flex gap-2">
-          <div className="flex-1 max-w-sm">
-            <Input
-              placeholder="Search users..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          
-          <Button onClick={fetchUsers} variant="outline" size="icon" title="Refresh">
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-          
-          {canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-            <DialogTrigger asChild>
-              <Button>
-                <Shield className="mr-2 h-4 w-4" /> Add Admin
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Assign Staff Access</DialogTitle>
-                <DialogDescription>
-                  Enter an existing account email and choose the staff access level it needs.
-                </DialogDescription>
-              </DialogHeader>
-              <Input
-                placeholder="Email address"
-                value={newAdminEmail}
-                onChange={(e) => setNewAdminEmail(e.target.value)}
-                className="mt-4"
-              />
-              <div className="mt-4">
-                <label className="block text-sm font-medium">Role:</label>
-                <select
-                  value={newAdminRole}
-                  onChange={(e) => {
-                    setNewAdminRole(isStaffRole(e.target.value) ? e.target.value : '');
-                  }}
-                  className="border rounded p-2 mt-1"
-                  required
-                >
-                  <option value="">Select a staff access level</option>
-                  {STAFF_ROLES.map(role => (
-                    <option key={role} value={role}>{ROLE_LABELS[role]}</option>
-                  ))}
-                </select>
-              </div>
-              <DialogFooter className="mt-4">
-                <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-                <Button onClick={handleAddAdmin} disabled={!newAdminEmail || !isStaffRole(newAdminRole)}>
-                  <Shield className="mr-2 h-4 w-4" /> Add
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>}
+    <div className="mx-auto mt-2 max-w-[1400px] space-y-6">
+      <section className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#8A6A32]">People & permissions</p>
+          <h2 className="mt-1 text-3xl font-bold tracking-tight text-[#0F1923]">User directory</h2>
+          <p className="mt-2 max-w-2xl text-sm text-[#6E7A8A]">
+            Review customer accounts and manage staff access from one place.
+          </p>
         </div>
-      </div>
-      
-      <Card>
-        <CardHeader>
-          <CardTitle>Active Users</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
+        {canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="h-11 shrink-0 rounded-xl bg-[#1A3353] px-5 text-white hover:bg-[#24436A]">
+              <UserPlus className="mr-2 h-4 w-4" /> Grant staff access
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Assign Staff Access</DialogTitle>
+              <DialogDescription>
+                Enter an existing account email and choose the staff access level it needs.
+              </DialogDescription>
+            </DialogHeader>
+            <Input
+              placeholder="Email address"
+              value={newAdminEmail}
+              onChange={(e) => setNewAdminEmail(e.target.value)}
+              className="mt-4"
+            />
+            <div className="mt-4">
+              <label className="block text-sm font-medium">Role:</label>
+              <select
+                value={newAdminRole}
+                onChange={(e) => setNewAdminRole(isStaffRole(e.target.value) ? e.target.value : '')}
+                className="mt-1 w-full rounded-lg border border-input bg-white px-3 py-2 text-sm"
+                required
+              >
+                <option value="">Select a staff access level</option>
+                {STAFF_ROLES.map(role => (
+                  <option key={role} value={role}>{ROLE_LABELS[role]}</option>
+                ))}
+              </select>
+            </div>
+            <DialogFooter className="mt-4">
+              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
+              <Button onClick={handleAddAdmin} disabled={!newAdminEmail || !isStaffRole(newAdminRole)}>
+                <ShieldCheck className="mr-2 h-4 w-4" /> Grant access
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>}
+      </section>
+
+      <section aria-label="Account totals" className="grid gap-3 sm:grid-cols-3">
+        {[
+          { label: 'Total accounts', value: users.length, icon: Users },
+          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck },
+          { label: 'Customer accounts', value: customerCount, icon: UserRound },
+        ].map(stat => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className="flex items-center gap-4 rounded-2xl border border-[#E8E2D8] bg-white px-5 py-4 shadow-[0_1px_3px_rgba(15,25,35,0.04)]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5F0E8] text-[#1A3353]">
+                <Icon className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div>
+                <p className="text-2xl font-bold leading-none text-[#0F1923]">{stat.value.toLocaleString()}</p>
+                <p className="mt-1.5 text-xs font-medium text-[#6E7A8A]">{stat.label}</p>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border border-[#E8E2D8] bg-white shadow-[0_1px_3px_rgba(15,25,35,0.04)]">
+        <div className="flex flex-col gap-4 border-b border-[#E8E2D8] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div>
+            <h3 className="text-base font-bold text-[#0F1923]">All accounts</h3>
+            <p className="mt-1 text-xs text-[#6E7A8A]">
+              {searchQuery ? `${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}` : 'Search and review platform accounts'}
+            </p>
+          </div>
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <label className="relative min-w-0 flex-1 sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87909A]" aria-hidden="true" />
+              <Input
+                aria-label="Search accounts"
+                placeholder="Search name, email or phone"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-10 rounded-xl border-[#E8E2D8] pl-9 focus-visible:ring-[#1A3353]"
+              />
+            </label>
+            <Button
+              onClick={fetchUsers}
+              variant="outline"
+              size="icon"
+              title="Refresh accounts"
+              aria-label="Refresh accounts"
+              className="h-10 w-10 shrink-0 rounded-xl border-[#E8E2D8]"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <Table className="min-w-[920px]">
             <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Phone Number</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Created At</TableHead>
-                <TableHead>Actions</TableHead>
+              <TableRow className="border-[#E8E2D8] bg-[#FAFAF7]/80 hover:bg-[#FAFAF7]/80">
+                <TableHead className="w-[250px] pl-6 text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Account</TableHead>
+                <TableHead className="w-[250px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Email</TableHead>
+                <TableHead className="w-[160px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Phone</TableHead>
+                <TableHead className="w-[180px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Access</TableHead>
+                <TableHead className="w-[140px] text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Joined</TableHead>
+                <TableHead className="w-[100px] pr-6 text-right text-[11px] font-bold uppercase tracking-wide text-[#6E7A8A]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredUsers.length > 0 ? (
-                filteredUsers.map((user) => (
-                  <TableRow key={user.id}>
-                    <TableCell className="font-medium">{user.name || 'N/A'}</TableCell>
-                    <TableCell>{user.email || 'N/A'}</TableCell>
-                    <TableCell>{user.phoneNumber || 'N/A'}</TableCell>
-                    <TableCell>
-                      {isStaffRole(user.staffRole) ? (
-                        <Badge variant="secondary" className="bg-blue-500">{ROLE_LABELS[user.staffRole]}</Badge>
-                      ) : user.role === 'admin' ? (
-                        <Badge variant="outline">Staff access not assigned</Badge>
-                      ) : (
-                        <Badge variant="outline">User</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="sm" title="View account history" onClick={() => void openTimeline(user)}>
-                          <Clock3 className="h-4 w-4" />
-                        </Button>
-                      {(canManageUsers || canRestrictUsers) && user.id !== currentUser?.id && <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm">
-                            <Edit className="h-4 w-4" />
+                filteredUsers.map((account) => {
+                  const initials = (account.name || account.email || 'U')
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map(part => part.charAt(0).toUpperCase())
+                    .join('');
+                  const isCurrentUser = account.id === currentUser?.id;
+
+                  return (
+                    <TableRow key={account.id} className="border-[#F0ECE5] transition-colors hover:bg-[#FAFAF7]/70">
+                      <TableCell className="pl-6">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF0F5] text-xs font-bold text-[#1A3353]">
+                            {initials}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-[#1A2733]">{account.name || 'Unnamed account'}</span>
+                            {isCurrentUser && <span className="mt-0.5 block text-[11px] font-medium text-[#8A6A32]">You</span>}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="max-w-[250px] truncate text-sm text-[#526070]" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-[#526070]">{account.phoneNumber || '—'}</TableCell>
+                      <TableCell>
+                        {isStaffRole(account.staffRole) ? (
+                          <Badge variant="secondary" className="whitespace-nowrap border border-[#D8E4EF] bg-[#EAF0F5] text-[#1A3353]">
+                            {ROLE_LABELS[account.staffRole]}
+                          </Badge>
+                        ) : account.role === 'admin' ? (
+                          <Badge variant="outline" className="whitespace-nowrap border-amber-200 bg-amber-50 text-amber-800">Role needs attention</Badge>
+                        ) : (
+                          <Badge variant="outline" className="whitespace-nowrap border-[#E8E2D8] bg-[#FAFAF7] text-[#526070]">Customer</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-[#6E7A8A]">
+                        {account.createdAt && !Number.isNaN(new Date(account.createdAt).getTime())
+                          ? new Date(account.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+                          : '—'}
+                      </TableCell>
+                      <TableCell className="pr-6">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg text-[#526070] hover:bg-[#F5F0E8] hover:text-[#1A3353]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
+                            <Clock3 className="h-4 w-4" />
                           </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          {canManageUsers && user.id !== currentUser?.id && <DropdownMenuItem onClick={() => {
-                            setSelectedUser(user);
-                            setSelectedRole(
-                              isStaffRole(user.staffRole)
-                                ? user.staffRole
-                                : user.role === 'moderator'
-                                  ? 'moderator'
-                                  : 'user',
-                            );
-                            setIsEditRoleDialogOpen(true);
-                          }}>
-                            <Shield className="h-4 w-4 mr-2" /> 
-                            Assign Staff Access
-                          </DropdownMenuItem>}
-                          {canRestrictUsers && user.id !== currentUser?.id && <DropdownMenuItem onClick={() => handleRestrictUser(user)}>
-                            <Ban className="h-4 w-4 mr-2" /> 
-                            Restrict User
-                          </DropdownMenuItem>}
-                          {canManageUsers && user.id !== currentUser?.id && <DropdownMenuItem onClick={() => {
-                            setSelectedUser(user);
-                            setIsDeleteConfirmOpen(true);
-                          }}>
-                            <Trash2 className="h-4 w-4 mr-2 text-destructive" /> 
-                            <span className="text-destructive">Delete User</span>
-                          </DropdownMenuItem>}
-                        </DropdownMenuContent>
-                      </DropdownMenu>}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
+                          {(canManageUsers || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-lg text-[#526070] hover:bg-[#F5F0E8] hover:text-[#1A3353]" aria-label={`Manage ${account.name || 'user'}`}>
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuLabel>Account actions</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              {canManageUsers && <DropdownMenuItem onClick={() => {
+                                setSelectedUser(account);
+                                setSelectedRole(
+                                  isStaffRole(account.staffRole)
+                                    ? account.staffRole
+                                    : account.role === 'moderator'
+                                      ? 'moderator'
+                                      : 'user',
+                                );
+                                setIsEditRoleDialogOpen(true);
+                              }}>
+                                <Shield className="mr-2 h-4 w-4" />
+                                Assign staff access
+                              </DropdownMenuItem>}
+                              {canRestrictUsers && <DropdownMenuItem onClick={() => handleRestrictUser(account)}>
+                                <Ban className="mr-2 h-4 w-4" />
+                                Restrict account
+                              </DropdownMenuItem>}
+                              {canManageUsers && <DropdownMenuItem onClick={() => {
+                                setSelectedUser(account);
+                                setIsDeleteConfirmOpen(true);
+                              }}>
+                                <Trash2 className="mr-2 h-4 w-4 text-destructive" />
+                                <span className="text-destructive">Delete account</span>
+                              </DropdownMenuItem>}
+                            </DropdownMenuContent>
+                          </DropdownMenu>}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center">No users found</TableCell>
+                  <TableCell colSpan={6} className="h-40 text-center">
+                    <div className="flex flex-col items-center justify-center gap-2 text-[#6E7A8A]">
+                      <Users className="h-6 w-6 text-[#AAB1B9]" aria-hidden="true" />
+                      <p className="text-sm font-semibold text-[#1A2733]">{searchQuery ? 'No matching accounts' : 'No accounts yet'}</p>
+                      <p className="text-xs">{searchQuery ? 'Try a different name, email or phone number.' : 'Accounts will appear here when people join Buzzer.'}</p>
+                    </div>
+                  </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
+        </div>
+        <div className="border-t border-[#E8E2D8] px-5 py-3 text-xs text-[#6E7A8A] sm:px-6">
+          Showing <span className="font-semibold text-[#1A2733]">{filteredUsers.length.toLocaleString()}</span> of <span className="font-semibold text-[#1A2733]">{users.length.toLocaleString()}</span> accounts
+        </div>
+      </section>
 
       <Dialog open={!!timelineUser} onOpenChange={open => { if (!open) setTimelineUser(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
