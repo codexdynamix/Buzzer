@@ -330,8 +330,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               </p>
             </div>
           </div>
-          <div className="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
-            <label className="relative col-span-2 min-w-0 lg:w-64">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <label className="relative min-w-0 sm:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8292A3]" aria-hidden="true" />
               <Input
                 aria-label="Search accounts"
@@ -341,7 +341,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 className="h-9 rounded-lg border-[#E1E7ED] bg-[#FAFBFC] pl-9 text-xs placeholder:text-[#98A3AF] focus-visible:ring-[#43877F]"
               />
             </label>
-            <label className="min-w-0 lg:w-40">
+            <label className="min-w-0 sm:w-40">
               <span className="sr-only">Filter accounts by access</span>
               <select
                 aria-label="Filter accounts by access"
@@ -355,7 +355,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 <option value="needs-attention">Needs staff setup</option>
               </select>
             </label>
-            <label className="min-w-0 lg:w-36">
+            <label className="min-w-0 sm:w-36">
               <span className="sr-only">Sort accounts</span>
               <select
                 aria-label="Sort accounts"
@@ -374,7 +374,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               size="icon"
               title="Refresh accounts"
               aria-label="Refresh accounts"
-              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] lg:justify-self-auto"
+              className="h-9 w-9 shrink-0 justify-self-end rounded-lg border-[#E1E7ED] bg-white text-[#66798D] hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65] sm:justify-self-auto"
             >
               <RefreshCw className="h-4 w-4" />
             </Button>
@@ -387,7 +387,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   setAccessFilter('all');
                   setSortBy('newest');
                 }}
-                className="col-span-2 h-8 justify-self-start rounded-lg px-2 text-xs text-[#66798D] hover:bg-[#F3F6F8] lg:col-span-1"
+                className="col-span-2 h-8 justify-self-start rounded-lg px-2 text-xs text-[#66798D] hover:bg-[#F3F6F8] sm:col-span-1"
               >
                 <X className="mr-1.5 h-3.5 w-3.5" /> Clear filters
               </Button>
