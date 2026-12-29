@@ -18,7 +18,8 @@ export type AdminPermission =
   | 'system:flags'
   | 'system:audit_logs'
   | 'system:export'
-  | 'messaging:audit';
+  | 'messaging:audit'
+  | 'staff:manage';
 
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[]> = {
   superadmin: [
@@ -38,6 +39,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'system:audit_logs',
     'system:export',
     'messaging:audit',
+    'staff:manage',
   ],
   operations: ['overview:read', 'users:read', 'ads:manage', 'ads:pricing', 'system:export'],
   moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review'],
@@ -47,6 +49,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
 export type AdminTab =
   | 'overview'
   | 'users'
+  | 'team'
   | 'moderation'
   | 'reports'
   | 'merchants'
@@ -59,6 +62,7 @@ export type AdminTab =
 export const ADMIN_TAB_PERMISSIONS: Record<AdminTab, AdminPermission> = {
   overview: 'overview:read',
   users: 'users:read',
+  team: 'staff:manage',
   moderation: 'listings:review',
   reports: 'listings:review',
   merchants: 'ads:manage',
@@ -67,6 +71,38 @@ export const ADMIN_TAB_PERMISSIONS: Record<AdminTab, AdminPermission> = {
   support: 'support:reply',
   features: 'system:flags',
   analytics: 'system:audit_logs',
+};
+
+export const STAFF_ROLE_DETAILS: Record<StaffRole, {
+  title: string;
+  badge: string;
+  department: string;
+  responsibility: string;
+}> = {
+  superadmin: {
+    title: 'Platform Director & Superadmin',
+    badge: 'Super Admin',
+    department: 'Executive & Governance',
+    responsibility: 'Platform-wide administration, staff access, and governance.',
+  },
+  operations: {
+    title: 'Commercial Operations & Partner CRM',
+    badge: 'Ops Manager',
+    department: 'Platform Operations & Partnerships',
+    responsibility: 'Business relationships, advertising, and operational reporting.',
+  },
+  moderator: {
+    title: 'Trust & Safety Lead Moderator',
+    badge: 'Content Moderator',
+    department: 'Trust & Safety',
+    responsibility: 'Listing reviews, user restrictions, reports, and verification.',
+  },
+  support: {
+    title: 'Customer Experience & Help Desk',
+    badge: 'Support Specialist',
+    department: 'Customer Experience',
+    responsibility: 'Customer account assistance and support tickets.',
+  },
 };
 
 export function hasAdminPermission(role: StaffRole, permission: AdminPermission): boolean {

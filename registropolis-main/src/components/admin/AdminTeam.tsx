@@ -1,0 +1,305 @@
+import React, { useEffect, useState } from 'react';
+import { Building2, RefreshCw, ShieldCheck, UserMinus, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { STAFF_ROLE_DETAILS, STAFF_ROLES, isStaffRole, type StaffRole } from '@/config/adminAccess';
+import { useAuth } from '@/context/AuthContext';
+import { adminAPI } from '@/services/apiService';
+import type { AdminStaffMember } from '@/types/adminTypes';
+
+const ROLE_LABELS: Record<StaffRole, string> = {
+  superadmin: 'Super Admin',
+  operations: 'Operations & CRM',
+  moderator: 'Trust Moderator',
+  support: 'Support Specialist',
+};
+
+const AdminTeam: React.FC = () => {
+  const { user: currentUser } = useAuth();
+  const [staff, setStaff] = useState<AdminStaffMember[]>([]);
+  const [roleSelections, setRoleSelections] = useState<Record<string, StaffRole>>({});
+  const [email, setEmail] = useState('');
+  const [newRole, setNewRole] = useState<StaffRole | ''>('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [revokeTarget, setRevokeTarget] = useState<AdminStaffMember | null>(null);
+
+  const loadStaff = async () => {
+    try {
+      setIsLoading(true);
+      setLoadError('');
+      const response = await adminAPI.getStaff();
+      if (!Array.isArray(response.staff)) throw new Error('The server returned an invalid staff directory');
+      setStaff(response.staff);
+      setRoleSelections(Object.fromEntries(response.staff.map(member => [member.id, member.staffRole])));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not load the staff directory';
+      setLoadError(message);
+      toast.error(message);
+      console.error('Failed to load staff directory:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadStaff();
+  }, []);
+
+  const grantAccess = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!email.trim() || !isStaffRole(newRole)) return;
+
+    try {
+      setIsSaving(true);
+      await adminAPI.grantStaffAccess(email.trim(), newRole);
+      toast.success(`Staff access granted to ${email.trim()}`);
+      setEmail('');
+      setNewRole('');
+      await loadStaff();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not grant staff access';
+      toast.error(message);
+      console.error('Failed to grant staff access:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const saveRole = async (member: AdminStaffMember) => {
+    const nextRole = roleSelections[member.id];
+    if (!isStaffRole(nextRole) || nextRole === member.staffRole) return;
+
+    try {
+      setIsSaving(true);
+      await adminAPI.updateStaffRole(member.id, nextRole);
+      toast.success(`${member.name || member.email || 'Staff member'} access updated`);
+      await loadStaff();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not update staff access';
+      toast.error(message);
+      console.error('Failed to update staff access:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const revokeAccess = async () => {
+    if (!revokeTarget) return;
+
+    try {
+      setIsSaving(true);
+      await adminAPI.revokeStaffAccess(revokeTarget.id);
+      toast.success(`Staff access removed from ${revokeTarget.name || revokeTarget.email || 'account'}`);
+      setRevokeTarget(null);
+      await loadStaff();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not revoke staff access';
+      toast.error(message);
+      console.error('Failed to revoke staff access:', error);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-6 space-y-6">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6A32]">Administration</p>
+        <h2 className="mt-1 text-2xl font-bold tracking-tight">Staff &amp; Access</h2>
+        <p className="mt-1 max-w-3xl text-sm text-[#6E7A8A]">
+          Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role.
+        </p>
+      </header>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {STAFF_ROLES.map(role => (
+          <Card key={role}>
+            <CardHeader className="pb-2">
+              <div className="flex items-center gap-2 text-[#1A3353]">
+                <Building2 size={16} aria-hidden="true" />
+                <CardTitle className="text-sm">{STAFF_ROLE_DETAILS[role].department}</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Badge variant="secondary">{ROLE_LABELS[role]}</Badge>
+              <p className="mt-3 text-xs leading-relaxed text-[#6E7A8A]">{STAFF_ROLE_DETAILS[role].responsibility}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,0.8fr)]">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <div>
+              <CardTitle>Current staff</CardTitle>
+              <p className="mt-1 text-xs text-[#6E7A8A]">Access changes are recorded in the administrator audit log.</p>
+            </div>
+            <Button type="button" variant="outline" size="icon" title="Refresh staff" onClick={() => void loadStaff()} disabled={isLoading}>
+              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {loadError ? (
+              <div role="alert" className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <p>{loadError}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void loadStaff()}>Try again</Button>
+              </div>
+            ) : isLoading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading staff…</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Staff member</TableHead>
+                      <TableHead>Department</TableHead>
+                      <TableHead>Access level</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {staff.length ? staff.map(member => {
+                      const isSelf = member.id === currentUser?.id;
+                      const selectedRole = roleSelections[member.id] ?? member.staffRole;
+                      return (
+                        <TableRow key={member.id}>
+                          <TableCell>
+                            <div className="font-medium">{member.name || 'Staff member'}</div>
+                            <div className="text-xs text-muted-foreground">{member.email || 'Email unavailable'}</div>
+                          </TableCell>
+                          <TableCell className="min-w-48 text-xs">{STAFF_ROLE_DETAILS[member.staffRole].department}</TableCell>
+                          <TableCell>
+                            <select
+                              aria-label={`Access level for ${member.name || member.email || member.id}`}
+                              className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                              value={selectedRole}
+                              disabled={isSelf || isSaving}
+                              onChange={event => {
+                                const role = event.target.value;
+                                if (isStaffRole(role)) setRoleSelections(previous => ({ ...previous, [member.id]: role }));
+                              }}
+                            >
+                              {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                            </select>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={isSelf || isSaving || selectedRole === member.staffRole}
+                                onClick={() => void saveRole(member)}
+                              >
+                                Save
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={isSelf || isSaving}
+                                onClick={() => setRevokeTarget(member)}
+                                aria-label={`Revoke staff access for ${member.name || member.email || member.id}`}
+                              >
+                                <UserMinus className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }) : (
+                      <TableRow><TableCell colSpan={4} className="py-8 text-center">No staff access has been assigned yet.</TableCell></TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Assign staff access</CardTitle>
+              <p className="text-xs leading-relaxed text-[#6E7A8A]">
+                The teammate must already have a registered Buzzer account. This does not create an account or send an invitation.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-3" onSubmit={event => void grantAccess(event)}>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Account email</span>
+                  <Input type="email" autoComplete="off" required value={email} onChange={event => setEmail(event.target.value)} placeholder="name@company.com" />
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Role and department</span>
+                  <select
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={newRole}
+                    required
+                    onChange={event => setNewRole(isStaffRole(event.target.value) ? event.target.value : '')}
+                  >
+                    <option value="">Choose a role</option>
+                    {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]} · {STAFF_ROLE_DETAILS[role].department}</option>)}
+                  </select>
+                </label>
+                {newRole && isStaffRole(newRole) && (
+                  <p className="rounded-md bg-[#F5F0E8] p-3 text-xs leading-relaxed text-[#526070]">
+                    {STAFF_ROLE_DETAILS[newRole].responsibility}
+                  </p>
+                )}
+                <Button type="submit" className="w-full" disabled={isSaving || !email.trim() || !isStaffRole(newRole)}>
+                  <ShieldCheck className="mr-2 h-4 w-4" /> Grant least-privilege access
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Access protocols</CardTitle></CardHeader>
+            <CardContent className="space-y-3 text-xs leading-relaxed text-[#526070]">
+              <p><strong>Individual accounts:</strong> never share staff credentials; each person uses their own verified Buzzer account.</p>
+              <p><strong>Least privilege:</strong> select the narrowest role needed. Departments and permissions are role-defined.</p>
+              <p><strong>Offboarding:</strong> revoke access promptly when a teammate leaves or changes duties.</p>
+              <p><strong>Accountability:</strong> grants, role changes, and revocations are written to the admin audit log.</p>
+              <p><strong>Separation of duties:</strong> staff cannot change their own access; only a superadmin can manage the staff directory.</p>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke staff access?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {revokeTarget?.name || revokeTarget?.email || 'This account'} will lose staff privileges and return to a standard Buzzer account. This action is recorded in the audit log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isSaving}
+              onClick={event => {
+                event.preventDefault();
+                void revokeAccess();
+              }}
+            >
+              Revoke access
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};
+
+export default AdminTeam;

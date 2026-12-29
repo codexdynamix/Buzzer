@@ -63,11 +63,14 @@ async function apiCall<T>(path: string, method: string, body?: unknown, token?: 
 }
 
 export const realAuthAPI = {
-  async emailSignup(email: string, password: string, name: string) {
+  async emailSignup(email: string, password: string, name: string, emailRedirectTo?: string) {
     const { data, error } = await getSupabaseClient().auth.signUp({
       email: email.trim().toLowerCase(),
       password,
-      options: { data: { name: name.trim() } },
+      options: {
+        data: { name: name.trim() },
+        ...(emailRedirectTo ? { emailRedirectTo } : {}),
+      },
     });
     if (error) throw error;
     if (!data.user) throw new Error('Supabase did not return a user after signup');

@@ -12,6 +12,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
+import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,6 +34,7 @@ app.use(express.json({ limit: '10mb' }));
 const rawSupabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim();
 const SUPABASE_URL = rawSupabaseUrl.replace(/\/rest\/v1\/?$/, '').replace(/\/+$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const INITIAL_SUPERADMIN_EMAIL = (process.env.INITIAL_SUPERADMIN_EMAIL || '').trim().toLowerCase();
 const REELS_BUCKET = 'buzzer-reels';
 const REEL_MEDIA_TYPES: Record<string, string> = {
   'video/mp4': 'mp4',
@@ -289,6 +291,12 @@ type VerificationRequest = {
   reviewNotes?: string;
 };
 
+type AdminBootstrapClaim = {
+  id: string;
+  claimedBy: string;
+  claimedAt: string;
+};
+
 // ── In-Memory Database Engine ─────────────────────────────────
 
 function matchesFilter(doc: any, filter?: any): boolean {
@@ -502,6 +510,7 @@ let messages: RecordCollection<Message>;
 let groups: RecordCollection<Group>;
 let groupMessages: RecordCollection<GroupMessage>;
 let adminLogs: RecordCollection<AdminLog>;
+let adminBootstrap: RecordCollection<AdminBootstrapClaim>;
 let featureFlags: RecordCollection<FeatureFlag>;
 let userRestrictions: RecordCollection<UserRestriction>;
 let stories: RecordCollection<Story>;
@@ -513,12 +522,12 @@ let verificationRequests: RecordCollection<VerificationRequest>;
 let databaseProvider: 'supabase' | 'local' = 'local';
 
 const SEED_USERS: User[] = [
-  // Superadmin account preserved for system health and administration
+  // Local placeholder only; it has no staff role and cannot authenticate.
   {
     id: 'u_admin',
-    email: 'admin@buzzer.com',
-    name: 'Admin User',
-    role: 'admin',
+    email: 'platform-example@example.invalid',
+    name: 'Platform Example User',
+    role: 'user',
     profileImageUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
     bio: 'Buzzer Platform Superadmin & City Coordinator',
     location: 'Downtown Center',
@@ -659,6 +668,7 @@ async function initializeDatabase() {
     groups = new SupabaseCollection<Group>(supabaseAdmin, 'groups');
     groupMessages = new SupabaseCollection<GroupMessage>(supabaseAdmin, 'group_messages');
     adminLogs = new SupabaseCollection<AdminLog>(supabaseAdmin, 'admin_logs');
+    adminBootstrap = new SupabaseCollection<AdminBootstrapClaim>(supabaseAdmin, 'admin_bootstrap');
     featureFlags = new SupabaseCollection<FeatureFlag>(supabaseAdmin, 'feature_flags');
     userRestrictions = new SupabaseCollection<UserRestriction>(supabaseAdmin, 'user_restrictions');
     stories = new SupabaseCollection<Story>(supabaseAdmin, 'stories');
@@ -1054,10 +1064,10 @@ type AdminPermission =
   | 'overview:read' | 'users:read' | 'users:write' | 'users:ban' | 'users:pii'
   | 'listings:review' | 'listings:delete' | 'verification:review' | 'ads:manage'
   | 'ads:pricing' | 'support:reply' | 'support:escalate' | 'system:flags'
-  | 'system:audit_logs' | 'system:export' | 'messaging:audit';
+  | 'system:audit_logs' | 'system:export' | 'messaging:audit' | 'staff:manage';
 
 const STAFF_PERMISSIONS: Record<AdminStaffRole, ReadonlySet<AdminPermission>> = {
-  superadmin: new Set(['overview:read', 'users:read', 'users:write', 'users:ban', 'users:pii', 'listings:review', 'listings:delete', 'verification:review', 'ads:manage', 'ads:pricing', 'support:reply', 'support:escalate', 'system:flags', 'system:audit_logs', 'system:export', 'messaging:audit']),
+  superadmin: new Set(['overview:read', 'users:read', 'users:write', 'users:ban', 'users:pii', 'listings:review', 'listings:delete', 'verification:review', 'ads:manage', 'ads:pricing', 'support:reply', 'support:escalate', 'system:flags', 'system:audit_logs', 'system:export', 'messaging:audit', 'staff:manage']),
   operations: new Set(['overview:read', 'users:read', 'ads:manage', 'ads:pricing', 'system:export']),
   moderator: new Set(['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review']),
   support: new Set(['overview:read', 'users:read', 'support:reply', 'support:escalate']),
@@ -1101,6 +1111,90 @@ app.get('/api/auth/me', authMiddleware, async (req: any, res) => {
   } catch (error) {
     console.error('Authenticated user profile lookup failed:', error);
     res.status(500).json({ message: 'Could not load the authenticated user profile' });
+  }
+});
+
+app.post('/api/admin/bootstrap', authMiddleware, async (req: any, res) => {
+  const userId = req.user.userId as string;
+  const authenticatedEmail = typeof req.authUser?.email === 'string' ? req.authUser.email.trim().toLowerCase() : '';
+  try {
+    const profile = await users.findOne({ id: userId });
+    if (!profile) return res.status(404).json({ success: false, message: 'Your Buzzer profile could not be found' });
+
+    const currentSuperadmin = await users.findOne({ role: 'admin', staffRole: 'superadmin' });
+    const currentClaim = await adminBootstrap.findOne({ id: 'initial-superadmin' });
+    const blockReason = getFirstAdminBootstrapBlockReason({
+      configuredEmail: INITIAL_SUPERADMIN_EMAIL,
+      authenticatedEmail,
+      emailConfirmed: Boolean(req.authUser?.email_confirmed_at),
+      profileRole: profile.role,
+      hasSuperadmin: Boolean(currentSuperadmin),
+      claimantUserId: currentClaim?.claimedBy,
+      userId,
+    });
+
+    if (blockReason) {
+      const status = blockReason === 'setup_disabled' ? 503 :
+        blockReason === 'already_configured' || blockReason === 'already_claimed' || blockReason === 'account_not_eligible' ? 409 : 403;
+      const message = blockReason === 'setup_disabled'
+        ? 'First-admin setup is disabled. Configure INITIAL_SUPERADMIN_EMAIL before using this page.'
+        : blockReason === 'email_unverified'
+          ? 'Confirm your Buzzer email address before setting up the first administrator.'
+          : blockReason === 'already_configured' || blockReason === 'already_claimed'
+            ? 'First-admin setup has already been claimed.'
+            : blockReason === 'account_not_eligible'
+              ? 'Only a standard Buzzer account can claim first-admin setup.'
+              : 'This account is not authorized for first-admin setup.';
+      return res.status(status).json({ success: false, message });
+    }
+
+    if (!currentClaim) {
+      try {
+        await adminBootstrap.insertOne({
+          id: 'initial-superadmin',
+          claimedBy: userId,
+          claimedAt: new Date().toISOString(),
+        });
+      } catch (error) {
+        const winningClaim = await adminBootstrap.findOne({ id: 'initial-superadmin' });
+        if (!winningClaim) throw error;
+        if (winningClaim.claimedBy !== userId) {
+          return res.status(409).json({ success: false, message: 'First-admin setup has already been claimed.' });
+        }
+      }
+    }
+
+    const updated = await users.updateOne(
+      { id: userId, role: 'user' },
+      { $set: { role: 'admin', staffRole: 'superadmin' } },
+    );
+    const superadmin = await users.findOne({ id: userId, role: 'admin', staffRole: 'superadmin' });
+    if (!superadmin) {
+      console.error(`Initial superadmin profile update failed for authenticated user ${userId}:`, updated);
+      return res.status(500).json({ success: false, message: 'Could not grant initial administrator access. You may retry setup with this account.' });
+    }
+
+    if (updated.modifiedCount > 0) {
+      try {
+        await adminLogs.insertOne({
+          id: uid(),
+          action: 'bootstrap_initial_superadmin',
+          performedBy: userId,
+          timestamp: new Date(),
+          details: { targetUserId: userId, staffRole: 'superadmin' },
+        });
+      } catch (error) {
+        console.error(`Initial superadmin was granted but audit logging failed for user ${userId}:`, error);
+        return res.status(500).json({
+          success: false,
+          message: 'Superadmin access was granted, but the audit log could not be written. Sign in again and notify the platform operator.',
+        });
+      }
+    }
+    res.json({ success: true, message: 'Initial superadmin access is ready.' });
+  } catch (error) {
+    console.error(`Initial superadmin setup failed for authenticated user ${userId}:`, error);
+    res.status(500).json({ success: false, message: 'Could not complete first-admin setup. You may retry with this account.' });
   }
 });
 
@@ -2986,6 +3080,30 @@ app.get('/api/admin/db-stats', adminMiddleware, requirePermission('overview:read
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
+app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), async (_req, res) => {
+  try {
+    const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const [adminUsers, legacyModerators] = await Promise.all([
+      users.find({ role: 'admin' }).sort({ createdAt: -1 }).toArray(),
+      users.find({ role: 'moderator' }).sort({ createdAt: -1 }).toArray(),
+    ]);
+    const staff = [
+      ...adminUsers.flatMap(user => {
+        if (!user.staffRole || !validStaffRoles.includes(user.staffRole)) return [];
+        return [{ id: user.id, name: user.name, email: user.email, staffRole: user.staffRole, createdAt: user.createdAt }];
+      }),
+      ...legacyModerators.map(user => ({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        staffRole: 'moderator' as const,
+        createdAt: user.createdAt,
+      })),
+    ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    res.json({ success: true, staff });
+  } catch (err: any) { res.status(500).json({ message: err.message }); }
+});
+
 app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
     const allUsers = await users.find().sort({ createdAt: -1 }).toArray();
@@ -3007,20 +3125,35 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
 
     const { role, staffRole } = req.body;
     const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    let nextStaffRole: AdminStaffRole | null = null;
     if (role === 'user') {
-      if (target.staffRole === 'superadmin' || (target.role === 'admin' && !target.staffRole)) {
-        return res.status(400).json({ message: 'Superadmin access cannot be removed through this action' });
+      if (target.role === 'admin' && !target.staffRole) {
+        return res.status(409).json({ message: 'Legacy administrator access cannot be removed through this action' });
+      }
+      if (target.staffRole === 'superadmin' &&
+          (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
+        return res.status(409).json({ message: 'The last superadmin cannot be removed through this action' });
       }
       await users.updateOne({ id: target.id }, { $set: { role: 'user' }, $unset: { staffRole: '' } });
     } else {
-      const nextStaffRole = staffRole ?? (validStaffRoles.includes(role) ? role : undefined);
+      nextStaffRole = staffRole ?? (validStaffRoles.includes(role) ? role : undefined);
       if (!nextStaffRole || !validStaffRoles.includes(nextStaffRole)) return res.status(400).json({ message: 'Invalid staff role' });
+      if (target.staffRole === 'superadmin' && nextStaffRole !== 'superadmin' &&
+          (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
+        return res.status(409).json({ message: 'The last superadmin cannot be demoted' });
+      }
       if (target.staffRole === 'superadmin' && req.staffRole !== 'superadmin') {
         return res.status(403).json({ message: 'Only a superadmin can change superadmin access' });
       }
       await users.updateOne({ id: target.id }, { $set: { role: 'admin', staffRole: nextStaffRole } });
     }
-    await adminLogs.insertOne({ id: uid(), action: 'update_user_role', performedBy: req.user.userId, timestamp: new Date(), details: { targetUserId: req.params.id, role, staffRole: staffRole ?? null } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'update_user_role',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: req.params.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null, role, staffRole: nextStaffRole },
+    });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3230,13 +3363,24 @@ app.patch('/api/users/me', authMiddleware, async (req: any, res) => {
 app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
   try {
     const { email, staffRole = 'operations' } = req.body;
-    if (!email) return res.status(400).json({ message: 'Email is required' });
-    const target = await users.findOne({ email: email.toLowerCase() });
+    if (typeof email !== 'string' || !email.trim()) return res.status(400).json({ message: 'Email is required' });
+    const target = await users.findOne({ email: email.trim().toLowerCase() });
     if (!target) return res.status(404).json({ message: 'User not found' });
+    if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot change your own staff access' });
     if (!['superadmin', 'operations', 'moderator', 'support'].includes(staffRole)) return res.status(400).json({ message: 'Invalid staff role' });
     if (staffRole === 'superadmin' && req.staffRole !== 'superadmin') return res.status(403).json({ message: 'Only a superadmin can grant superadmin access' });
+    if (target.staffRole === 'superadmin' && staffRole !== 'superadmin' &&
+        (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
+      return res.status(409).json({ message: 'The last superadmin cannot be demoted' });
+    }
     await users.updateOne({ id: target.id }, { $set: { role: 'admin', staffRole } });
-    await adminLogs.insertOne({ id: uid(), action: 'grant_staff_access', performedBy: req.user.userId, timestamp: new Date(), details: { targetUserId: target.id, staffRole } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'grant_staff_access',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null, staffRole },
+    });
     res.json({ success: true, message: `${email} is now ${staffRole}` });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });

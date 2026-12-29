@@ -1,9 +1,18 @@
+import type { StaffRole } from '@/config/adminAccess';
 
 export interface AdminStats {
   totalUsers: number;
   totalMessages: number;
   totalGroups: number;
   lastUpdated: Date;
+}
+
+export interface AdminStaffMember {
+  id: string;
+  name: string;
+  email?: string;
+  staffRole: StaffRole;
+  createdAt: string;
 }
 
 export interface AdminLog {

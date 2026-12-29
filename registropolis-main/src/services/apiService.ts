@@ -1,5 +1,7 @@
 import { toast } from 'sonner';
 import type { CreateReelPayload, ReelComment, ReelRecord, UploadedReelMedia } from '@/types/reelTypes';
+import type { AdminStaffMember } from '@/types/adminTypes';
+import type { StaffRole } from '@/config/adminAccess';
 import { getSupabaseClient } from '@/lib/supabase';
 
 type ApiSuccessResponse<T> = {
@@ -50,6 +52,7 @@ type ApiSuccessResponse<T> = {
   application?: any;
   applications?: any[];
   stats?: any;
+  staff?: AdminStaffMember[];
 };
 
 const getAuthHeader = (): Record<string, string> => {
@@ -95,6 +98,14 @@ export const authAPI = {
 
 export const adminAPI = {
   getUsers: (includePii = false) => apiRequest(`/admin/users${includePii ? '?includePii=true' : ''}`),
+  bootstrapFirstSuperadmin: () => apiRequest('/admin/bootstrap', 'POST'),
+  getStaff: () => apiRequest('/admin/staff'),
+  grantStaffAccess: (email: string, staffRole: StaffRole) =>
+    apiRequest('/admin/users/add-admin', 'POST', { email, staffRole }),
+  updateStaffRole: (userId: string, staffRole: StaffRole) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'admin', staffRole }),
+  revokeStaffAccess: (userId: string) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'user', staffRole: null }),
   getDashboardStats: () => apiRequest('/admin/stats'),
   getMessages: () => apiRequest('/admin/messages'),
   getGroups: () => apiRequest('/admin/groups'),

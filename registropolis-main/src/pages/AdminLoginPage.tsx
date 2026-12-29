@@ -133,6 +133,9 @@ const AdminLoginPage: React.FC = () => {
               <div role="status" className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
                 This signed-in account does not have CRM access{user?.email ? ` (${user.email})` : ''}. Sign out to use a staff account or contact your administrator.
               </div>
+              <Link to="/admin/setup" className="block text-center text-sm font-semibold text-[#1A3353] underline-offset-4 hover:underline">
+                Setting up Buzzer for the first time?
+              </Link>
               <button
                 type="button"
                 onClick={() => void signOut()}
@@ -207,7 +210,9 @@ const AdminLoginPage: React.FC = () => {
           )}
 
           <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-            Need staff access? Contact your workspace administrator. Client accounts cannot sign in to the CRM.
+            First administrator? Create or sign in to a verified Buzzer account, then use{' '}
+            <Link to="/admin/setup" className="font-semibold text-[#1A3353] underline-offset-4 hover:underline">secure first-time setup</Link>.
+            {' '}Other staff must be assigned access by a superadmin.
           </p>
         </div>
 

@@ -31,12 +31,14 @@ import { AdminModerationQueue } from '@/components/admin/AdminModerationQueue';
 import { AdminListingReports } from '@/components/admin/AdminListingReports';
 import { AdminVerificationDesk } from '@/components/admin/AdminVerificationDesk';
 import { AdminMerchantPortal } from '@/components/admin/AdminMerchantPortal';
+import AdminTeam from '@/components/admin/AdminTeam';
 import { useAuth } from '@/context/AuthContext';
 import { adminCRMAPI } from '@/services/apiService';
 import {
   ADMIN_TAB_PERMISSIONS,
   hasAdminPermission,
   isStaffRole,
+  STAFF_ROLE_DETAILS,
   type AdminTab,
   type StaffRole,
 } from '@/config/adminAccess';
@@ -57,13 +59,6 @@ type NavigationItem = {
   icon: LucideIcon;
 };
 
-const STAFF_PROFILES: Record<StaffRole, { title: string; badge: string }> = {
-  superadmin: { title: 'Platform Director & Superadmin', badge: 'Super Admin' },
-  operations: { title: 'Commercial Operations & Partner CRM', badge: 'Ops Manager' },
-  moderator: { title: 'Trust & Safety Lead Moderator', badge: 'Content Moderator' },
-  support: { title: 'Customer Experience & Help Desk', badge: 'Support Specialist' },
-};
-
 const NAVIGATION: NavigationItem[] = [
   { id: 'overview', label: 'Executive Overview', group: 'OPERATIONS', icon: LayoutDashboard },
   { id: 'users', label: 'User & Merchant CRM', group: 'OPERATIONS', icon: Users },
@@ -74,6 +69,7 @@ const NAVIGATION: NavigationItem[] = [
   { id: 'restrictions', label: 'Trust, Safety & Bans', group: 'OPERATIONS', icon: LockKeyhole },
   { id: 'support', label: 'Help Desk & Support', group: 'OPERATIONS', icon: CircleHelp },
   { id: 'analytics', label: 'Audit & Analytics', group: 'ADMINISTRATION', icon: BarChart3 },
+  { id: 'team', label: 'Staff & Access', group: 'ADMINISTRATION', icon: Shield },
   { id: 'features', label: 'System Configuration', group: 'ADMINISTRATION', icon: Settings2 },
 ];
 
@@ -93,7 +89,7 @@ const Admin = () => {
   const { user, signOut } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const staffRole: StaffRole | null = isStaffRole(user?.staffRole) ? user.staffRole : null;
-  const staffProfile = staffRole ? STAFF_PROFILES[staffRole] : { title: 'No assigned role', badge: 'Unassigned' };
+  const staffProfile = staffRole ? STAFF_ROLE_DETAILS[staffRole] : { title: 'No assigned role', badge: 'Unassigned' };
   const allowedNavigation = useMemo(
     () => staffRole ? NAVIGATION.filter(item => hasAdminPermission(staffRole, ADMIN_TAB_PERMISSIONS[item.id])) : [],
     [staffRole],
@@ -380,6 +376,7 @@ const Admin = () => {
             {activeTab === 'verification' && <AdminVerificationDesk />}
             {activeTab === 'restrictions' && <AdminRestrictions />}
             {activeTab === 'support' && <AdminSupport />}
+            {activeTab === 'team' && <AdminTeam />}
             {activeTab === 'features' && <AdminFeatures />}
             {activeTab === 'analytics' && <AdminUserActivity />}
           </main>

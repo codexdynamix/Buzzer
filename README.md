@@ -13,8 +13,9 @@ Buzzer uses Supabase Auth for email accounts and Supabase Postgres for app data.
    - `SUPABASE_SERVICE_ROLE_KEY`: the server-only service-role key.
    - `VITE_SUPABASE_URL`: the same project URL.
    - `VITE_SUPABASE_ANON_KEY`: the project's anon/public key.
+   - `INITIAL_SUPERADMIN_EMAIL`: optional until initial setup; temporarily set it to the verified account authorized to claim first-admin access.
    - `CORS_ORIGIN`: comma-separated frontend origins for cross-origin deployments. Set this to your production frontend origin; the default only allows local development origins.
-6. In Supabase Auth settings, set the site URL to your frontend URL and allow its `/auth/reset-password` URL as a redirect. Configure email confirmation and SMTP according to your deployment needs.
+6. In Supabase Auth settings, set the site URL to your frontend URL and allow its `/auth/reset-password` and `/admin/setup?mode=signin` URLs as redirects. Configure email confirmation and SMTP according to your deployment needs.
 7. Install dependencies and start Buzzer:
 
    ```sh
@@ -22,15 +23,27 @@ Buzzer uses Supabase Auth for email accounts and Supabase Postgres for app data.
    npm run dev
    ```
 
+To create the first administrator's login credentials:
+
+1. Temporarily set `INITIAL_SUPERADMIN_EMAIL` to the email address you intend to use in the server environment.
+2. Open `/admin/setup`, enter your name, email, and a password of at least 8 characters, and create the login. Confirm the email using the message sent by Supabase.
+3. Return to `/admin/setup`, sign in with those credentials, and claim first-admin access. The server only grants superadmin to the verified, configured email, once.
+4. Remove `INITIAL_SUPERADMIN_EMAIL` from the environment after setup. The one-time claim is retained in the private `app_records` store.
+
 For Hostinger Web Apps, set the Node.js entry file to `index.mjs`. It registers `tsx` so the Express server can start from `server.ts`; the build script generates the production frontend in `registropolis-main/dist`.
 
 Without Supabase environment variables, the server uses its local development data store. Supabase authentication and cloud persistence are unavailable in that mode.
 
-The first account is assigned the normal `user` role. To grant admin access after creating that account, run this SQL with its email address:
+The credential form first creates a normal Supabase Auth account; first-admin access is granted only after email verification and the one-time `/admin/setup` claim. For manual recovery only, a project owner can run this SQL with the exact account email:
 
 ```sql
 UPDATE public.app_records
-SET document = jsonb_set(document, '{role}', '"admin"'::jsonb, true),
+SET document = jsonb_set(
+      jsonb_set(document, '{role}', '"admin"'::jsonb, true),
+      '{staffRole}',
+      '"superadmin"'::jsonb,
+      true
+    ),
     updated_at = now()
 WHERE collection = 'users'
   AND lower(document ->> 'email') = lower('admin@example.com');
@@ -38,7 +51,11 @@ WHERE collection = 'users'
 
 ## Account access
 
-The client sign-in page does not offer demo-account shortcuts. New users create their own Supabase Auth account with an email address they control and confirm it using the verification email. Staff use the separate `/admin/login` page and must be granted an appropriate staff role by an administrator. Seed profiles and sample listings used during local development are example data, not login credentials or verified customer identities.
+The client sign-in page does not offer demo-account shortcuts. New users create their own Supabase Auth account with an email address they control and confirm it using the verification email. Staff use the separate `/admin/login` page; after the initial superadmin is set up, additional staff must be granted an appropriate role by that superadmin. Seed profiles and sample listings used during local development are example data, not login credentials or verified customer identities.
+
+Superadmins manage the staff directory from **Admin → Staff & Access**. Staff access is limited to existing registered accounts; the department is derived from the selected role, and grants, role changes, and revocations are written to the administrator audit log. Use individual accounts, assign the least-privileged role, and revoke access promptly during offboarding. Staff cannot change their own role, and only a superadmin can manage the staff directory.
+
+The built-in departments are Executive & Governance (superadmin), Platform Operations & Partnerships (operations), Trust & Safety (moderator), and Customer Experience (support). Role permissions are enforced by the Express API, not only hidden in the interface.
 
 Keep the Supabase service-role key only in the server's private environment variables. Never commit it, place it in a `VITE_` variable, or expose it in frontend source. If a service-role key has been committed previously, rotate it in Supabase before deploying.
 

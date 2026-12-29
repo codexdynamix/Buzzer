@@ -28,6 +28,7 @@ import PriceAlertsPage from "./pages/PriceAlertsPage";
 import NotFound from "./pages/NotFound";
 import Admin from "./pages/Admin";
 import AdminLoginPage from "./pages/AdminLoginPage";
+import AdminBootstrapPage from "./pages/AdminBootstrapPage";
 import AuthPage from "./pages/AuthPage";
 import AdminRouteGuard from "@/components/admin/AdminRouteGuard";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
@@ -146,6 +147,7 @@ const App = () => (
                   <Route path="/dashboard/:section/:id"       element={<BrowseRoute><ListingDetailRoute /></BrowseRoute>} />
 
                   <Route path="/admin/login" element={<AdminLoginPage />} />
+                  <Route path="/admin/setup" element={<AdminBootstrapPage />} />
                   <Route path="/admin" element={<AdminRouteGuard><Admin /></AdminRouteGuard>} />
 
                   {/* Auth */}
