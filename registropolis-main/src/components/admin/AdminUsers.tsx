@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { adminAPI } from '@/services/apiService';
 import { userManagementService } from '@/services/admin';
@@ -31,7 +31,7 @@ import {
   AlertDialogTitle 
 } from '@/components/ui/alert-dialog';
 import { isStaffRole, type StaffRole } from '@/config/adminAccess';
-import { AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminPage, AdminPanel } from './AdminPage';
 
 interface User {
   id: string;
@@ -45,7 +45,6 @@ interface User {
 }
 
 interface AdminUsersProps {
-  directory: 'customers' | 'sellers' | 'exceptions';
   piiMasked?: boolean;
   canManageUsers?: boolean;
   canRestrictUsers?: boolean;
@@ -58,8 +57,27 @@ type UserTimeline = {
   pageCount: number;
 };
 
-type AccountFilter = 'all' | 'customers' | 'sellers' | 'exceptions';
+type AccountFilter = 'all' | 'customers' | 'sellers' | 'staff' | 'needs-attention' | 'deactivated' | 'other';
 type AccountSort = 'newest' | 'oldest' | 'name';
+type AccountCounts = Record<Exclude<AccountFilter, 'all'>, number>;
+
+const EMPTY_ACCOUNT_COUNTS: AccountCounts = {
+  customers: 0,
+  sellers: 0,
+  staff: 0,
+  'needs-attention': 0,
+  deactivated: 0,
+  other: 0,
+};
+
+const ACCOUNT_DIRECTORY_TABS: Array<{ id: Exclude<AccountFilter, 'all'>; label: string }> = [
+  { id: 'customers', label: 'Customers' },
+  { id: 'sellers', label: 'Sellers' },
+  { id: 'staff', label: 'Staff' },
+  { id: 'needs-attention', label: 'Needs setup' },
+  { id: 'deactivated', label: 'Deactivated' },
+  { id: 'other', label: 'Other roles' },
+];
 
 const ROLE_LABELS: Record<StaffRole, string> = {
   superadmin: 'Super Admin',
@@ -69,30 +87,20 @@ const ROLE_LABELS: Record<StaffRole, string> = {
 };
 
 const AdminUsers: React.FC<AdminUsersProps> = ({
-  directory,
   piiMasked = true,
   canManageUsers = true,
   canRestrictUsers = true,
 }) => {
-  const directoryFilter: AccountFilter = directory === 'exceptions' ? 'exceptions' : directory;
-  const directoryTitle = directory === 'customers'
-    ? 'Customer accounts'
-    : directory === 'sellers'
-      ? 'Seller accounts'
-      : 'Account exceptions';
-  const directoryDescription = directory === 'customers'
-    ? 'Review and manage customer accounts.'
-    : directory === 'sellers'
-      ? 'Review and manage accounts that sell through Buzzer.'
-      : 'Review deactivated accounts and accounts requiring access setup.';
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [accessFilter, setAccessFilter] = useState<AccountFilter>('customers');
   const [sortBy, setSortBy] = useState<AccountSort>('newest');
   const [pageSize, setPageSize] = useState<number>(25);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [filteredCount, setFilteredCount] = useState(0);
   const [pageCount, setPageCount] = useState(1);
+  const [accountCounts, setAccountCounts] = useState<AccountCounts>(EMPTY_ACCOUNT_COUNTS);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState<boolean>(false);
   const [timelineUser, setTimelineUser] = useState<User | null>(null);
@@ -102,6 +110,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const { toast: uiToast } = useToast();
   const { user: currentUser } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tabButtonsRef = useRef<Array<HTMLButtonElement | null>>([]);
   
   const fetchUsers = useCallback(async () => {
     try {
@@ -110,13 +119,14 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         page: currentPage,
         pageSize,
         search: searchQuery,
-        filter: directoryFilter,
+        filter: accessFilter,
         sort: sortBy,
         includePii: !piiMasked,
       });
       setUsers(response.data || []);
       setFilteredCount(response.filteredTotal || 0);
       setPageCount(response.pageCount || 1);
+      setAccountCounts(response.counts || EMPTY_ACCOUNT_COUNTS);
       if (response.page && response.page !== currentPage) setCurrentPage(response.page);
     } catch (error) {
       uiToast({
@@ -128,7 +138,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
     } finally {
       setIsLoading(false);
     }
-  }, [currentPage, directoryFilter, pageSize, piiMasked, searchQuery, sortBy, uiToast]);
+  }, [accessFilter, currentPage, pageSize, piiMasked, searchQuery, sortBy, uiToast]);
   
   useEffect(() => {
     const timer = window.setTimeout(() => { void fetchUsers(); }, searchQuery ? 250 : 0);
@@ -204,28 +214,32 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
       phoneNumber: '',
     };
     void openTimeline(target);
-    setSearchParams({ tab: directory === 'sellers' ? 'sellers' : 'users' }, { replace: true });
-  }, [directory, isLoading, searchParams, setSearchParams, users]);
-  
-  if (isLoading) {
-    return <AdminPage eyebrow="People & access" title={directoryTitle}><AdminState title="Loading accounts" description="Fetching account records." /></AdminPage>;
-  }
+    setSearchParams({ tab: 'users' }, { replace: true });
+  }, [isLoading, searchParams, setSearchParams, users]);
   
   const firstVisible = filteredCount ? (currentPage - 1) * pageSize + 1 : 0;
   const lastVisible = Math.min(currentPage * pageSize, filteredCount);
+  const activeTab = ACCOUNT_DIRECTORY_TABS.find(tab => tab.id === accessFilter) ?? ACCOUNT_DIRECTORY_TABS[0];
+  const activateDirectoryTab = (index: number) => {
+    const tab = ACCOUNT_DIRECTORY_TABS[index];
+    if (!tab) return;
+    setAccessFilter(tab.id);
+    setCurrentPage(1);
+    tabButtonsRef.current[index]?.focus();
+  };
 
   return (
     <AdminPage
       eyebrow="People & access"
-      title={directoryTitle}
-      description={directoryDescription}
+      title="Account directory"
+      description="Browse customer, seller, and staff accounts in one directory."
     >
 
       <AdminPanel className="p-0">
         <div className="space-y-3 border-b border-[#E8EDF2] px-3 py-3 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <h3 className="text-sm font-bold text-[#304255]">{directoryTitle}</h3>
+              <h3 className="text-sm font-bold text-[#304255]">{activeTab.label} accounts</h3>
               <Badge variant="secondary" className="rounded-md border-0 bg-[#F0F3F6] px-2 py-0.5 text-[10px] font-semibold text-[#617184]">
                 {filteredCount.toLocaleString()}
               </Badge>
@@ -235,6 +249,47 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   : `${filteredCount.toLocaleString()} accounts`}
               </p>
             </div>
+          </div>
+          <div
+            role="tablist"
+            aria-label="Account types"
+            className="-mx-1 flex gap-1 overflow-x-auto border-b border-[#E8EDF2] px-1 pb-1"
+          >
+            {ACCOUNT_DIRECTORY_TABS.map((tab, index) => (
+              <button
+                key={tab.id}
+                ref={element => { tabButtonsRef.current[index] = element; }}
+                id={`account-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={accessFilter === tab.id}
+                aria-controls="account-table-panel"
+                tabIndex={accessFilter === tab.id ? 0 : -1}
+                onClick={() => activateDirectoryTab(index)}
+                onKeyDown={event => {
+                  let nextIndex = index;
+                  if (event.key === 'ArrowRight') nextIndex = (index + 1) % ACCOUNT_DIRECTORY_TABS.length;
+                  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + ACCOUNT_DIRECTORY_TABS.length) % ACCOUNT_DIRECTORY_TABS.length;
+                  else if (event.key === 'Home') nextIndex = 0;
+                  else if (event.key === 'End') nextIndex = ACCOUNT_DIRECTORY_TABS.length - 1;
+                  else return;
+                  event.preventDefault();
+                  activateDirectoryTab(nextIndex);
+                }}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                  accessFilter === tab.id
+                    ? 'border-[#43877F] bg-[#F3F8F7] text-[#286C65]'
+                    : 'border-transparent text-[#66798D] hover:bg-[#F6F8F9] hover:text-[#304255]'
+                }`}
+              >
+                {tab.label}
+                <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${
+                  accessFilter === tab.id ? 'bg-white text-[#286C65]' : 'bg-[#F0F3F6] text-[#778596]'
+                }`}>
+                  {accountCounts[tab.id].toLocaleString()}
+                </span>
+              </button>
+            ))}
           </div>
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap sm:items-center">
             <label className="relative min-w-0 sm:w-64">
@@ -287,6 +342,13 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
           </div>
         </div>
 
+        <div
+          id="account-table-panel"
+          role="tabpanel"
+          aria-labelledby={`account-tab-${activeTab.id}`}
+          tabIndex={0}
+          className="outline-none"
+        >
         <Table className="w-full table-fixed">
             <TableHeader>
               <TableRow className="border-[#E8EDF2] bg-[#F8FAFB] hover:bg-[#F8FAFB]">
@@ -299,7 +361,13 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.length > 0 ? (
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-40 text-center text-xs text-[#778596]">
+                    Loading {activeTab.label.toLowerCase()} accounts…
+                  </TableCell>
+                </TableRow>
+              ) : users.length > 0 ? (
                 users.map((account) => {
                   const initials = (account.name || account.email || 'U')
                     .trim()
@@ -341,7 +409,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="max-w-full truncate rounded-md border-[#E5EAF0] bg-[#F7F9FA] px-1.5 py-0.5 text-[9px] font-medium text-[#66798D] sm:text-[10px]">
-                            {directory === 'sellers' ? 'Seller' : directory === 'exceptions' ? 'Other role' : 'Customer'}
+                            {accessFilter === 'sellers' ? 'Seller' : accessFilter === 'other' ? 'Other role' : 'Customer'}
                           </Badge>
                         )}
                       </TableCell>
@@ -388,8 +456,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                   <TableCell colSpan={6} className="h-40 text-center">
                     <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-[#778596]">
                       <Users className="mb-1 h-5 w-5 text-[#A8B2BD]" aria-hidden="true" />
-                      <p className="text-xs font-semibold text-[#425467]">{searchQuery ? 'No matching accounts' : 'No accounts in this directory yet'}</p>
-                      <p className="text-[11px]">{searchQuery ? 'Try another search or choose a different directory.' : 'Accounts that match this directory will appear here.'}</p>
+                      <p className="text-xs font-semibold text-[#425467]">{searchQuery ? 'No matching accounts' : `No ${activeTab.label.toLowerCase()} accounts yet`}</p>
+                      <p className="text-[11px]">{searchQuery ? 'Try another search or choose a different tab.' : 'Accounts that match this tab will appear here.'}</p>
                       {searchQuery && (
                         <Button
                           type="button"
@@ -451,6 +519,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               </Button>
             </div>
           </div>
+        </div>
         </div>
       </AdminPanel>
 

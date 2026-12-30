@@ -61,9 +61,7 @@ type NavigationItem = {
 
 const NAVIGATION: NavigationItem[] = [
   { id: 'overview', label: 'Executive Overview', group: 'OPERATIONS', icon: LayoutDashboard },
-  { id: 'users', label: 'Customers', group: 'OPERATIONS', icon: Users },
-  { id: 'sellers', label: 'Sellers', group: 'OPERATIONS', icon: BriefcaseBusiness },
-  { id: 'exceptions', label: 'Account exceptions', group: 'OPERATIONS', icon: Shield },
+  { id: 'users', label: 'Account directory', group: 'OPERATIONS', icon: Users },
   { id: 'moderation', label: 'Catalog & Moderation', group: 'OPERATIONS', icon: BriefcaseBusiness },
   { id: 'reports', label: 'Customer Reports', group: 'OPERATIONS', icon: Flag },
   { id: 'merchants', label: 'Business & Advertising', group: 'OPERATIONS', icon: Megaphone },
@@ -249,7 +247,7 @@ const Admin = () => {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {canRevealPii && ['users', 'sellers', 'exceptions'].includes(activeTab) && (
+              {canRevealPii && activeTab === 'users' && (
                 <button
                   type="button"
                   onClick={() => setPiiMasked(value => !value)}
@@ -386,9 +384,7 @@ const Admin = () => {
                 </AdminPanel>
               </AdminPage>
             )}
-            {activeTab === 'users' && <AdminUsers directory="customers" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
-            {activeTab === 'sellers' && <AdminUsers directory="sellers" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
-            {activeTab === 'exceptions' && <AdminUsers directory="exceptions" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
+            {activeTab === 'users' && <AdminUsers piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
             {activeTab === 'moderation' && <AdminModerationQueue />}
             {activeTab === 'reports' && <AdminListingReports />}
             {activeTab === 'merchants' && <AdminMerchantPortal />}
