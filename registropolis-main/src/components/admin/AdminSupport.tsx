@@ -23,6 +23,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { AdminPage, AdminState } from './AdminPage';
 
 const AdminSupport = () => {
   const { toast } = useToast();
@@ -39,26 +40,26 @@ const AdminSupport = () => {
   const getPriorityColor = (priority: SupportTicket['priority']) => {
     switch (priority) {
       case 'urgent':
-        return 'bg-red-500';
+        return 'border-red-200 bg-red-50 text-red-700';
       case 'high':
-        return 'bg-orange-500';
+        return 'border-orange-200 bg-orange-50 text-orange-800';
       case 'medium':
-        return 'bg-yellow-500';
+        return 'border-amber-200 bg-amber-50 text-amber-800';
       default:
-        return 'bg-green-500';
+        return 'border-[#DCE9E6] bg-[#EFF6F4] text-[#34776F]';
     }
   };
 
   const getStatusColor = (status: SupportTicket['status']) => {
     switch (status) {
       case 'open':
-        return 'bg-blue-500';
+        return 'border-blue-200 bg-blue-50 text-blue-700';
       case 'in_progress':
-        return 'bg-yellow-500';
+        return 'border-amber-200 bg-amber-50 text-amber-800';
       case 'resolved':
-        return 'bg-green-500';
+        return 'border-[#DCE9E6] bg-[#EFF6F4] text-[#34776F]';
       default:
-        return 'bg-gray-500';
+        return 'border-[#E1E7ED] bg-[#F1F3F6] text-[#66798D]';
     }
   };
 
@@ -103,24 +104,29 @@ const AdminSupport = () => {
   };
 
   if (isLoading) {
-    return <div>Loading support tickets...</div>;
+    return <AdminPage eyebrow="Customer care" title="Support tickets"><AdminState title="Loading tickets" description="Fetching the support queue." /></AdminPage>;
   }
 
   if (isError) {
     return (
-      <div role="alert" className="space-y-3 py-8">
-        <p>Could not load support tickets: {error instanceof Error ? error.message : 'Unknown error'}</p>
-        <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
-      </div>
+      <AdminPage eyebrow="Customer care" title="Support tickets">
+        <AdminState
+          kind="error"
+          title="Tickets could not be loaded"
+          description={error instanceof Error ? error.message : 'Unknown error'}
+          action={<Button variant="outline" onClick={() => void refetch()}>Retry</Button>}
+        />
+      </AdminPage>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold">Support Tickets</h2>
-      </div>
-
+    <AdminPage
+      eyebrow="Customer care"
+      title="Support tickets"
+      description={`${tickets?.length ?? 0} tickets in the support queue. Ticket updates refresh automatically.`}
+    >
+      <div className="overflow-x-auto rounded-xl border border-[#E2E8EE] bg-white shadow-sm">
       <Table>
         <TableHeader>
           <TableRow>
@@ -139,15 +145,15 @@ const AdminSupport = () => {
               <TableCell>{ticket.ticketId.slice(0, 8)}</TableCell>
               <TableCell>{ticket.subject}</TableCell>
               <TableCell>
-                <Badge>{ticket.category}</Badge>
+                <Badge variant="outline" className="border-[#E1E7ED] bg-[#F7F9FA] text-[#66798D]">{ticket.category}</Badge>
               </TableCell>
               <TableCell>
-                <Badge className={getPriorityColor(ticket.priority)}>
+                <Badge variant="outline" className={getPriorityColor(ticket.priority)}>
                   {ticket.priority}
                 </Badge>
               </TableCell>
               <TableCell>
-                <Badge className={getStatusColor(ticket.status)}>
+                <Badge variant="outline" className={getStatusColor(ticket.status)}>
                   {ticket.status}
                 </Badge>
               </TableCell>
@@ -226,7 +232,8 @@ const AdminSupport = () => {
           )}
         </TableBody>
       </Table>
-    </div>
+      </div>
+    </AdminPage>
   );
 };
 

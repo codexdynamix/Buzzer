@@ -1,22 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { 
-  Megaphone, 
-  TrendingUp, 
-  Eye, 
-  MousePointerClick, 
-  DollarSign, 
-  Sparkles, 
-  CheckCircle2, 
-  Search,
-  ExternalLink,
-  Store,
-  Phone,
-  Mail,
-  MapPin,
-  Star
-} from 'lucide-react';
+import { MapPin, Phone, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI, businessesAPI } from '@/services/apiService';
+import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 export interface MerchantItem {
   id: string;
@@ -87,165 +75,107 @@ export const AdminMerchantPortal: React.FC = () => {
   const sponsoredCount = merchants.filter(m => m.isSponsored).length;
 
   return (
-    <div className="space-y-6">
-      {/* Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <Store size={14} className="text-[#C9A96E]" /> Total Businesses
-          </div>
-          <div className="text-2xl font-bold text-white">{merchants.length} Active</div>
-          <div className="text-xs text-slate-400 mt-1">Across 6 local districts</div>
-        </div>
-
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <Sparkles size={14} className="text-[#C9A96E]" /> Sponsored Partners
-          </div>
-          <div className="text-2xl font-bold text-[#C9A96E]">{sponsoredCount} Promoted</div>
-          <div className="text-xs text-slate-400 mt-1">Receiving premium home placement</div>
-        </div>
-
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <Eye size={14} className="text-blue-400" /> Ad Impressions (30d)
-          </div>
-          <div className="text-2xl font-bold text-white">Not tracked</div>
-          <div className="text-xs text-slate-400 mt-1">Impression analytics are not connected</div>
-        </div>
-
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-            <MousePointerClick size={14} className="text-emerald-400" /> Customer Actions
-          </div>
-          <div className="text-2xl font-bold text-emerald-400">Not tracked</div>
-          <div className="text-xs text-slate-400 mt-1">Lead attribution is not connected</div>
-        </div>
+    <AdminPage
+      eyebrow="Operations"
+      title="Business & advertising"
+      description="Review merchant profiles and manage sponsored placement."
+    >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <AdminMetric label="Businesses" value={merchants.length} detail="Registered merchant profiles" />
+        <AdminMetric label="Sponsored partners" value={sponsoredCount} detail="Receiving premium placement" />
+        <AdminMetric label="Ad impressions" value="Not tracked" detail="Analytics are not connected" />
+        <AdminMetric label="Customer actions" value="Not tracked" detail="Lead attribution is not connected" />
       </div>
 
-      {/* Control bar */}
-      <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 absolute left-3.5 top-3 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search business, merchant or category..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-[#0F1923] border border-slate-700 text-slate-200 text-xs rounded-xl focus:border-[#C9A96E] outline-none"
+      <AdminPanel
+        title="Merchant directory"
+        description={`${filteredMerchants.length.toLocaleString()} of ${merchants.length.toLocaleString()} businesses`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
+              <Search aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8995A2]" />
+              <Input
+                aria-label="Search merchants"
+                placeholder="Search merchants"
+                value={search}
+                onChange={event => setSearch(event.target.value)}
+                className="h-9 pl-9 text-xs"
+              />
+            </div>
+            <select
+              aria-label="Filter merchants by tier"
+              value={filterTier}
+              onChange={event => setFilterTier(event.target.value as typeof filterTier)}
+              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+            >
+              <option value="all">All tiers</option>
+              <option value="sponsored">Sponsored</option>
+              <option value="standard">Standard</option>
+            </select>
+            <Button type="button" variant="outline" size="icon" aria-label="Refresh merchants" onClick={() => void fetchMerchants()} disabled={isLoading}>
+              <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
+            </Button>
+          </div>
+        }
+      >
+        {isLoading ? (
+          <AdminState title="Loading merchants" description="Fetching merchant directory." />
+        ) : filteredMerchants.length === 0 ? (
+          <AdminState
+            title="No merchants found"
+            description={search || filterTier !== 'all' ? 'Try a different search or tier filter.' : 'Merchant profiles will appear here.'}
+            kind={search || filterTier !== 'all' ? 'empty' : 'success'}
           />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setFilterTier('all')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              filterTier === 'all' ? 'bg-[#C9A96E] text-[#0F1923]' : 'bg-[#0F1923] text-slate-300'
-            }`}
-          >
-            All Merchants ({merchants.length})
-          </button>
-          <button
-            onClick={() => setFilterTier('sponsored')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              filterTier === 'sponsored' ? 'bg-[#C9A96E] text-[#0F1923]' : 'bg-[#0F1923] text-slate-300'
-            }`}
-          >
-            Sponsored Only ({sponsoredCount})
-          </button>
-        </div>
-      </div>
-
-      {/* Merchants Table */}
-      {isLoading ? (
-        <div className="py-20 text-center text-slate-400">Loading merchant Extranet data...</div>
-      ) : (
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl overflow-hidden">
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-200">
-              <thead className="bg-[#0F1923] text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-700">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
                 <tr>
-                  <th className="p-3.5">Business & Category</th>
-                  <th className="p-3.5">Location & Contact</th>
-                  <th className="p-3.5">Impression Reach</th>
-                  <th className="p-3.5">Clicks / Inquiries</th>
-                  <th className="p-3.5">CTR Rate</th>
-                  <th className="p-3.5">Partner Tier</th>
-                  <th className="p-3.5 text-right">Ad Status</th>
+                  <th className="px-3 py-2.5 font-semibold">Business</th>
+                  <th className="px-3 py-2.5 font-semibold">Location & contact</th>
+                  <th className="px-3 py-2.5 font-semibold">Reach</th>
+                  <th className="px-3 py-2.5 font-semibold">Actions</th>
+                  <th className="px-3 py-2.5 font-semibold">CTR</th>
+                  <th className="px-3 py-2.5 font-semibold">Tier</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">Placement</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-[#EDF1F5]">
                 {filteredMerchants.map(merchant => (
-                  <tr key={merchant.id} className="hover:bg-white/5 transition-colors">
-                    <td className="p-3.5">
+                  <tr key={merchant.id} className="transition-colors hover:bg-[#FAFCFC]">
+                    <td className="px-3 py-3">
                       <div className="flex items-center gap-3">
-                        <img 
-                          src={merchant.image} 
-                          alt="" 
-                          className="w-10 h-10 rounded-lg object-cover bg-slate-800 shrink-0 border border-slate-700"
-                        />
-                        <div>
-                          <div className="font-bold text-white text-sm flex items-center gap-1.5">
-                            {merchant.name}
-                            {merchant.isSponsored && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#C9A96E]" />
-                            )}
-                          </div>
-                          <div className="text-[#C9A96E] text-[11px] font-medium">{merchant.category}</div>
+                        <img src={merchant.image} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] object-cover" />
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-[#34475A]">{merchant.name}</div>
+                          <div className="mt-0.5 text-[11px] text-[#778596]">{merchant.category}</div>
                         </div>
                       </div>
                     </td>
-
-                    <td className="p-3.5 text-slate-300">
-                      <div className="flex items-center gap-1 text-[11px]">
-                        <MapPin size={11} className="text-slate-400" /> {merchant.location}
-                      </div>
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5">
-                        <Phone size={10} /> {merchant.phone}
-                      </div>
+                    <td className="px-3 py-3 text-[#526273]">
+                      <div className="flex items-center gap-1.5"><MapPin size={12} />{merchant.location}</div>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8995A2]"><Phone size={11} />{merchant.phone || 'No phone listed'}</div>
                     </td>
-
-                    <td className="p-3.5 font-mono text-slate-200">
-                      {merchant.impressions === null ? 'Not tracked' : `${merchant.impressions.toLocaleString()} views`}
-                    </td>
-
-                    <td className="p-3.5 font-mono text-emerald-400">
-                      {merchant.clicks === null ? 'Not tracked' : `${merchant.clicks} leads`}
-                    </td>
-
-                    <td className="p-3.5 font-mono text-slate-200">
-                      {merchant.ctr ?? '—'}
-                    </td>
-
-                    <td className="p-3.5">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        merchant.isSponsored 
-                          ? 'bg-[#C9A96E]/20 text-[#C9A96E] border border-[#C9A96E]/40' 
-                          : 'bg-slate-800 text-slate-400'
-                      }`}>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.impressions === null ? 'Not tracked' : merchant.impressions.toLocaleString()}</td>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.clicks === null ? 'Not tracked' : merchant.clicks.toLocaleString()}</td>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.ctr ?? '—'}</td>
+                    <td className="px-3 py-3">
+                      <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
                         {merchant.tier}
                       </span>
                     </td>
-
-                    <td className="p-3.5 text-right">
-                      <button
-                        onClick={() => toggleSponsor(merchant.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                          merchant.isSponsored
-                            ? 'bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
-                        }`}
-                      >
-                        {merchant.isSponsored ? 'Demote to Standard' : 'Boost to Sponsored'}
-                      </button>
+                    <td className="px-3 py-3 text-right">
+                      <Button type="button" size="sm" variant={merchant.isSponsored ? 'outline' : 'default'} onClick={() => void toggleSponsor(merchant.id)}>
+                        {merchant.isSponsored ? 'Remove promotion' : 'Promote'}
+                      </Button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </AdminPanel>
+    </AdminPage>
   );
 };

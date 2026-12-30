@@ -3,6 +3,7 @@ import React from 'react';
 import { APP_FEATURES, FEATURE_DESCRIPTIONS } from '@/config/features';
 import { FeatureControls } from './AdminFeatureControls';
 import { initializeFeatureControls } from '@/lib/adminFeatureControls';
+import { AdminPage, AdminState } from './AdminPage';
 
 const AdminFeatures: React.FC = () => {
   const [isLoading, setIsLoading] = React.useState(true);
@@ -21,18 +22,18 @@ const AdminFeatures: React.FC = () => {
     return () => { active = false; };
   }, []);
 
-  if (isLoading) return <div className="p-6">Loading feature settings...</div>;
+  if (isLoading) return <AdminPage eyebrow="Administration" title="System configuration"><AdminState title="Loading settings" description="Connecting to the feature control service." /></AdminPage>;
   if (loadError) {
-    return <div role="alert" className="p-6 text-destructive">Feature settings could not be loaded: {loadError}</div>;
+    return <AdminPage eyebrow="Administration" title="System configuration"><AdminState kind="error" title="Settings could not be loaded" description={loadError} /></AdminPage>;
   }
 
   return (
-    <div className="space-y-6 mt-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-bold">Feature Management</h2>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    <AdminPage
+      eyebrow="Administration"
+      title="System configuration"
+      description="Enable or disable platform capabilities and review each feature’s purpose."
+    >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {Object.entries(APP_FEATURES).map(([key, feature]) => (
           <FeatureControls
             key={feature}
@@ -42,7 +43,7 @@ const AdminFeatures: React.FC = () => {
           />
         ))}
       </div>
-    </div>
+    </AdminPage>
   );
 };
 

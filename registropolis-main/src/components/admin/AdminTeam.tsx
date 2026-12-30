@@ -11,6 +11,7 @@ import { STAFF_ROLE_DETAILS, STAFF_ROLES, isStaffRole, type StaffRole } from '@/
 import { useAuth } from '@/context/AuthContext';
 import { adminAPI } from '@/services/apiService';
 import type { AdminStaffMember } from '@/types/adminTypes';
+import { AdminPage } from './AdminPage';
 
 const ROLE_LABELS: Record<StaffRole, string> = {
   superadmin: 'Super Admin',
@@ -109,27 +110,23 @@ const AdminTeam: React.FC = () => {
   };
 
   return (
-    <div className="mt-6 space-y-6">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6A32]">Administration</p>
-        <h2 className="mt-1 text-2xl font-bold tracking-tight">Staff &amp; Access</h2>
-        <p className="mt-1 max-w-3xl text-sm text-[#6E7A8A]">
-          Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role.
-        </p>
-      </header>
-
+    <AdminPage
+      eyebrow="Administration"
+      title="Staff & access"
+      description="Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role."
+    >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {STAFF_ROLES.map(role => (
           <Card key={role}>
             <CardHeader className="pb-2">
-              <div className="flex items-center gap-2 text-[#1A3353]">
+              <div className="flex items-center gap-2 text-[#34776F]">
                 <Building2 size={16} aria-hidden="true" />
                 <CardTitle className="text-sm">{STAFF_ROLE_DETAILS[role].department}</CardTitle>
               </div>
             </CardHeader>
             <CardContent>
               <Badge variant="secondary">{ROLE_LABELS[role]}</Badge>
-              <p className="mt-3 text-xs leading-relaxed text-[#6E7A8A]">{STAFF_ROLE_DETAILS[role].responsibility}</p>
+              <p className="mt-3 text-xs leading-relaxed text-[#778596]">{STAFF_ROLE_DETAILS[role].responsibility}</p>
             </CardContent>
           </Card>
         ))}
@@ -140,7 +137,7 @@ const AdminTeam: React.FC = () => {
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <div>
               <CardTitle>Current staff</CardTitle>
-              <p className="mt-1 text-xs text-[#6E7A8A]">Access changes are recorded in the administrator audit log.</p>
+              <p className="mt-1 text-xs text-[#778596]">Access changes are recorded in the administrator audit log.</p>
             </div>
             <Button type="button" variant="outline" size="icon" title="Refresh staff" onClick={() => void loadStaff()} disabled={isLoading}>
               <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -229,7 +226,7 @@ const AdminTeam: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Assign staff access</CardTitle>
-              <p className="text-xs leading-relaxed text-[#6E7A8A]">
+              <p className="text-xs leading-relaxed text-[#778596]">
                 The teammate must already have a registered Buzzer account. This does not create an account or send an invitation.
               </p>
             </CardHeader>
@@ -252,7 +249,7 @@ const AdminTeam: React.FC = () => {
                   </select>
                 </label>
                 {newRole && isStaffRole(newRole) && (
-                  <p className="rounded-md bg-[#F5F0E8] p-3 text-xs leading-relaxed text-[#526070]">
+                  <p className="rounded-md bg-[#F3F6F7] p-3 text-xs leading-relaxed text-[#526273]">
                     {STAFF_ROLE_DETAILS[newRole].responsibility}
                   </p>
                 )}
@@ -265,7 +262,7 @@ const AdminTeam: React.FC = () => {
 
           <Card>
             <CardHeader><CardTitle>Access protocols</CardTitle></CardHeader>
-            <CardContent className="space-y-3 text-xs leading-relaxed text-[#526070]">
+            <CardContent className="space-y-3 text-xs leading-relaxed text-[#526273]">
               <p><strong>Individual accounts:</strong> never share staff credentials; each person uses their own verified Buzzer account.</p>
               <p><strong>Least privilege:</strong> select the narrowest role needed. Departments and permissions are role-defined.</p>
               <p><strong>Offboarding:</strong> revoke access promptly when a teammate leaves or changes duties.</p>
@@ -275,7 +272,6 @@ const AdminTeam: React.FC = () => {
           </Card>
         </div>
       </div>
-
       <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -298,7 +294,7 @@ const AdminTeam: React.FC = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </AdminPage>
   );
 };
 

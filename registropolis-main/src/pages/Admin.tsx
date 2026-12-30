@@ -4,7 +4,6 @@ import {
   Activity,
   BarChart3,
   BriefcaseBusiness,
-  CheckCircle,
   CircleHelp,
   Eye,
   EyeOff,
@@ -32,6 +31,7 @@ import { AdminListingReports } from '@/components/admin/AdminListingReports';
 import { AdminVerificationDesk } from '@/components/admin/AdminVerificationDesk';
 import { AdminMerchantPortal } from '@/components/admin/AdminMerchantPortal';
 import AdminTeam from '@/components/admin/AdminTeam';
+import { AdminMetric, AdminPage, AdminPanel } from '@/components/admin/AdminPage';
 import { useAuth } from '@/context/AuthContext';
 import { adminCRMAPI } from '@/services/apiService';
 import {
@@ -187,12 +187,12 @@ const Admin = () => {
   })).filter(section => section.items.length > 0);
 
   const summaryCards = [
-    { label: 'Platform members', value: kpis.totalUsers, icon: Users, tone: 'navy' },
-    { label: 'Live listings', value: kpis.activeListings, icon: BriefcaseBusiness, tone: 'navy' },
-    { label: 'Awaiting review', value: kpis.pendingModeration, icon: Zap, tone: 'gold', tab: 'moderation' as const },
-    { label: 'Verifications', value: kpis.pendingVerifications, icon: ShieldCheck, tone: 'gold', tab: 'verification' as const },
-    { label: 'Open support tickets', value: kpis.openTickets, icon: CircleHelp, tone: 'navy', tab: 'support' as const },
-    { label: 'Promoted businesses', value: kpis.sponsoredBusinesses, icon: Megaphone, tone: 'green', tab: 'merchants' as const },
+    { label: 'Platform members', value: kpis.totalUsers, icon: Users },
+    { label: 'Live listings', value: kpis.activeListings, icon: BriefcaseBusiness },
+    { label: 'Awaiting review', value: kpis.pendingModeration, icon: Zap, tab: 'moderation' as const },
+    { label: 'Verifications', value: kpis.pendingVerifications, icon: ShieldCheck, tab: 'verification' as const },
+    { label: 'Open support tickets', value: kpis.openTickets, icon: CircleHelp, tab: 'support' as const },
+    { label: 'Promoted businesses', value: kpis.sponsoredBusinesses, icon: Megaphone, tab: 'merchants' as const },
   ];
 
   return (
@@ -319,50 +319,55 @@ const Admin = () => {
 
           <main className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:p-6 xl:p-8">
             {activeTab === 'overview' && (
-              <div className="mx-auto max-w-[1560px] space-y-5">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#43877F]">Operations center</p>
-                    <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#243447]">Executive overview</h2>
-                    <p className="mt-1 text-[13px] text-[#778596]">Platform activity and the work that needs attention.</p>
-                  </div>
+              <AdminPage
+                eyebrow="Operations center"
+                title="Executive overview"
+                description="Platform activity and the work that needs attention."
+                actions={(
                   <div className="rounded-md border border-[#D8EAE5] bg-[#EFF7F4] px-2.5 py-1 text-[11px] font-semibold text-[#327264]">
                     Workspace operational
                   </div>
-                </div>
+                )}
+              >
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {summaryCards.map(card => {
-                    const Icon = card.icon;
-                    const isActionable = card.tab && allowedNavigation.some(item => item.id === card.tab);
-                    return (
+                    const tab = card.tab;
+                    const isActionable = tab !== undefined && allowedNavigation.some(item => item.id === tab);
+                    const metric = (
+                      <AdminMetric
+                        label={card.label}
+                        value={isLoadingKpis ? '—' : card.value.toLocaleString()}
+                        detail={isActionable ? 'Open module →' : undefined}
+                        className="h-full transition group-hover:border-[#C6DAD6] group-hover:shadow-md"
+                      />
+                    );
+
+                    return isActionable && tab ? (
                       <button
                         key={card.label}
                         type="button"
-                        disabled={!isActionable}
-                        onClick={() => card.tab && selectTab(card.tab)}
-                        className={`rounded-xl border border-[#E2E8EE] bg-white p-4 text-left shadow-sm ${isActionable ? 'transition hover:border-[#C6DAD6] hover:shadow-md' : 'cursor-default'}`}
+                        onClick={() => selectTab(tab)}
+                        className="group rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#43877F] focus-visible:ring-offset-2"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[#718092]">{card.label}</span>
-                          <Icon size={16} className={card.tone === 'gold' ? 'text-[#A47A2B]' : card.tone === 'green' ? 'text-[#43877F]' : 'text-[#66798D]'} />
+                        <div className="relative">
+                          {metric}
+                          <card.icon size={16} aria-hidden="true" className="absolute right-4 top-3 text-[#43877F]" />
                         </div>
-                        <div className="mt-2.5 text-2xl font-bold text-[#243447]">
-                          {isLoadingKpis ? <span className="text-[#AAB1B9]">—</span> : card.value.toLocaleString()}
-                        </div>
-                        {isActionable && <div className="mt-2 text-[11px] font-semibold text-[#43877F]">Open module →</div>}
                       </button>
+                    ) : (
+                      <div key={card.label} className="relative">
+                        {metric}
+                        <card.icon size={16} aria-hidden="true" className="absolute right-4 top-3 text-[#66798D]" />
+                      </div>
                     );
                   })}
                 </div>
-                <div className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm sm:p-5">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle size={17} className="text-[#43877F]" />
-                    <h3 className="font-semibold">Your operational modules</h3>
-                  </div>
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                <AdminPanel title="Your operational modules" description="Jump directly to a module available to your staff role.">
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {allowedNavigation.filter(item => item.id !== 'overview').map(item => (
                       <button
                         key={item.id}
+                        type="button"
                         onClick={() => selectTab(item.id)}
                         className="flex items-center gap-2 rounded-lg border border-[#E5EAF0] px-3 py-2.5 text-left text-xs font-semibold text-[#526273] transition hover:border-[#C6DAD6] hover:bg-[#F7FAF9] hover:text-[#286C65]"
                       >
@@ -371,8 +376,8 @@ const Admin = () => {
                       </button>
                     ))}
                   </div>
-                </div>
-              </div>
+                </AdminPanel>
+              </AdminPage>
             )}
             {activeTab === 'users' && <AdminUsers piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
             {activeTab === 'moderation' && <AdminModerationQueue />}

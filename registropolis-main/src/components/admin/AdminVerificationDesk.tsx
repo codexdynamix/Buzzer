@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI } from '@/services/apiService';
+import { AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 
 export interface VerificationRequest {
   id: string;
@@ -85,199 +88,135 @@ export const AdminVerificationDesk: React.FC = () => {
 
   const getVerticalIcon = (vertical: string) => {
     switch (vertical) {
-      case 'real-estate': return <Building2 size={16} className="text-[#C9A96E]" />;
-      case 'service': return <Wrench size={16} className="text-blue-400" />;
-      case 'transport': return <Car size={16} className="text-purple-400" />;
-      default: return <ShoppingBag size={16} className="text-emerald-400" />;
+      case 'real-estate': return <Building2 size={16} className="text-[#43877F]" />;
+      case 'service': return <Wrench size={16} className="text-[#66798D]" />;
+      case 'transport': return <Car size={16} className="text-[#66798D]" />;
+      default: return <ShoppingBag size={16} className="text-[#43877F]" />;
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[#C9A96E]/20 text-[#C9A96E] flex items-center justify-center font-bold">
-            <BadgeCheck size={26} />
-          </div>
-          <div>
-            <h3 className="font-bold text-lg text-white">Verification requests</h3>
-            <p className="text-xs text-slate-300">
-              Review submitted documents and record an approval decision.
-            </p>
-          </div>
-        </div>
+  const pendingCount = requests.filter(request => request.status === 'pending').length;
+  const approvedCount = requests.filter(request => request.status === 'approved').length;
 
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1.5 bg-[#0F1923] border border-slate-700 text-xs text-slate-200 rounded-xl font-mono">
-            Pending: <strong className="text-[#C9A96E]">{requests.filter(r => r.status === 'pending').length}</strong>
-          </span>
-          <span className="px-3 py-1.5 bg-[#0F1923] border border-slate-700 text-xs text-slate-200 rounded-xl font-mono">
-            Accredited: <strong className="text-emerald-400">{requests.filter(r => r.status === 'approved').length}</strong>
-          </span>
+  return (
+    <AdminPage
+      eyebrow="Trust & safety"
+      title="Verification desk"
+      description="Review submitted documents and record an approval decision."
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm">
+          <p className="text-[11px] text-[#778596]">Pending review</p>
+          <p className="mt-1 text-xl font-bold text-[#243447]">{pendingCount}</p>
+        </div>
+        <div className="rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm">
+          <p className="text-[11px] text-[#778596]">Approved</p>
+          <p className="mt-1 text-xl font-bold text-[#243447]">{approvedCount}</p>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="py-20 text-center text-slate-400">Loading verification pipeline...</div>
+        <AdminState title="Loading requests" description="Fetching the verification queue." />
+      ) : requests.length === 0 ? (
+        <AdminState title="No verification requests" description="Submitted verification documents will appear here." kind="success" />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Applications Master List (5 cols) */}
-          <div className="lg:col-span-5 space-y-3">
-            <h4 className="text-xs uppercase tracking-wider font-bold text-slate-400 px-1">
-              Accreditation Applications ({requests.length})
-            </h4>
+        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.5fr)]">
+          <AdminPanel title="Applications" description={`${requests.length} submitted requests`}>
             <div className="space-y-2">
-              {requests.map(req => {
-                const isSelected = selectedReq?.id === req.id;
+              {requests.map(request => {
+                const isSelected = selectedReq?.id === request.id;
+                const statusClass = request.status === 'approved'
+                  ? 'bg-[#EFF6F4] text-[#34776F]'
+                  : request.status === 'rejected'
+                    ? 'bg-red-50 text-red-700'
+                    : 'bg-[#FFF7E8] text-[#85651F]';
                 return (
-                  <div
-                    key={req.id}
-                    onClick={() => setSelectedReq(req)}
-                    className={`p-4 rounded-xl border transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#1A3353] border-[#C9A96E] shadow-lg'
-                        : 'bg-[#162C48] border-slate-800 hover:border-slate-700'
-                    }`}
+                  <button
+                    key={request.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedReq(request)}
+                    className={`w-full rounded-lg border p-3 text-left transition-colors ${isSelected ? 'border-[#7EAAA4] bg-[#F4F9F8]' : 'border-[#E7ECF0] bg-white hover:bg-[#FAFBFC]'}`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        {getVerticalIcon(req.vertical)}
-                        <span className="font-bold text-sm text-white">{req.userName}</span>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                        req.status === 'approved' 
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                          : req.status === 'rejected'
-                            ? 'bg-red-950 text-red-300 border border-red-800'
-                            : 'bg-amber-950 text-amber-300 border border-amber-800'
-                      }`}>
-                        {req.status}
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-[#34475A]">
+                        {getVerticalIcon(request.vertical)}
+                        <span className="truncate">{request.userName}</span>
                       </span>
-                    </div>
-
-                    <p className="text-xs text-[#C9A96E] font-medium mb-1 truncate">
-                      {req.badgeTitle}
-                    </p>
-
-                    <div className="flex items-center justify-between text-[11px] text-slate-400">
-                      <span>Doc: {req.documentNumber}</span>
-                      <span>{new Date(req.submittedAt).toLocaleDateString()}</span>
-                    </div>
-                  </div>
+                      <span className={`rounded-md px-2 py-1 text-[9px] font-semibold uppercase ${statusClass}`}>{request.status}</span>
+                    </span>
+                    <span className="mt-2 block truncate text-xs text-[#34776F]">{request.badgeTitle}</span>
+                    <span className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#8995A2]">
+                      <span className="truncate">Document {request.documentNumber}</span>
+                      <span className="shrink-0">{new Date(request.submittedAt).toLocaleDateString()}</span>
+                    </span>
+                  </button>
                 );
               })}
             </div>
-          </div>
+          </AdminPanel>
 
-          {/* Document Inspection & Decision Drawer (7 cols) */}
-          <div className="lg:col-span-7">
+          <AdminPanel title={selectedReq?.userName || 'Select a request'} description={selectedReq?.userEmail}>
             {selectedReq ? (
-              <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl overflow-hidden shadow-xl p-6 space-y-6">
-                {/* Header */}
-                <div className="flex items-start justify-between border-b border-slate-700/60 pb-4">
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="text-xl font-bold text-white">{selectedReq.userName}</h3>
-                      <span className="text-xs px-2 py-0.5 bg-[#C9A96E]/20 text-[#C9A96E] rounded-md font-mono font-bold capitalize">
-                        {selectedReq.vertical}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-400">{selectedReq.userEmail}</div>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs text-slate-400 block">Submitted</span>
-                    <span className="text-xs font-semibold text-slate-200">
-                      {new Date(selectedReq.submittedAt).toLocaleString()}
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EFF6F4] px-2 py-1 text-[10px] font-semibold capitalize text-[#34776F]">
+                      <BadgeCheck size={13} /> {selectedReq.vertical}
                     </span>
+                    <p className="mt-2 text-sm font-semibold text-[#34475A]">{selectedReq.badgeTitle}</p>
                   </div>
+                  <p className="text-right text-[11px] text-[#778596]">
+                    Submitted<br />
+                    <span className="font-medium text-[#526273]">{new Date(selectedReq.submittedAt).toLocaleString()}</span>
+                  </p>
                 </div>
 
-                {/* Requested Badge Preview */}
-                <div className="p-4 rounded-xl bg-gradient-to-r from-[#0F1923] to-[#1A3353] border border-[#C9A96E]/40 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#C9A96E]/20 flex items-center justify-center text-[#C9A96E]">
-                      <ShieldCheck size={22} />
-                    </div>
-                    <div>
-                      <div className="text-xs uppercase font-bold tracking-wider text-[#C9A96E]">Badge to be awarded:</div>
-                      <div className="text-sm font-bold text-white">{selectedReq.badgeTitle}</div>
-                    </div>
-                  </div>
-                  <div className="text-right font-mono text-xs text-slate-400">
-                    <div>Document Registry:</div>
-                    <strong className="text-slate-200">{selectedReq.documentNumber}</strong>
-                  </div>
+                <div className="rounded-lg border border-[#E7ECF0] bg-[#FAFBFC] p-3 text-xs">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#778596]">Document registry</p>
+                  <p className="mt-1 font-mono text-[#34475A]">{selectedReq.documentNumber}</p>
                 </div>
 
-                {/* Document Image Inspection */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs text-slate-400">
-                    <span className="font-semibold flex items-center gap-1.5 text-slate-300">
-                      <FileText size={14} /> Uploaded Government / Trade Credential
-                    </span>
-                    <a 
-                      href={selectedReq.documentImage} 
-                      target="_blank" 
-                      rel="noreferrer" 
-                      className="text-[#C9A96E] hover:underline flex items-center gap-1"
-                    >
-                      Open Full Res <ExternalLink size={12} />
+                <div>
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#526273]"><FileText size={14} /> Submitted credential</h4>
+                    <a href={selectedReq.documentImage} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-medium text-[#34776F] hover:underline">
+                      Open full size <ExternalLink size={12} />
                     </a>
                   </div>
-                  <div className="h-64 rounded-xl overflow-hidden bg-black/60 border border-slate-700 relative group">
-                    <img 
-                      src={selectedReq.documentImage} 
-                      alt="Credential Proof" 
-                      className="w-full h-full object-cover group-hover:scale-105 transition-all duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-4">
-                      <div className="text-xs text-slate-200 font-mono">
-                        Request ID: {selectedReq.id}
-                      </div>
-                    </div>
+                  <div className="relative flex h-64 items-center justify-center overflow-hidden rounded-lg border border-[#E2E8EE] bg-[#F5F7FA]">
+                    <img src={selectedReq.documentImage} alt="Submitted credential" className="h-full w-full object-contain" />
+                    <span className="absolute bottom-2 left-2 rounded bg-white/90 px-2 py-1 font-mono text-[10px] text-[#526273]">Request {selectedReq.id}</span>
                   </div>
                 </div>
 
-                {/* Auditor Review Notes */}
-                <div className="space-y-2">
-                  <label className="text-xs font-semibold text-slate-300 block">
-                    Auditor Review Notes & Policy Verification Record
-                  </label>
-                  <textarea
+                <label className="block space-y-1.5 text-xs font-medium text-[#526273]">
+                  Review notes
+                  <Textarea
                     value={reviewNotes}
-                    onChange={(e) => setReviewNotes(e.target.value)}
-                    placeholder="Enter audit remarks or cadastral / state license verification notes..."
-                    rows={2}
-                    className="w-full bg-[#0F1923] border border-slate-700 text-slate-200 text-xs rounded-xl p-3 focus:border-[#C9A96E] outline-none transition-all"
+                    onChange={event => setReviewNotes(event.target.value)}
+                    placeholder="Record the verification checks or reason for rejection."
+                    rows={3}
                   />
-                </div>
+                </label>
 
-                {/* Action Buttons */}
-                <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-700/60">
-                  <button
-                    onClick={() => handleDecision(selectedReq.id, 'rejected')}
-                    className="px-5 py-2.5 bg-red-600/20 hover:bg-red-600/40 text-red-300 border border-red-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <X size={15} /> Reject Credential
-                  </button>
-                  <button
-                    onClick={() => handleDecision(selectedReq.id, 'approved')}
-                    className="px-6 py-2.5 bg-gradient-to-r from-[#C9A96E] to-[#b39358] text-[#0F1923] font-bold rounded-xl text-xs shadow-lg hover:brightness-110 active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer"
-                  >
-                    <Award size={16} /> Grant Verified Gold Badge
-                  </button>
-                </div>
+                {selectedReq.status === 'pending' && (
+                  <div className="flex flex-wrap justify-end gap-2 border-t border-[#E8EDF2] pt-3">
+                    <Button type="button" variant="outline" onClick={() => void handleDecision(selectedReq.id, 'rejected')}>
+                      <X size={14} className="mr-1.5" /> Reject
+                    </Button>
+                    <Button type="button" onClick={() => void handleDecision(selectedReq.id, 'approved')} className="bg-[#347C74] hover:bg-[#286C65]">
+                      <Award size={14} className="mr-1.5" /> Approve request
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
-              <div className="h-full py-32 text-center text-slate-400 bg-[#162C48] border border-slate-800 rounded-2xl flex flex-col items-center justify-center">
-                <FileText size={36} className="text-slate-600 mb-2" />
-                Select an accreditation application to inspect credentials.
-              </div>
+              <AdminState title="Choose a request" description="Select an application to inspect its credential." />
             )}
-          </div>
+          </AdminPanel>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 };

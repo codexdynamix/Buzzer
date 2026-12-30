@@ -32,6 +32,7 @@ import {
   AlertDialogTitle 
 } from '@/components/ui/alert-dialog';
 import { isStaffRole, STAFF_ROLES, type StaffRole } from '@/config/adminAccess';
+import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
 
 interface User {
   id: string;
@@ -231,11 +232,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   }, [currentPage, pageCount]);
   
   if (isLoading) {
-    return (
-      <div className="flex min-h-[320px] items-center justify-center">
-        <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#DCE5ED] border-t-[#43877F]"></div>
-      </div>
-    );
+    return <AdminPage eyebrow="People & access" title="Account directory"><AdminState title="Loading accounts" description="Fetching account records." /></AdminPage>;
   }
   
   const staffCount = users.filter(account => isStaffRole(account.staffRole)).length;
@@ -244,14 +241,11 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const lastVisible = Math.min(safePage * pageSize, filteredUsers.length);
 
   return (
-    <div className="mx-auto mt-0 max-w-[1560px] space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#43877F]">People & access</p>
-          <h2 className="mt-1 text-xl font-bold tracking-tight text-[#243447] sm:text-2xl">Account directory</h2>
-          <p className="mt-1 text-[13px] text-[#778596]">Search and manage community accounts and staff access.</p>
-        </div>
-        {canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+    <AdminPage
+      eyebrow="People & access"
+      title="Account directory"
+      description="Search and manage community accounts and staff access."
+      actions={canManageUsers && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button className="h-9 shrink-0 rounded-lg bg-[#347C74] px-3.5 text-xs font-semibold text-white shadow-none transition hover:bg-[#286C65]">
               <UserPlus className="mr-2 h-4 w-4" /> Grant staff access
@@ -292,30 +286,17 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             </DialogFooter>
           </DialogContent>
         </Dialog>}
-      </header>
+    >
 
       <section aria-label="Account totals" className="grid gap-2.5 sm:grid-cols-3">
         {[
-          { label: 'Total accounts', value: users.length, icon: Users, iconTone: 'bg-[#EFF5F4] text-[#43877F]' },
-          { label: 'Staff accounts', value: staffCount, icon: ShieldCheck, iconTone: 'bg-[#F1F3F7] text-[#66798D]' },
-          { label: 'Customer accounts', value: customerCount, icon: UserRound, iconTone: 'bg-[#F1F3F7] text-[#66798D]' },
-        ].map(stat => {
-          const Icon = stat.icon;
-          return (
-            <div key={stat.label} className="flex min-h-[76px] items-center gap-3 rounded-xl border border-[#E2E8EE] bg-white px-3.5 py-3 shadow-sm sm:px-4">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${stat.iconTone}`}>
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-xl font-bold leading-none tracking-tight text-[#243447]">{stat.value.toLocaleString()}</p>
-                <p className="mt-1.5 whitespace-nowrap text-[11px] font-medium text-[#778596]">{stat.label}</p>
-              </div>
-            </div>
-          );
-        })}
+          { label: 'Total accounts', value: users.length },
+          { label: 'Staff accounts', value: staffCount },
+          { label: 'Customer accounts', value: customerCount },
+        ].map(stat => <AdminMetric key={stat.label} label={stat.label} value={stat.value.toLocaleString()} />)}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-[#E2E8EE] bg-white shadow-sm">
+      <AdminPanel className="p-0">
         <div className="space-y-3 border-b border-[#E8EDF2] px-3 py-3 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
@@ -567,7 +548,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             </div>
           </div>
         </div>
-      </section>
+      </AdminPanel>
 
       <Dialog open={!!timelineUser} onOpenChange={open => { if (!open) setTimelineUser(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
@@ -647,7 +628,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>}
-    </div>
+    </AdminPage>
   );
 };
 

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Flag, RefreshCw, XCircle } from 'lucide-react';
+import { AlertTriangle, Flag, RefreshCw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI } from '@/services/apiService';
+import { AdminPage, AdminState } from './AdminPage';
+import { Button } from '@/components/ui/button';
 
 type ReportStatus = 'pending' | 'reviewed' | 'dismissed';
 type ReportFilter = 'pending' | 'reviewed' | 'all';
@@ -75,25 +77,22 @@ export const AdminListingReports: React.FC = () => {
   };
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#8A6A32]">Trust &amp; safety</p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">Customer Reports</h2>
-          <p className="mt-1 text-sm text-[#6E7A8A]">Review reports submitted against marketplace listings.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadReports()}
-          disabled={loading}
-          className="flex items-center gap-2 rounded-xl border border-[#E8E2D8] bg-white px-3 py-2 text-xs font-semibold text-[#1A3353] hover:bg-[#F5F0E8] disabled:opacity-50"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
-      </div>
-
-      <div className="flex gap-2">
+    <AdminPage
+      eyebrow="Trust & safety"
+      title="Customer reports"
+      description="Review reports submitted against marketplace listings."
+      actions={<Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={loading}
+        onClick={() => void loadReports()}
+      >
+        <RefreshCw size={14} className={loading ? 'mr-2 animate-spin' : 'mr-2'} />
+        Refresh
+      </Button>}
+    >
+      <div className="flex flex-wrap gap-2">
         {([
           ['pending', 'Pending'],
           ['reviewed', 'Reviewed'],
@@ -104,10 +103,10 @@ export const AdminListingReports: React.FC = () => {
             type="button"
             onClick={() => setFilter(value)}
             aria-pressed={filter === value}
-            className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+            className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors ${
               filter === value
-                ? 'border-[#1A3353] bg-[#1A3353] text-white'
-                : 'border-[#E8E2D8] bg-white text-[#526070] hover:bg-[#F5F0E8]'
+                ? 'border-[#43877F] bg-[#EFF6F4] text-[#34776F]'
+                : 'border-[#E1E7ED] bg-white text-[#66798D] hover:bg-[#F7F9FA]'
             }`}
           >
             {label}
@@ -116,32 +115,26 @@ export const AdminListingReports: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-[#E8E2D8] bg-white p-12 text-center text-sm text-[#6E7A8A]">
-          Loading customer reports…
-        </div>
+        <AdminState title="Loading reports" description="Fetching the report queue." />
       ) : loadError ? (
-        <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">{loadError}</div>
+        <AdminState kind="error" title="Reports could not be loaded" description={loadError} />
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-emerald-200 bg-white p-12 text-center">
-          <CheckCircle2 size={28} className="mx-auto text-emerald-600" />
-          <h3 className="mt-3 font-semibold text-[#0F1923]">No reports in this view</h3>
-          <p className="mt-1 text-sm text-[#6E7A8A]">Submitted customer reports will appear here for review.</p>
-        </div>
+        <AdminState kind="success" title="No reports in this view" description="Submitted customer reports will appear here for review." />
       ) : (
         <div className="space-y-3">
           {items.map(item => (
-            <article key={item.id} className="rounded-2xl border border-[#E8E2D8] bg-white p-4 shadow-sm">
+            <article key={item.id} className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm">
               <div className="flex flex-col gap-4 sm:flex-row">
                 {item.listingImage && (
                   <img src={item.listingImage} alt="" className="h-20 w-24 rounded-xl object-cover" />
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-semibold text-[#0F1923]">{item.listingTitle}</h3>
-                    <span className="rounded-full bg-[#F5F0E8] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#526070]">
+                    <h3 className="font-semibold text-[#34475A]">{item.listingTitle}</h3>
+                    <span className="rounded-md bg-[#F1F3F6] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#66798D]">
                       {item.section.replace('-', ' ')}
                     </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
                       item.status === 'pending' ? 'bg-amber-50 text-amber-800' :
                         item.status === 'dismissed' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'
                     }`}>
@@ -166,13 +159,13 @@ export const AdminListingReports: React.FC = () => {
                         maxLength={500}
                         placeholder="Optional review note"
                         aria-label={`Review note for ${item.listingTitle}`}
-                        className="min-w-0 flex-1 rounded-xl border border-[#E8E2D8] px-3 py-2 text-xs outline-none focus:border-[#C9A96E]"
+                        className="min-w-0 flex-1 rounded-md border border-[#E1E7ED] px-3 py-2 text-xs outline-none focus:border-[#6FA49E]"
                       />
                       <button
                         type="button"
                         disabled={reviewingId === item.id}
                         onClick={() => void review(item, 'flag_listing')}
-                        className="flex items-center justify-center gap-1.5 rounded-xl bg-[#1A3353] px-3 py-2 text-xs font-semibold text-white hover:bg-[#25476f] disabled:opacity-50"
+                        className="flex items-center justify-center gap-1.5 rounded-md bg-[#347C74] px-3 py-2 text-xs font-semibold text-white hover:bg-[#286C65] disabled:opacity-50"
                       >
                         <Flag size={13} /> Flag listing
                       </button>
@@ -180,7 +173,7 @@ export const AdminListingReports: React.FC = () => {
                         type="button"
                         disabled={reviewingId === item.id}
                         onClick={() => void review(item, 'dismiss')}
-                        className="flex items-center justify-center gap-1.5 rounded-xl border border-[#E8E2D8] px-3 py-2 text-xs font-semibold text-[#526070] hover:bg-[#F5F0E8] disabled:opacity-50"
+                        className="flex items-center justify-center gap-1.5 rounded-md border border-[#E1E7ED] px-3 py-2 text-xs font-semibold text-[#66798D] hover:bg-[#F7F9FA] disabled:opacity-50"
                       >
                         <XCircle size={13} /> Dismiss
                       </button>
@@ -192,6 +185,6 @@ export const AdminListingReports: React.FC = () => {
           ))}
         </div>
       )}
-    </section>
+    </AdminPage>
   );
 };

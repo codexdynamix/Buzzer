@@ -14,10 +14,13 @@ import {
   Sparkles,
   ExternalLink,
   Layers,
-  CheckCheck
+  CheckCheck,
+  RefreshCw
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI } from '@/services/apiService';
+import { AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { Button } from '@/components/ui/button';
 
 export interface ModerationItem {
   id: string;
@@ -142,109 +145,78 @@ export const AdminModerationQueue: React.FC = () => {
   }, [currentItem, currentIndex, filteredItems.length]);
 
   return (
-    <div className="space-y-6">
-      {/* Top Controls & Filter */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#C9A96E]/20 text-[#C9A96E] flex items-center justify-center font-bold">
-            ⚡
-          </div>
-          <div>
-            <h3 className="font-semibold text-lg text-white">OLX-Style Speed Triage Queue</h3>
-            <p className="text-xs text-slate-300">
-              High-velocity human review pipeline with automated fraud and pricing outlier detection.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Vertical filter */}
-          <div className="flex items-center gap-1 bg-[#0F1923] p-1 rounded-xl border border-slate-700">
-            {['all', 'marketplace', 'real-estate', 'job', 'transport', 'service'].map((sec) => (
-              <button
-                key={sec}
-                onClick={() => { setSelectedVertical(sec); setCurrentIndex(0); }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium capitalize transition-all cursor-pointer ${
-                  selectedVertical === sec 
-                    ? 'bg-[#C9A96E] text-[#0F1923] font-bold shadow' 
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                {sec === 'all' ? 'All' : sec.replace('-', ' ')}
-              </button>
-            ))}
-          </div>
-
-          {/* Mode Switcher */}
-          <div className="flex items-center gap-1 bg-[#0F1923] p-1 rounded-xl border border-slate-700">
-            <button
-              onClick={() => setViewMode('speed')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                viewMode === 'speed' ? 'bg-[#1A3353] text-[#C9A96E]' : 'text-slate-400 hover:text-white'
-              }`}
+    <AdminPage
+      eyebrow="Operations"
+      title="Catalog moderation"
+      description="Review listings, inspect risk signals, and decide what can be published."
+    >
+      <AdminPanel
+        title="Review queue"
+        description={`${filteredItems.length.toLocaleString()} listings waiting in this view`}
+        actions={
+          <>
+            <select
+              aria-label="Filter moderation by category"
+              value={selectedVertical}
+              onChange={event => { setSelectedVertical(event.target.value); setCurrentIndex(0); }}
+              className="h-9 rounded-md border border-input bg-background px-2.5 text-xs capitalize"
             >
-              Speed Deck
-            </button>
-            <button
-              onClick={() => setViewMode('table')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                viewMode === 'table' ? 'bg-[#1A3353] text-[#C9A96E]' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Batch Table ({filteredItems.length})
-            </button>
-          </div>
-        </div>
-      </div>
+              {['all', 'marketplace', 'real-estate', 'job', 'transport', 'service'].map(section => (
+                <option key={section} value={section}>{section === 'all' ? 'All categories' : section.replace('-', ' ')}</option>
+              ))}
+            </select>
+            <div className="flex items-center gap-1 rounded-md border border-[#E1E7ED] bg-[#F7F9FA] p-1">
+              <Button type="button" size="sm" variant={viewMode === 'speed' ? 'default' : 'ghost'} onClick={() => setViewMode('speed')}>Review</Button>
+              <Button type="button" size="sm" variant={viewMode === 'table' ? 'default' : 'ghost'} onClick={() => setViewMode('table')}>Batch</Button>
+            </div>
+            <Button type="button" variant="outline" size="icon" aria-label="Refresh moderation queue" onClick={() => void fetchQueue()} disabled={isLoading}>
+              <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
+            </Button>
+          </>
+        }
+      >
+        <span className="sr-only">Moderation queue controls</span>
+      </AdminPanel>
 
       {isLoading ? (
-        <div className="py-20 text-center text-slate-400">Loading moderation stream...</div>
+        <AdminState title="Loading moderation queue" description="Fetching listings for review." />
       ) : filteredItems.length === 0 ? (
-        <div className="bg-[#162C48] border border-emerald-500/30 rounded-2xl p-12 text-center text-white space-y-3">
-          <div className="w-14 h-14 rounded-full bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center">
-            <CheckCheck size={28} />
-          </div>
-          <h4 className="text-xl font-bold">Queue is Clean!</h4>
-          <p className="text-sm text-slate-300 max-w-md mx-auto">
-            All submitted listings for this vertical have been reviewed according to community guidelines.
-          </p>
-          <button 
-            onClick={fetchQueue}
-            className="px-4 py-2 bg-[#1A3353] hover:bg-[#203e65] text-white text-xs font-semibold rounded-lg transition-all cursor-pointer"
-          >
-            Refresh Stream
-          </button>
-        </div>
+        <AdminState
+          kind="success"
+          title="Queue is clear"
+          description="All submitted listings for this category have been reviewed."
+          action={<Button type="button" variant="outline" onClick={() => void fetchQueue()}>Refresh queue</Button>}
+        />
       ) : viewMode === 'speed' ? (
         /* Speed Deck Review Mode */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Main Inspection Card (7 cols) */}
-          <div className="lg:col-span-8 bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl overflow-hidden shadow-xl">
+          <div className="min-w-0 overflow-hidden rounded-xl border border-[#E2E8EE] bg-white shadow-sm lg:col-span-8">
             {/* Item Header */}
-            <div className="p-5 border-b border-slate-700/60 flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3 border-b border-[#E8EDF2] p-4">
               <div className="flex items-center gap-3">
-                <span className="px-2.5 py-1 bg-[#C9A96E]/20 text-[#C9A96E] font-bold text-xs uppercase tracking-wider rounded-md">
+                <span className="rounded-md bg-[#EFF6F4] px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#34776F]">
                   {currentItem.section}
                 </span>
-                <span className="text-xs text-slate-400 font-mono">
+                <span className="font-mono text-[11px] text-[#8995A2]">
                   ID: {currentItem.id}
                 </span>
-                <span className="text-xs text-slate-400">
-                  • Posted {new Date(currentItem.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                <span className="hidden text-[11px] text-[#8995A2] sm:inline">
+                  Posted {new Date(currentItem.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              <div className="text-xs text-slate-300">
-                Item <span className="text-[#C9A96E] font-bold">{currentIndex + 1}</span> of {filteredItems.length}
+              <div className="shrink-0 text-[11px] text-[#778596]">
+                Item <span className="font-bold text-[#34776F]">{currentIndex + 1}</span> of {filteredItems.length}
               </div>
             </div>
 
             {/* Automated Risk Alert Banner */}
             <div className={`p-4 border-b flex items-start gap-3 ${
               currentItem.riskScore !== null && currentItem.riskScore > 75
-                ? 'bg-red-950/40 border-red-800/60 text-red-200' 
+                ? 'border-red-200 bg-red-50 text-red-800'
                 : currentItem.riskScore !== null && currentItem.riskScore > 50
-                  ? 'bg-amber-950/40 border-amber-800/60 text-amber-200'
-                  : 'bg-slate-900 border-slate-700/60 text-slate-200'
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-[#E8EDF2] bg-[#F8FAFB] text-[#526273]'
             }`}>
               <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
@@ -254,7 +226,7 @@ export const AdminModerationQueue: React.FC = () => {
                   </span>
                   <div className="flex gap-1.5 flex-wrap">
                     {currentItem.riskFlags.map((flag, idx) => (
-                      <span key={idx} className="px-2 py-0.5 text-[10px] font-mono font-bold bg-black/40 rounded-full">
+                      <span key={idx} className="rounded-md bg-white/80 px-2 py-0.5 font-mono text-[10px] font-bold">
                         {flag}
                       </span>
                     ))}
@@ -271,7 +243,7 @@ export const AdminModerationQueue: React.FC = () => {
               <div className="flex flex-col md:flex-row gap-6">
                 {/* Visual Image */}
                 {currentItem.data?.image && (
-                  <div className="w-full md:w-64 h-48 rounded-xl overflow-hidden bg-black/40 shrink-0 border border-slate-700">
+                  <div className="h-48 w-full shrink-0 overflow-hidden rounded-lg border border-[#E2E8EE] bg-[#F5F7FA] md:w-64">
                     <img 
                       src={currentItem.data.image} 
                       alt="" 
@@ -281,21 +253,21 @@ export const AdminModerationQueue: React.FC = () => {
                 )}
                 {/* Title & Metadata */}
                 <div className="flex-1 space-y-3">
-                  <h3 className="text-xl font-bold text-white leading-tight">
+                  <h3 className="text-xl font-bold leading-tight text-[#243447]">
                     {currentItem.data?.title || currentItem.data?.name || 'Untitled Listing'}
                   </h3>
-                  <div className="flex items-center gap-4 text-sm text-[#C9A96E] font-semibold">
+                  <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-[#34776F]">
                     <span className="flex items-center gap-1 text-base">
                       <DollarSign size={16} />
                       {currentItem.data?.price || currentItem.data?.salary || 'Contact for price'}
                     </span>
                     {currentItem.data?.location && (
-                      <span className="flex items-center gap-1 text-slate-300 font-normal text-xs">
+                      <span className="flex items-center gap-1 text-xs font-normal text-[#66798D]">
                         <MapPin size={13} /> {currentItem.data.location}
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-slate-300 leading-relaxed bg-[#0F1923] p-4 rounded-xl border border-slate-800">
+                  <p className="rounded-lg border border-[#E8EDF2] bg-[#F8FAFB] p-4 text-sm leading-relaxed text-[#526273]">
                     {currentItem.data?.description || 'No description provided.'}
                   </p>
                 </div>
@@ -303,30 +275,32 @@ export const AdminModerationQueue: React.FC = () => {
             </div>
 
             {/* Quick Actions Footer with Hotkey Legend */}
-            <div className="p-4 bg-[#0F1923] border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <span className="px-1.5 py-0.5 bg-slate-800 rounded font-mono font-bold text-slate-200">[A]</span> Approve
-                <span className="px-1.5 py-0.5 bg-slate-800 rounded font-mono font-bold text-slate-200 ml-2">[R]</span> Reject
-                <span className="px-1.5 py-0.5 bg-slate-800 rounded font-mono font-bold text-slate-200 ml-2">[F]</span> Escalate
-                <span className="px-1.5 py-0.5 bg-slate-800 rounded font-mono font-bold text-slate-200 ml-2">[←/→]</span> Browse
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-[#E8EDF2] bg-[#FAFBFC] p-4 sm:flex-row">
+              <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#778596]">
+                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">A</span> Approve
+                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">R</span> Reject
+                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">F</span> Escalate
+                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">←/→</span> Browse
               </div>
 
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => handleDecision(currentItem.id, 'reject')}
-                  className="px-4 py-2 bg-red-600/20 hover:bg-red-600/40 text-red-300 border border-red-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 transition-colors hover:bg-red-100"
                 >
                   <XCircle size={15} /> Reject [R]
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDecision(currentItem.id, 'flag')}
-                  className="px-4 py-2 bg-amber-600/20 hover:bg-amber-600/40 text-amber-300 border border-amber-500/30 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
                 >
                   <AlertTriangle size={15} /> Escalate [F]
                 </button>
                 <button
                   onClick={() => handleDecision(currentItem.id, 'approve')}
-                  className="px-6 py-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:brightness-110 text-white rounded-xl text-xs font-bold shadow-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-lg bg-[#347C74] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#286C65]"
                 >
                   <CheckCircle2 size={15} /> Approve & Publish [A]
                 </button>
@@ -337,58 +311,58 @@ export const AdminModerationQueue: React.FC = () => {
           {/* Seller & Context Panel (4 cols) */}
           <div className="lg:col-span-4 space-y-4">
             {/* Poster Reputation */}
-            <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-              <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
-                <User size={15} className="text-[#C9A96E]" /> Poster Profile & Trust History
+            <div className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm">
+              <h4 className="mb-3 flex items-center gap-2 text-sm font-bold text-[#34475A]">
+                <User size={15} className="text-[#43877F]" /> Poster profile & trust history
               </h4>
               <div className="flex items-center gap-3 mb-4">
-                <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-800 border border-[#C9A96E]/40 shrink-0">
+                <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[#E2E8EE] bg-[#F1F4F6]">
                   {currentItem.sellerAvatar ? (
                     <img src={currentItem.sellerAvatar} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-400 font-bold">
+                    <div className="flex h-full w-full items-center justify-center font-bold text-[#778596]">
                       {currentItem.seller[0]}
                     </div>
                   )}
                 </div>
                 <div>
-                  <div className="font-semibold text-white text-sm">{currentItem.seller}</div>
-                  <div className="text-[11px] text-slate-400">Contact details hidden for moderation</div>
+                  <div className="text-sm font-semibold text-[#34475A]">{currentItem.seller}</div>
+                  <div className="text-[11px] text-[#8995A2]">Contact details hidden for moderation</div>
                 </div>
               </div>
 
-              <div className="space-y-2 text-xs border-t border-slate-700/60 pt-3">
-                <div className="flex justify-between text-slate-300">
+              <div className="space-y-2 border-t border-[#E8EDF2] pt-3 text-xs">
+                <div className="flex justify-between text-[#778596]">
                   <span>Account Trust Rating:</span>
-                  <span className="font-bold text-slate-200">
+                  <span className="font-semibold text-[#34475A]">
                     {currentItem.riskScore === null ? 'Not assessed' : `${currentItem.riskScore} risk score`}
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-300">
+                <div className="flex justify-between text-[#778596]">
                   <span>Active restrictions:</span>
-                  <span className="font-bold text-slate-200">{currentItem.activeRestrictionCount}</span>
+                  <span className="font-semibold text-[#34475A]">{currentItem.activeRestrictionCount}</span>
                 </div>
-                <div className="flex justify-between text-slate-300">
+                <div className="flex justify-between text-[#778596]">
                   <span>Community Longevity:</span>
-                  <span className="font-bold text-slate-200">Active Member</span>
+                  <span className="font-semibold text-[#34475A]">Active Member</span>
                 </div>
               </div>
             </div>
 
             {/* Canned Rejection Reason Presets */}
-            <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl p-5">
-              <h4 className="text-sm font-bold text-white mb-2">Rejection Pre-set Template</h4>
+            <div className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm">
+              <h4 className="mb-2 text-sm font-bold text-[#34475A]">Rejection reason</h4>
               <select
                 value={cannedReason}
                 onChange={(e) => setCannedReason(e.target.value)}
-                className="w-full bg-[#0F1923] border border-slate-700 text-slate-200 text-xs rounded-xl p-2.5 mb-2"
+                className="mb-2 h-9 w-full rounded-md border border-input bg-background px-2.5 text-xs"
               >
                 <option value="Violates platform community pricing/authenticity guidelines">Price Outlier / Authenticity Concern</option>
                 <option value="Contains external contact info or escrow bypass attempt">External Contact / Escrow Bypass</option>
                 <option value="Duplicate image or copyright reproduction detected">Duplicate Image / Stolen Photo</option>
                 <option value="Prohibited item or regulated service category">Prohibited Item / Service Category</option>
               </select>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] leading-5 text-[#778596]">
                 Selecting a canned reason will automatically notify the seller via in-app message with policy details.
               </p>
             </div>
@@ -396,23 +370,23 @@ export const AdminModerationQueue: React.FC = () => {
         </div>
       ) : (
         /* Batch Table Mode */
-        <div className="bg-[#162C48] border border-[#E8E2D8]/20 rounded-2xl overflow-hidden">
-          <div className="p-4 border-b border-slate-700 flex items-center justify-between">
-            <div className="text-xs text-slate-300">
-              Selected <span className="font-bold text-[#C9A96E]">{selectedIds.size}</span> listings
+        <div className="overflow-hidden rounded-xl border border-[#E2E8EE] bg-white shadow-sm">
+          <div className="flex items-center justify-between gap-3 border-b border-[#E8EDF2] p-3">
+            <div className="text-xs text-[#66798D]">
+              Selected <span className="font-bold text-[#34776F]">{selectedIds.size}</span> listings
             </div>
             {selectedIds.size > 0 && (
               <button
                 onClick={handleBulkApprove}
-                className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold transition-all cursor-pointer"
+                className="rounded-md bg-[#347C74] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#286C65]"
               >
                 Bulk Approve Selected ({selectedIds.size})
               </button>
             )}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs text-slate-200">
-              <thead className="bg-[#0F1923] text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-700">
+            <table className="w-full min-w-[900px] text-left text-xs text-[#526273]">
+              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wider text-[#778596]">
                 <tr>
                   <th className="p-3 w-8">
                     <input
@@ -432,9 +406,9 @@ export const AdminModerationQueue: React.FC = () => {
                   <th className="p-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-[#EDF1F5]">
                 {filteredItems.map(item => (
-                  <tr key={item.id} className="hover:bg-white/5 transition-colors">
+                  <tr key={item.id} className="transition-colors hover:bg-[#FAFCFC]">
                     <td className="p-3">
                       <input
                         type="checkbox"
@@ -448,41 +422,43 @@ export const AdminModerationQueue: React.FC = () => {
                       />
                     </td>
                     <td className="p-3">
-                      <span className="px-2 py-0.5 bg-[#C9A96E]/20 text-[#C9A96E] rounded font-bold capitalize">
+                      <span className="rounded-md bg-[#EFF6F4] px-2 py-0.5 font-semibold capitalize text-[#34776F]">
                         {item.section}
                       </span>
                     </td>
-                    <td className="p-3 font-semibold text-white">
+                    <td className="p-3 font-semibold text-[#34475A]">
                       <div>{item.data?.title || item.data?.name}</div>
-                      <div className="text-[11px] text-[#C9A96E]">{item.data?.price || item.data?.salary}</div>
+                      <div className="text-[11px] text-[#34776F]">{item.data?.price || item.data?.salary}</div>
                     </td>
                     <td className="p-3">
                       <div>{item.seller}</div>
-                      <div className="text-slate-400 text-[10px]">Contact details hidden</div>
+                      <div className="text-[10px] text-[#8995A2]">Contact details hidden</div>
                     </td>
                     <td className="p-3">
                       <div className="flex items-center gap-1.5">
                         <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
-                          item.riskScore !== null && item.riskScore > 75 ? 'bg-red-950 text-red-300' : 'bg-amber-950 text-amber-300'
+                          item.riskScore !== null && item.riskScore > 75 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'
                         }`}>
                           {item.riskScore === null ? 'Not scored' : `Score: ${item.riskScore}`}
                         </span>
-                        <span className="text-[11px] text-slate-300 truncate max-w-xs">{item.riskSummary}</span>
+                        <span className="max-w-xs truncate text-[11px] text-[#66798D]">{item.riskSummary}</span>
                       </div>
                     </td>
-                    <td className="p-3 text-slate-400">
+                    <td className="p-3 text-[#778596]">
                       {new Date(item.createdAt).toLocaleDateString()}
                     </td>
                     <td className="p-3 text-right space-x-1">
                       <button
+                        type="button"
                         onClick={() => handleDecision(item.id, 'approve')}
-                        className="px-2.5 py-1 bg-emerald-600/30 hover:bg-emerald-600/60 text-emerald-300 rounded text-[11px] font-bold cursor-pointer"
+                        className="rounded-md bg-[#EFF6F4] px-2.5 py-1 text-[11px] font-semibold text-[#34776F] transition-colors hover:bg-[#E1F0EC]"
                       >
                         Approve
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDecision(item.id, 'reject')}
-                        className="px-2.5 py-1 bg-red-600/30 hover:bg-red-600/60 text-red-300 rounded text-[11px] font-bold cursor-pointer"
+                        className="rounded-md bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 transition-colors hover:bg-red-100"
                       >
                         Reject
                       </button>
@@ -494,6 +470,6 @@ export const AdminModerationQueue: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </AdminPage>
   );
 };

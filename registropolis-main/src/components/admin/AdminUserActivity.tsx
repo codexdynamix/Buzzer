@@ -13,6 +13,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
+import { AdminMetric, AdminPage, AdminState } from './AdminPage';
 
 const AdminUserActivity: React.FC = () => {
   const [activities, setActivities] = useState<UserActivity[]>([]);
@@ -83,20 +84,19 @@ const AdminUserActivity: React.FC = () => {
   }), { newUsers: 0, messagesSent: 0, pageViews: 0 });
 
   if (isLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-[300px]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <AdminPage eyebrow="Administration" title="Audit & analytics"><AdminState title="Loading activity" description="Fetching audit and analytics records." /></AdminPage>;
   }
 
   return (
-    <div className="space-y-6 mt-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold">Audit & Analytics</h2>
+    <AdminPage
+      eyebrow="Administration"
+      title="Audit & analytics"
+      description="Review recorded platform events and export audit activity."
+    >
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8EE] bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <Select value={filterType} onValueChange={setFilterType}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger             className="h-9 w-full text-xs sm:w-48">
               <SelectValue placeholder="Filter by action" />
             </SelectTrigger>
             <SelectContent>
@@ -113,7 +113,7 @@ const AdminUserActivity: React.FC = () => {
               placeholder="Search activities..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 w-[200px]"
+              className="h-9 w-full pl-8 text-xs sm:w-64"
             />
           </div>
           
@@ -128,31 +128,19 @@ const AdminUserActivity: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Active users (latest)</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{latestMetrics?.activeUsers ?? 0}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">New users (recorded)</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{totals.newUsers}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Messages (recorded)</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{totals.messagesSent}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Page views (recorded)</CardTitle></CardHeader>
-          <CardContent className="text-2xl font-bold">{totals.pageViews}</CardContent>
-        </Card>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <AdminMetric label="Active users (latest)" value={latestMetrics?.activeUsers ?? 0} />
+        <AdminMetric label="New users (recorded)" value={totals.newUsers} />
+        <AdminMetric label="Messages (recorded)" value={totals.messagesSent} />
+        <AdminMetric label="Page views (recorded)" value={totals.pageViews} />
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-[#E8EDF2] pb-3">
           <CardTitle>Recent Staff Audit Activity</CardTitle>
         </CardHeader>
         <CardContent>
-          <ScrollArea className="h-[600px] rounded-md border">
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -229,10 +217,10 @@ const AdminUserActivity: React.FC = () => {
                 )}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </CardContent>
       </Card>
-    </div>
+    </AdminPage>
   );
 };
 

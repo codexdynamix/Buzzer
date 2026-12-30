@@ -13,12 +13,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Textarea } from '@/components/ui/textarea';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { useAuth } from '@/context/AuthContext';
 
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { AdminLoading, AdminPage } from './AdminPage';
 
 const restrictionSchema = z.object({
   userId: z.string().min(1, { message: "User ID is required" }),
@@ -118,10 +118,10 @@ const AdminRestrictions: React.FC = () => {
 
   const getRestrictionColor = (type: string) => {
     switch (type) {
-      case 'ban': return 'bg-destructive text-destructive-foreground';
-      case 'suspend': return 'bg-amber-500 text-amber-50';
-      case 'restrict': return 'bg-blue-500 text-blue-50';
-      default: return 'bg-gray-500';
+      case 'ban': return 'border-red-200 bg-red-50 text-red-700';
+      case 'suspend': return 'border-amber-200 bg-amber-50 text-amber-800';
+      case 'restrict': return 'border-[#DCE9E6] bg-[#EFF6F4] text-[#34776F]';
+      default: return 'border-[#E1E7ED] bg-[#F1F3F6] text-[#66798D]';
     }
   };
 
@@ -141,17 +141,16 @@ const AdminRestrictions: React.FC = () => {
   );
 
   if (isLoading) {
-    return (
-      <div className="flex justify-center items-center min-h-[300px]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-primary"></div>
-      </div>
-    );
+    return <AdminPage eyebrow="Trust & safety" title="Account restrictions"><AdminLoading label="Loading restrictions" /></AdminPage>;
   }
 
   return (
-    <div className="space-y-6 mt-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <h2 className="text-2xl font-bold">User Restrictions</h2>
+    <AdminPage
+      eyebrow="Trust & safety"
+      title="Account restrictions"
+      description="Review and manage current bans, suspensions, and feature restrictions."
+    >
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E2E8EE] bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <div className="relative">
             <Search className="absolute left-2 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -159,7 +158,7 @@ const AdminRestrictions: React.FC = () => {
               placeholder="Search restrictions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 w-[200px]"
+              className="h-9 w-full pl-8 text-xs sm:w-64"
             />
           </div>
           
@@ -274,12 +273,12 @@ const AdminRestrictions: React.FC = () => {
         </div>
       </div>
 
-      <Card>
-        <CardHeader className="pb-3">
+      <Card className="overflow-hidden">
+        <CardHeader className="border-b border-[#E8EDF2] pb-3">
           <CardTitle>Active Restrictions</CardTitle>
         </CardHeader>
         <CardContent>
-          <ScrollArea className="h-[600px] rounded-md border">
+          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -302,7 +301,7 @@ const AdminRestrictions: React.FC = () => {
                       </TableCell>
                       <TableCell>{restriction.userName || 'Deleted user'}</TableCell>
                       <TableCell>
-                        <Badge className={getRestrictionColor(restriction.type)}>
+                        <Badge variant="outline" className={getRestrictionColor(restriction.type)}>
                           {getRestrictionIcon(restriction.type)}
                           {restriction.type.charAt(0).toUpperCase() + restriction.type.slice(1)}
                         </Badge>
@@ -338,10 +337,10 @@ const AdminRestrictions: React.FC = () => {
                 )}
               </TableBody>
             </Table>
-          </ScrollArea>
+          </div>
         </CardContent>
       </Card>
-    </div>
+    </AdminPage>
   );
 };
 
