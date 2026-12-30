@@ -49,6 +49,8 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
 export type AdminTab =
   | 'overview'
   | 'users'
+  | 'sellers'
+  | 'exceptions'
   | 'team'
   | 'moderation'
   | 'reports'
@@ -62,6 +64,8 @@ export type AdminTab =
 export const ADMIN_TAB_PERMISSIONS: Record<AdminTab, AdminPermission> = {
   overview: 'overview:read',
   users: 'users:read',
+  sellers: 'users:read',
+  exceptions: 'users:read',
   team: 'staff:manage',
   moderation: 'listings:review',
   reports: 'listings:review',

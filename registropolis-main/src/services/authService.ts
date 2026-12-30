@@ -1,6 +1,7 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
 import type { StaffRole } from '@/config/adminAccess';
+import { ApiRequestError } from './apiErrors';
 
 const API_BASE = '/api';
 
@@ -57,7 +58,9 @@ async function apiCall<T>(path: string, method: string, body?: unknown, token?: 
   });
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await response.json() : null;
-  if (!response.ok) throw new Error(data?.message || `Request failed (${response.status})`);
+  if (!response.ok) {
+    throw new ApiRequestError(data?.message || `Request failed (${response.status})`, data?.code, response.status);
+  }
   if (!data) throw new Error('The server returned an invalid response');
   return data as T;
 }

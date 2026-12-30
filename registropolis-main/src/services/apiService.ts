@@ -3,10 +3,16 @@ import type { CreateReelPayload, ReelComment, ReelRecord, UploadedReelMedia } fr
 import type { AdminStaffMember } from '@/types/adminTypes';
 import type { StaffRole } from '@/config/adminAccess';
 import { getSupabaseClient } from '@/lib/supabase';
+import { ApiRequestError } from './apiErrors';
 
 type ApiSuccessResponse<T> = {
   success: boolean;
   message: string;
+  total?: number;
+  filteredTotal?: number;
+  page?: number;
+  pageCount?: number;
+  counts?: Record<'staff' | 'sellers' | 'customers' | 'needs-attention' | 'deactivated' | 'other', number>;
   data?: T;
   businesses?: T;
   advertisements?: T;
@@ -78,7 +84,9 @@ export const apiRequest = async (
       signal,
     });
     const json = await response.json();
-    if (!response.ok) throw new Error(json.message || `HTTP ${response.status}`);
+    if (!response.ok) {
+      throw new ApiRequestError(json.message || `HTTP ${response.status}`, json.code, response.status);
+    }
     return json;
   } catch (error) {
     if (error instanceof Error && error.message !== 'Authentication required') {
@@ -97,7 +105,24 @@ export const authAPI = {
 };
 
 export const adminAPI = {
-  getUsers: (includePii = false) => apiRequest(`/admin/users${includePii ? '?includePii=true' : ''}`),
+  getUsers: (query: {
+    page: number;
+    pageSize: number;
+    search: string;
+    filter: string;
+    sort: string;
+    includePii: boolean;
+  }) => {
+    const params = new URLSearchParams({
+      page: String(query.page),
+      pageSize: String(query.pageSize),
+      search: query.search,
+      filter: query.filter,
+      sort: query.sort,
+    });
+    if (query.includePii) params.set('includePii', 'true');
+    return apiRequest(`/admin/users?${params.toString()}`);
+  },
   bootstrapFirstSuperadmin: () => apiRequest('/admin/bootstrap', 'POST'),
   getStaff: () => apiRequest('/admin/staff'),
   grantStaffAccess: (email: string, staffRole: StaffRole) =>
@@ -106,12 +131,16 @@ export const adminAPI = {
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'admin', staffRole }),
   revokeStaffAccess: (userId: string) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'user', staffRole: null }),
+  deactivateUser: (userId: string) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/deactivate`, 'POST'),
+  restoreUser: (userId: string) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/restore`, 'POST'),
   getDashboardStats: () => apiRequest('/admin/stats'),
   getMessages: () => apiRequest('/admin/messages'),
   getGroups: () => apiRequest('/admin/groups'),
   addAdminRole: (email: string) => apiRequest('/admin/users/add-admin', 'POST', { email }),
-  async getUserTimeline(userId: string) {
-    const response = await apiRequest(`/admin/users/${encodeURIComponent(userId)}/timeline`);
+  async getUserTimeline(userId: string, page = 1) {
+    const response = await apiRequest(`/admin/users/${encodeURIComponent(userId)}/timeline?page=${page}`);
     return {
       ...response,
       account: response.account!,
@@ -247,4 +276,6 @@ export const businessesAPI = {
   deleteBusiness: (id: string) => apiRequest(`/businesses/${encodeURIComponent(id)}`, 'DELETE'),
   toggleSponsor: (id: string, adDetails?: { adTag: string; adHeadline: string }) =>
     apiRequest(`/businesses/${encodeURIComponent(id)}/sponsor`, 'PATCH', adDetails),
+  trackBusinessEvent: (id: string, event: 'impression' | 'click') =>
+    apiRequest(`/businesses/${encodeURIComponent(id)}/track`, 'POST', { event }, false),
 };

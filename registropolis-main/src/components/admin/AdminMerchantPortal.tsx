@@ -19,9 +19,9 @@ export interface MerchantItem {
   isSponsored: boolean;
   adHeadline?: string;
   adTag?: string;
-  impressions: number | null;
-  clicks: number | null;
-  ctr: string | null;
+  impressions: number;
+  clicks: number;
+  ctr: string;
   leadsGenerated: number | null;
   tier: string;
 }
@@ -31,6 +31,7 @@ export const AdminMerchantPortal: React.FC = () => {
   const [search, setSearch] = useState('');
   const [filterTier, setFilterTier] = useState<'all' | 'sponsored' | 'standard'>('all');
   const [isLoading, setIsLoading] = useState(true);
+  const [pendingSponsorIds, setPendingSponsorIds] = useState<Set<string>>(new Set());
 
   const fetchMerchants = useCallback(async () => {
     setIsLoading(true);
@@ -38,6 +39,8 @@ export const AdminMerchantPortal: React.FC = () => {
       const data = await adminCRMAPI.getMerchants();
       if (data.success) {
         setMerchants((data.merchants as MerchantItem[] | undefined) || []);
+      } else {
+        toast.error('The merchant directory could not be loaded');
       }
     } catch {
       toast.error('Failed to load merchant data');
@@ -51,14 +54,30 @@ export const AdminMerchantPortal: React.FC = () => {
   }, [fetchMerchants]);
 
   const toggleSponsor = async (merchantId: string) => {
+    if (pendingSponsorIds.has(merchantId)) return;
+    setPendingSponsorIds(previous => new Set(previous).add(merchantId));
     try {
       const data = await businessesAPI.toggleSponsor(merchantId, { adTag: 'Sponsored Partner', adHeadline: 'Featured Community Partner • Verified Buzzer Merchant' });
       if (data.success) {
         toast.success(data.message || 'Updated merchant ad status');
-        setMerchants(prev => prev.map(m => m.id === merchantId ? { ...m, isSponsored: data.isSponsored } : m));
+        setMerchants(previous => previous.map(merchant => merchant.id === merchantId
+          ? {
+            ...merchant,
+            isSponsored: Boolean(data.isSponsored),
+            tier: data.isSponsored ? 'Premium Partner' : 'Standard Merchant',
+          }
+          : merchant));
+      } else {
+        toast.error(data.message || 'Failed to update merchant placement');
       }
     } catch {
       toast.error('Failed to toggle merchant ad tier');
+    } finally {
+      setPendingSponsorIds(previous => {
+        const next = new Set(previous);
+        next.delete(merchantId);
+        return next;
+      });
     }
   };
 
@@ -73,6 +92,8 @@ export const AdminMerchantPortal: React.FC = () => {
   });
 
   const sponsoredCount = merchants.filter(m => m.isSponsored).length;
+  const totalImpressions = merchants.reduce((total, merchant) => total + merchant.impressions, 0);
+  const totalClicks = merchants.reduce((total, merchant) => total + merchant.clicks, 0);
 
   return (
     <AdminPage
@@ -83,8 +104,8 @@ export const AdminMerchantPortal: React.FC = () => {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <AdminMetric label="Businesses" value={merchants.length} detail="Registered merchant profiles" />
         <AdminMetric label="Sponsored partners" value={sponsoredCount} detail="Receiving premium placement" />
-        <AdminMetric label="Ad impressions" value="Not tracked" detail="Analytics are not connected" />
-        <AdminMetric label="Customer actions" value="Not tracked" detail="Lead attribution is not connected" />
+        <AdminMetric label="Ad impressions" value={totalImpressions.toLocaleString()} detail="Sponsored cards viewed by visitors" />
+        <AdminMetric label="Ad clicks" value={totalClicks.toLocaleString()} detail="Inquiries and contact actions" />
       </div>
 
       <AdminPanel
@@ -127,14 +148,50 @@ export const AdminMerchantPortal: React.FC = () => {
             kind={search || filterTier !== 'all' ? 'empty' : 'success'}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            <div className="grid gap-3 lg:hidden">
+            {filteredMerchants.map(merchant => (
+              <article key={merchant.id} className="rounded-xl border border-[#E2E8EE] bg-white p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <img src={merchant.image} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-sm font-semibold text-[#34475A]">{merchant.name}</h3>
+                    <p className="truncate text-xs text-[#778596]">{merchant.category}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
+                    {merchant.tier}
+                  </span>
+                </div>
+                <div className="mt-3 space-y-1 text-xs text-[#617184]">
+                  <p className="flex items-center gap-1.5"><MapPin size={12} aria-hidden="true" />{merchant.location}</p>
+                  <p className="flex items-center gap-1.5"><Phone size={12} aria-hidden="true" />{merchant.phone || 'No phone listed'}</p>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#F8FAFB] p-2 text-center">
+                  <div><p className="text-[10px] text-[#8995A2]">Impressions</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.impressions.toLocaleString()}</p></div>
+                  <div><p className="text-[10px] text-[#8995A2]">Clicks</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.clicks.toLocaleString()}</p></div>
+                  <div><p className="text-[10px] text-[#8995A2]">CTR</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.ctr}</p></div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={merchant.isSponsored ? 'outline' : 'default'}
+                  className="mt-3 w-full"
+                  disabled={pendingSponsorIds.has(merchant.id)}
+                  onClick={() => void toggleSponsor(merchant.id)}
+                >
+                  {pendingSponsorIds.has(merchant.id) ? 'Updating…' : merchant.isSponsored ? 'Remove promotion' : 'Promote'}
+                </Button>
+              </article>
+            ))}
+            </div>
+            <div className="hidden overflow-x-auto lg:block">
             <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">Business</th>
                   <th className="px-3 py-2.5 font-semibold">Location & contact</th>
-                  <th className="px-3 py-2.5 font-semibold">Reach</th>
-                  <th className="px-3 py-2.5 font-semibold">Actions</th>
+                  <th className="px-3 py-2.5 font-semibold">Impressions</th>
+                  <th className="px-3 py-2.5 font-semibold">Clicks</th>
                   <th className="px-3 py-2.5 font-semibold">CTR</th>
                   <th className="px-3 py-2.5 font-semibold">Tier</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Placement</th>
@@ -156,24 +213,31 @@ export const AdminMerchantPortal: React.FC = () => {
                       <div className="flex items-center gap-1.5"><MapPin size={12} />{merchant.location}</div>
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8995A2]"><Phone size={11} />{merchant.phone || 'No phone listed'}</div>
                     </td>
-                    <td className="px-3 py-3 text-[#526273]">{merchant.impressions === null ? 'Not tracked' : merchant.impressions.toLocaleString()}</td>
-                    <td className="px-3 py-3 text-[#526273]">{merchant.clicks === null ? 'Not tracked' : merchant.clicks.toLocaleString()}</td>
-                    <td className="px-3 py-3 text-[#526273]">{merchant.ctr ?? '—'}</td>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.impressions.toLocaleString()}</td>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.clicks.toLocaleString()}</td>
+                    <td className="px-3 py-3 text-[#526273]">{merchant.ctr}</td>
                     <td className="px-3 py-3">
                       <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
                         {merchant.tier}
                       </span>
                     </td>
                     <td className="px-3 py-3 text-right">
-                      <Button type="button" size="sm" variant={merchant.isSponsored ? 'outline' : 'default'} onClick={() => void toggleSponsor(merchant.id)}>
-                        {merchant.isSponsored ? 'Remove promotion' : 'Promote'}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={merchant.isSponsored ? 'outline' : 'default'}
+                        disabled={pendingSponsorIds.has(merchant.id)}
+                        onClick={() => void toggleSponsor(merchant.id)}
+                      >
+                        {pendingSponsorIds.has(merchant.id) ? 'Updating…' : merchant.isSponsored ? 'Remove promotion' : 'Promote'}
                       </Button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </AdminPanel>
     </AdminPage>

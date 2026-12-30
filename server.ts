@@ -13,6 +13,7 @@ import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
 import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
+import { buildAdminAccountPage, maskAdminAccountPii } from './adminCrmPolicy';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const server = http.createServer(app);
 let socketServer: SocketIOServer | null = null;
+const businessAnalyticsLimits = new Map<string, { startedAt: number; count: number }>();
 
 const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:3002,http://localhost:5000')
   .split(',')
@@ -59,6 +61,8 @@ type User = {
   staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
   staffTitle?: string;
   createdAt: string;
+  deletedAt?: string;
+  deletedBy?: string;
   bio?: string;
   location?: string;
   contactPhone?: string;
@@ -137,7 +141,12 @@ type SellerOrder = {
   updatedAt: string;
 };
 
-type Business = SeedBusiness;
+type Business = SeedBusiness & {
+  adMetrics?: {
+    impressions?: number;
+    clicks?: number;
+  };
+};
 
 type Message = {
   id: string;
@@ -1006,6 +1015,15 @@ async function authenticateRequest(req: any, res: any): Promise<boolean> {
       return false;
     }
 
+    const profile = await users.findOne({ id: data.user.id });
+    if (profile?.deletedAt) {
+      res.status(403).json({
+        code: 'account_deactivated',
+        message: 'This account has been deactivated. Contact an administrator to restore access.',
+      });
+      return false;
+    }
+
     req.user = {
       userId: data.user.id,
       identifier: data.user.email ?? '',
@@ -1031,6 +1049,13 @@ async function optionalAuthMiddleware(req: any, res: any, next: any) {
   try {
     const { data, error } = await supabaseAdmin.auth.getUser(header.slice('Bearer '.length));
     if (error || !data.user) return res.status(401).json({ message: 'Invalid or expired token' });
+    const profile = await users.findOne({ id: data.user.id });
+    if (profile?.deletedAt) {
+      return res.status(403).json({
+        code: 'account_deactivated',
+        message: 'This account has been deactivated. Contact an administrator to restore access.',
+      });
+    }
     req.user = { userId: data.user.id, identifier: data.user.email ?? '' };
     req.authUser = data.user;
     next();
@@ -2552,6 +2577,42 @@ app.get('/api/businesses/:id', async (req, res) => {
   }
 });
 
+app.post('/api/businesses/:id/track', async (req, res) => {
+  const event = req.body?.event;
+  if (event !== 'impression' && event !== 'click') {
+    return res.status(400).json({ success: false, message: 'A valid merchant analytics event is required' });
+  }
+  const now = Date.now();
+  for (const [key, window] of businessAnalyticsLimits) {
+    if (now - window.startedAt >= 60_000) businessAnalyticsLimits.delete(key);
+  }
+  const rateLimitKey = `${req.ip || req.socket.remoteAddress || 'unknown'}:${req.params.id}:${event}`;
+  const rateWindow = businessAnalyticsLimits.get(rateLimitKey);
+  if (rateWindow && now - rateWindow.startedAt < 60_000 && rateWindow.count >= 120) {
+    return res.status(429).json({ success: false, message: 'Too many merchant analytics events' });
+  }
+  if (!rateWindow || now - rateWindow.startedAt >= 60_000) {
+    businessAnalyticsLimits.set(rateLimitKey, { startedAt: now, count: 1 });
+  } else {
+    rateWindow.count += 1;
+  }
+  try {
+    const business = await businesses.findOne({ id: req.params.id });
+    if (!business || !business.isSponsored) {
+      return res.status(404).json({ success: false, message: 'Sponsored business not found' });
+    }
+    const metric = event === 'impression' ? 'impressions' : 'clicks';
+    await businesses.updateOne(
+      { id: business.id },
+      { $inc: { [`adMetrics.${metric}`]: 1 } },
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Merchant analytics event could not be recorded:', error);
+    res.status(500).json({ success: false, message: 'Could not record merchant analytics' });
+  }
+});
+
 app.post('/api/businesses', authMiddleware, requireFeature('business_features'), async (req: any, res) => {
   try {
     const { name, category, description, phone, email, website, location, image, hours, isSponsored, adHeadline, adTag } = req.body;
@@ -2575,6 +2636,7 @@ app.post('/api/businesses', authMiddleware, requireFeature('business_features'),
       hours: hours?.trim() || 'Mon-Fri: 9AM-6PM',
       verified: true,
       isSponsored: Boolean(isSponsored),
+      adMetrics: { impressions: 0, clicks: 0 },
       adHeadline: adHeadline?.trim() || (isSponsored ? 'Featured Community Advertisement' : undefined),
       adTag: adTag?.trim() || (isSponsored ? 'Sponsored Partner' : undefined),
       ownerId: req.user.userId,
@@ -2708,9 +2770,11 @@ app.get('/api/admin/crm/merchants', adminMiddleware, requirePermission('ads:mana
       success: true,
       merchants: merchants.map(business => ({
         ...business,
-        impressions: null,
-        clicks: null,
-        ctr: null,
+        impressions: business.adMetrics?.impressions ?? 0,
+        clicks: business.adMetrics?.clicks ?? 0,
+        ctr: business.adMetrics?.impressions
+          ? `${((business.adMetrics.clicks ?? 0) / business.adMetrics.impressions * 100).toFixed(1)}%`
+          : '—',
         leadsGenerated: null,
         tier: business.isSponsored ? 'Premium Partner' : 'Standard Merchant',
       })),
@@ -2962,20 +3026,26 @@ app.get('/api/admin/users/:id/timeline', adminMiddleware, requirePermission('use
       userRestrictions.find({ userId: req.params.id }).toArray(),
       supportTickets.find({ userId: req.params.id }).toArray(),
       verificationRequests.find({ userId: req.params.id }).toArray(),
-      adminLogs.find().sort({ timestamp: -1 }).limit(2000).toArray(),
+      adminLogs.find().toArray(),
     ]);
-    const timeline = [
+    const allTimeline = [
       ...userListings.map(listing => ({ id: `listing-${listing.id}`, type: 'listing', timestamp: listing.createdAt, summary: `Listing created: ${listing.data?.title || listing.data?.name || listing.section}`, status: listing.status })),
       ...restrictions.map(restriction => ({ id: `restriction-${restriction.id}`, type: 'restriction', timestamp: restriction.createdAt, summary: `${restriction.type} restriction: ${restriction.reason}`, status: restriction.status })),
       ...tickets.map(ticket => ({ id: `ticket-${ticket.ticketId}`, type: 'support', timestamp: ticket.createdAt, summary: `Support ticket: ${ticket.subject}`, status: ticket.status })),
       ...verifications.map(request => ({ id: `verification-${request.id}`, type: 'verification', timestamp: request.submittedAt, summary: `Verification submitted: ${request.badgeTitle}`, status: request.status })),
       ...logs.filter(log => log.details?.userId === req.params.id || log.details?.targetUserId === req.params.id)
         .map(log => ({ id: `audit-${log.id}`, type: 'staff action', timestamp: log.timestamp, summary: log.action, status: 'recorded' })),
-    ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()).slice(0, 200);
+    ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    const requestedPage = Number.parseInt(req.query.page, 10);
+    const pageSize = 50;
+    const pageCount = Math.max(1, Math.ceil(allTimeline.length / pageSize));
+    const page = Math.min(Number.isFinite(requestedPage) && requestedPage > 0 ? requestedPage : 1, pageCount);
     res.json({
       success: true,
       account: { id: target.id, name: target.name, email: target.email?.replace(/^(.).+(@.*)$/, '$1••••$2'), role: target.staffRole ?? target.role, createdAt: target.createdAt },
-      timeline,
+      timeline: allTimeline.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageCount,
     });
   } catch (error) {
     console.error('User CRM timeline lookup failed:', error);
@@ -3106,14 +3176,30 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
 
 app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
-    const allUsers = await users.find().sort({ createdAt: -1 }).toArray();
+    const [allUsers, sellerListings, sellerBusinesses, sellerOrdersForDirectory, sellerReels] = await Promise.all([
+      users.find().sort({ createdAt: -1 }).toArray(),
+      listings.find().toArray(),
+      businesses.find().toArray(),
+      sellerOrders.find().toArray(),
+      reels.find().toArray(),
+    ]);
+    const sellerIds = new Set([
+      ...sellerListings.map(listing => listing.userId),
+      ...sellerBusinesses.map(business => business.ownerId),
+      ...sellerOrdersForDirectory.map(order => order.sellerId),
+      ...sellerReels.flatMap(reel => [reel.ownerId, reel.sellerId]),
+    ].filter((id): id is string => typeof id === 'string' && id.length > 0));
     const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
-    res.json({ success: true, data: allUsers.map(user => {
-      const safe = safeUser(user);
-      if (mayViewPii) return safe;
-      const { email: _email, phoneNumber: _phoneNumber, ...masked } = safe;
-      return { ...masked, email: user.email ? `${user.email.slice(0, 1)}***@${user.email.split('@')[1] ?? ''}` : undefined, phoneNumber: user.phoneNumber ? '••••••' : undefined };
-    }) });
+    const includePii = req.query.includePii === 'true';
+    if (includePii && !mayViewPii) {
+      return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
+    }
+    const page = buildAdminAccountPage(allUsers, req.query, sellerIds);
+    res.json({
+      success: true,
+      ...page,
+      data: page.data.map(user => maskAdminAccountPii(safeUser(user), includePii)),
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -3122,6 +3208,7 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
     if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot change your own access level' });
+    if (target.deletedAt) return res.status(409).json({ message: 'Restore the account before changing staff access' });
 
     const { role, staffRole } = req.body;
     const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
@@ -3158,24 +3245,42 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.delete('/api/admin/users/:id', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+app.post('/api/admin/users/:id/deactivate', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
-    if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot delete your own account' });
+    if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot deactivate your own account' });
     if (target.staffRole === 'superadmin' || (target.role === 'admin' && !target.staffRole)) {
-      return res.status(400).json({ message: 'Superadmin accounts cannot be deleted through this action' });
+      return res.status(400).json({ message: 'Superadmin and unassigned admin accounts cannot be deactivated through this action' });
     }
-    if (databaseProvider === 'supabase') {
-      if (!supabaseAdmin) return res.status(503).json({ message: 'Supabase admin client is unavailable' });
-      const { error } = await supabaseAdmin.auth.admin.deleteUser(target.id);
-      if (error) {
-        console.error('Supabase auth user deletion failed:', error);
-        return res.status(502).json({ message: 'Could not delete the user authentication account' });
-      }
-    }
-    await users.deleteOne({ id: target.id });
-    await adminLogs.insertOne({ id: uid(), action: 'delete_user', performedBy: req.user.userId, timestamp: new Date(), details: { targetUserId: req.params.id } });
+    if (target.deletedAt) return res.status(409).json({ message: 'This account is already deactivated' });
+    const deletedAt = new Date().toISOString();
+    await users.updateOne({ id: target.id }, { $set: { deletedAt, deletedBy: req.user.userId } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'deactivate_user',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null },
+    });
+    res.json({ success: true, deletedAt });
+  } catch (err: any) { res.status(500).json({ message: err.message }); }
+});
+
+app.post('/api/admin/users/:id/restore', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ message: 'User not found' });
+    if (!target.deletedAt) return res.status(409).json({ message: 'This account is already active' });
+
+    await users.updateOne({ id: target.id }, { $unset: { deletedAt: '', deletedBy: '' } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'restore_user',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id },
+    });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3188,6 +3293,7 @@ app.post('/api/admin/users/:id/restrict', adminMiddleware, requirePermission('us
     }
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
+    if (target.deletedAt) return res.status(409).json({ message: 'Cannot restrict a deactivated account' });
     let expiration: Date | undefined;
     if (type !== 'ban') {
       expiration = new Date(endDate);

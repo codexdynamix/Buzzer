@@ -61,7 +61,9 @@ type NavigationItem = {
 
 const NAVIGATION: NavigationItem[] = [
   { id: 'overview', label: 'Executive Overview', group: 'OPERATIONS', icon: LayoutDashboard },
-  { id: 'users', label: 'User & Merchant CRM', group: 'OPERATIONS', icon: Users },
+  { id: 'users', label: 'Customers', group: 'OPERATIONS', icon: Users },
+  { id: 'sellers', label: 'Sellers', group: 'OPERATIONS', icon: BriefcaseBusiness },
+  { id: 'exceptions', label: 'Account exceptions', group: 'OPERATIONS', icon: Shield },
   { id: 'moderation', label: 'Catalog & Moderation', group: 'OPERATIONS', icon: BriefcaseBusiness },
   { id: 'reports', label: 'Customer Reports', group: 'OPERATIONS', icon: Flag },
   { id: 'merchants', label: 'Business & Advertising', group: 'OPERATIONS', icon: Megaphone },
@@ -69,7 +71,7 @@ const NAVIGATION: NavigationItem[] = [
   { id: 'restrictions', label: 'Trust, Safety & Bans', group: 'OPERATIONS', icon: LockKeyhole },
   { id: 'support', label: 'Help Desk & Support', group: 'OPERATIONS', icon: CircleHelp },
   { id: 'analytics', label: 'Audit & Analytics', group: 'ADMINISTRATION', icon: BarChart3 },
-  { id: 'team', label: 'Staff & Access', group: 'ADMINISTRATION', icon: Shield },
+  { id: 'team', label: 'Staff Accounts & Access', group: 'ADMINISTRATION', icon: Shield },
   { id: 'features', label: 'System Configuration', group: 'ADMINISTRATION', icon: Settings2 },
 ];
 
@@ -247,7 +249,7 @@ const Admin = () => {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {canRevealPii && activeTab === 'users' && (
+              {canRevealPii && ['users', 'sellers', 'exceptions'].includes(activeTab) && (
                 <button
                   type="button"
                   onClick={() => setPiiMasked(value => !value)}
@@ -384,7 +386,9 @@ const Admin = () => {
                 </AdminPanel>
               </AdminPage>
             )}
-            {activeTab === 'users' && <AdminUsers piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
+            {activeTab === 'users' && <AdminUsers directory="customers" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
+            {activeTab === 'sellers' && <AdminUsers directory="sellers" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
+            {activeTab === 'exceptions' && <AdminUsers directory="exceptions" piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
             {activeTab === 'moderation' && <AdminModerationQueue />}
             {activeTab === 'reports' && <AdminListingReports />}
             {activeTab === 'merchants' && <AdminMerchantPortal />}

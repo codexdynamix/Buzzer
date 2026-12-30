@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useMemo, useCallback } from 'react';
 import { toast } from 'sonner';
 import { realAuthAPI } from '@/services/authService';
 import { authAPI } from '@/services/apiService';
+import { ApiRequestError } from '@/services/apiErrors';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { isStaffRole, type StaffRole } from '@/config/adminAccess';
 
@@ -65,6 +66,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const handleDeactivatedAccount = useCallback((error: unknown) => {
+    if (!(error instanceof ApiRequestError) || error.code !== 'account_deactivated') return false;
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user');
+    setUser(null);
+    toast.error(error.message);
+    void getSupabaseClient().auth.signOut({ scope: 'local' });
+    return true;
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseConfigured()) {
       localStorage.removeItem('auth_token');
@@ -104,6 +115,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           localStorage.setItem('user', JSON.stringify(response.user));
         })
         .catch(error => {
+          if (handleDeactivatedAccount(error)) return;
           console.error('Unable to load the Supabase user profile:', error);
         })
         .finally(() => {
@@ -115,7 +127,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [handleDeactivatedAccount]);
 
   const signIn = (userData: User) => {
     localStorage.setItem('user', JSON.stringify(userData));
@@ -152,8 +164,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(response.user);
         localStorage.setItem('user', JSON.stringify(response.user));
       }
-    } catch {
-      // ignore
+    } catch (error) {
+      if (!handleDeactivatedAccount(error)) {
+        console.error('Unable to refresh the authenticated user profile:', error);
+      }
     }
   };
 

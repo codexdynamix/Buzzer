@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { userManagementService } from '@/services/admin';
 import { toast } from 'sonner';
 import { UserRestriction } from '@/types/adminTypes';
@@ -55,6 +56,7 @@ const AdminRestrictions: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const form = useForm<RestrictionFormValues>({
     resolver: zodResolver(restrictionSchema),
@@ -82,6 +84,22 @@ const AdminRestrictions: React.FC = () => {
   useEffect(() => {
     fetchRestrictions();
   }, []);
+
+  useEffect(() => {
+    const userId = searchParams.get('user');
+    if (!userId) return;
+    form.setValue('userId', userId);
+    setDialogOpen(true);
+  }, [form, searchParams]);
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setDialogOpen(open);
+    if (!open && searchParams.has('user')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('user');
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   const liftRestriction = async (restriction: UserRestriction) => {
     if (!window.confirm(`Lift the ${restriction.type} for ${restriction.userName || restriction.userId}?`)) return;
@@ -166,7 +184,7 @@ const AdminRestrictions: React.FC = () => {
             <RefreshCw className="h-4 w-4" />
           </Button>
           
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <Dialog open={dialogOpen} onOpenChange={handleDialogOpenChange}>
             <DialogTrigger asChild>
               <Button>
                 <Ban className="h-4 w-4 mr-2" />

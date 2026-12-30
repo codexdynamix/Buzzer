@@ -57,12 +57,21 @@ export class UserManagementService extends BaseAdminService {
     }
   }
 
-  async deleteUser(userId: string): Promise<void> {
+  async deactivateUser(userId: string): Promise<void> {
     try {
-      await apiFetch(`/admin/users/${encodeURIComponent(userId)}`, 'DELETE');
+      await apiFetch(`/admin/users/${encodeURIComponent(userId)}/deactivate`, 'POST');
     } catch (error) {
-      console.error('Error deleting user:', error);
-      throw new Error('Failed to delete user');
+      console.error('Error deactivating user:', error);
+      throw error;
+    }
+  }
+
+  async restoreUser(userId: string): Promise<void> {
+    try {
+      await apiFetch(`/admin/users/${encodeURIComponent(userId)}/restore`, 'POST');
+    } catch (error) {
+      console.error('Error restoring user:', error);
+      throw error;
     }
   }
 

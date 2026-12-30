@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   Card, 
   CardContent, 
@@ -107,6 +107,7 @@ const BusinessSection: React.FC = () => {
   );
   const [isLoading, setIsLoading] = useState(true);
   const [appliedFilters, setAppliedFilters] = useState<Record<string, any>>({});
+  const trackedSponsoredImpressions = useRef(new Set<string>());
   
   // Create / Advertise Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -238,7 +239,7 @@ const BusinessSection: React.FC = () => {
   };
 
   // Filter businesses in memory after fetching from DB
-  const filteredBusinesses = businesses.filter(biz => {
+  const filteredBusinesses = useMemo(() => businesses.filter(biz => {
     // Tab filter: all vs sponsored ads only
     if (activeTab === 'ads' && !biz.isSponsored) return false;
 
@@ -263,7 +264,35 @@ const BusinessSection: React.FC = () => {
     const matchesVerification = !appliedFilters.verified || biz.verified;
     
     return matchesQuery && matchesCategory && matchesDistance && matchesRating && matchesVerification;
-  });
+  }), [activeTab, appliedFilters, businesses, searchQuery, selectedCategory]);
+
+  const recordSponsoredEvent = useCallback((businessId: string, event: 'impression' | 'click') => {
+    const business = businesses.find(item => item.id === businessId);
+    if (!business?.isSponsored) return;
+    void businessesAPI.trackBusinessEvent(businessId, event).catch(error => {
+      console.error(`Sponsored business ${event} could not be recorded:`, error);
+    });
+  }, [businesses]);
+
+  useEffect(() => {
+    if (!('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.5) continue;
+        const businessId = (entry.target as HTMLElement).dataset.businessImpression;
+        if (!businessId || trackedSponsoredImpressions.current.has(businessId)) {
+          observer.unobserve(entry.target);
+          continue;
+        }
+        trackedSponsoredImpressions.current.add(businessId);
+        recordSponsoredEvent(businessId, 'impression');
+        observer.unobserve(entry.target);
+      }
+    }, { threshold: 0.5 });
+
+    document.querySelectorAll<HTMLElement>('[data-business-impression]').forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, [filteredBusinesses, recordSponsoredEvent]);
 
   const sponsoredAdsCount = businesses.filter(b => b.isSponsored).length;
 
@@ -540,6 +569,7 @@ const BusinessSection: React.FC = () => {
             return (
               <Card 
                 key={biz.id} 
+                data-business-impression={biz.isSponsored ? biz.id : undefined}
                 className={`overflow-hidden transition-all duration-200 hover:shadow-md border ${
                   biz.isSponsored 
                     ? 'border-amber-200 bg-gradient-to-b from-amber-50/20 to-white' 
@@ -635,7 +665,13 @@ const BusinessSection: React.FC = () => {
                             href={biz.website.startsWith('http') ? biz.website : `https://${biz.website}`}
                             target="_blank" 
                             rel="noopener noreferrer"
-                            onClick={event => { if (!requireAuth()) event.preventDefault(); }}
+                            onClick={event => {
+                              if (!requireAuth()) {
+                                event.preventDefault();
+                                return;
+                              }
+                              recordSponsoredEvent(biz.id, 'click');
+                            }}
                             className="p-1.5 rounded-lg border border-[#E8E2D8] text-[#6E7A8A] hover:text-[#1A3353] hover:bg-[#F5F0E8] transition-colors"
                             title="Visit Official Website"
                           >
@@ -645,7 +681,13 @@ const BusinessSection: React.FC = () => {
                         {biz.phone && (
                           <a 
                             href={`tel:${biz.phone}`}
-                            onClick={event => { if (!requireAuth()) event.preventDefault(); }}
+                            onClick={event => {
+                              if (!requireAuth()) {
+                                event.preventDefault();
+                                return;
+                              }
+                              recordSponsoredEvent(biz.id, 'click');
+                            }}
                             className="p-1.5 rounded-lg border border-[#E8E2D8] text-[#6E7A8A] hover:text-[#1A3353] hover:bg-[#F5F0E8] transition-colors"
                             title="Call Business"
                           >
@@ -655,7 +697,13 @@ const BusinessSection: React.FC = () => {
                         {biz.email && (
                           <a 
                             href={`mailto:${biz.email}`}
-                            onClick={event => { if (!requireAuth()) event.preventDefault(); }}
+                            onClick={event => {
+                              if (!requireAuth()) {
+                                event.preventDefault();
+                                return;
+                              }
+                              recordSponsoredEvent(biz.id, 'click');
+                            }}
                             className="p-1.5 rounded-lg border border-[#E8E2D8] text-[#6E7A8A] hover:text-[#1A3353] hover:bg-[#F5F0E8] transition-colors"
                             title="Email Business"
                           >
@@ -683,6 +731,7 @@ const BusinessSection: React.FC = () => {
                           style={{ backgroundColor: '#1A3353', color: '#fff' }}
                           onClick={() => {
                             if (!requireAuth()) return;
+                            recordSponsoredEvent(biz.id, 'click');
                             if (biz.ownerId) {
                               openChatWithListing({
                                 listingId: biz.id,
