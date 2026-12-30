@@ -196,7 +196,7 @@ const Admin = () => {
   ];
 
   return (
-      <div className="admin-shell min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#243447]">
+      <div className="admin-shell min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#243447] lg:h-dvh lg:min-h-0 lg:overflow-hidden">
         <header className="sticky top-0 z-40 border-b border-[#E4E9EF] bg-white px-4 py-2.5 lg:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -272,8 +272,8 @@ const Admin = () => {
           </div>
         </header>
 
-        <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-[1920px] lg:grid-cols-[232px_minmax(0,1fr)]">
-          <aside className="border-b border-[#E4E9EF] bg-white p-2.5 text-[#4C5C6D] lg:sticky lg:top-[61px] lg:h-[calc(100vh-61px)] lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-[#E4E9EF] lg:p-3">
+        <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-[1920px] lg:h-[calc(100dvh-61px)] lg:min-h-0 lg:overflow-hidden lg:grid-cols-[232px_minmax(0,1fr)]">
+          <aside className="border-b border-[#E4E9EF] bg-white p-2.5 text-[#4C5C6D] lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-[#E4E9EF] lg:p-3">
             <nav aria-label="Back-office modules" className="grid grid-cols-2 gap-1.5 lg:block lg:space-y-4">
               {sections.map(section => (
                 <div key={section.group} className="contents lg:block lg:space-y-1.5">
@@ -306,7 +306,7 @@ const Admin = () => {
                 </div>
               ))}
             </nav>
-            <div className="mt-5 hidden rounded-lg border border-[#E7EBF0] bg-[#FAFBFC] p-3 lg:block">
+            <div className="mt-5 hidden rounded-lg border border-[#E7EBF0] bg-[#FAFBFC] p-3 lg:mt-auto lg:block">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#425467]">
                 <Activity size={14} className="text-[#43877F]" />
                 Staff access active
@@ -317,7 +317,7 @@ const Admin = () => {
             </div>
           </aside>
 
-          <main className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:p-6 xl:p-8">
+          <main className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-6 xl:p-8">
             {activeTab === 'overview' && (
               <AdminPage
                 eyebrow="Operations center"
