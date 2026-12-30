@@ -33,7 +33,7 @@ const AdminFeatures: React.FC = () => {
       title="System configuration"
       description="Enable or disable platform capabilities and review each feature’s purpose."
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {Object.entries(APP_FEATURES).map(([key, feature]) => (
           <FeatureControls
             key={feature}
