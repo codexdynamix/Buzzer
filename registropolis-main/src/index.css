@@ -283,6 +283,35 @@
   .admin-scrollbar {
     color-scheme: light;
   }
+  .admin-body {
+    --background: 42 33% 97%;
+    --foreground: 210 35% 9%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 35% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 35% 9%;
+    --primary: 173 41% 35%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 14% 96%;
+    --secondary-foreground: 210 35% 9%;
+    --muted: 210 18% 95%;
+    --muted-foreground: 210 12% 42%;
+    --accent: 166 32% 93%;
+    --accent-foreground: 210 35% 9%;
+    --destructive: 0 66% 47%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 22% 90%;
+    --input: 214 22% 90%;
+    --ring: 173 41% 35%;
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 210 35% 9%;
+    --sidebar-primary: 173 41% 35%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 210 14% 96%;
+    --sidebar-accent-foreground: 210 35% 9%;
+    --sidebar-border: 214 22% 90%;
+    --sidebar-ring: 173 41% 35%;
+  }
   .admin-body,
   .admin-scrollbar {
     scrollbar-color: rgba(112, 128, 144, 0.35) transparent;
@@ -328,39 +357,39 @@
   .border-stone { border-color: hsl(var(--swiss-stone)); }
 }
 
-.dark body {
+.dark:not(.admin-body) body {
   background-color: hsl(var(--background));
   color: hsl(var(--foreground));
 }
 
-.dark :where(.bg-white, .bg-gray-50, .bg-slate-50, .bg-slate-100, .card-premium, .glass-morphism, .neo-morphism) {
+.dark:not(.admin-body) :where(.bg-white, .bg-gray-50, .bg-slate-50, .bg-slate-100, .card-premium, .glass-morphism, .neo-morphism) {
   background-color: hsl(var(--card)) !important;
 }
 
-.dark :where(.text-slate-900, .text-slate-800, .text-gray-900, .text-midnight) {
+.dark:not(.admin-body) :where(.text-slate-900, .text-slate-800, .text-gray-900, .text-midnight) {
   color: hsl(var(--foreground)) !important;
 }
 
-.dark :where(.text-slate-700, .text-slate-600, .text-slate-500, .text-gray-700, .text-gray-600, .text-gray-500) {
+.dark:not(.admin-body) :where(.text-slate-700, .text-slate-600, .text-slate-500, .text-gray-700, .text-gray-600, .text-gray-500) {
   color: hsl(var(--muted-foreground)) !important;
 }
 
-.dark :where(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200, .border-stone) {
+.dark:not(.admin-body) :where(.border-slate-100, .border-slate-200, .border-gray-100, .border-gray-200, .border-stone) {
   border-color: hsl(var(--border)) !important;
 }
 
-.dark [style*="background-color: #fff" i],
-.dark [style*="background-color: #ffffff" i],
-.dark [style*="background-color: white" i],
-.dark [style*="background-color: rgb(255, 255, 255)" i] {
+.dark:not(.admin-body) [style*="background-color: #fff" i],
+.dark:not(.admin-body) [style*="background-color: #ffffff" i],
+.dark:not(.admin-body) [style*="background-color: white" i],
+.dark:not(.admin-body) [style*="background-color: rgb(255, 255, 255)" i] {
   background-color: hsl(var(--card)) !important;
 }
 
-.dark [style*="color: #0F1923" i],
-.dark [style*="color: #1a1f36" i],
-.dark [style*="color: #0f1923" i],
-.dark [style*="color: rgb(15, 25, 35)" i],
-.dark [style*="color: rgb(26, 31, 54)" i] {
+.dark:not(.admin-body) [style*="color: #0F1923" i],
+.dark:not(.admin-body) [style*="color: #1a1f36" i],
+.dark:not(.admin-body) [style*="color: #0f1923" i],
+.dark:not(.admin-body) [style*="color: rgb(15, 25, 35)" i],
+.dark:not(.admin-body) [style*="color: rgb(26, 31, 54)" i] {
   color: hsl(var(--foreground)) !important;
 }
 
