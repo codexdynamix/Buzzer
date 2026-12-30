@@ -56,7 +56,7 @@ export const AdminPanel = ({ title, description, actions, className, children }:
 );
 
 type AdminMetricProps = {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   detail?: string;
   className?: string;

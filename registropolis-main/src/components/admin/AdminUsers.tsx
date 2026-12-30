@@ -288,12 +288,31 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         </Dialog>}
     >
 
-      <section aria-label="Account totals" className="grid gap-2.5 sm:grid-cols-3">
+      <section aria-label="Account totals" className="grid grid-cols-3 gap-2 sm:gap-2.5">
         {[
-          { label: 'Total accounts', value: users.length },
-          { label: 'Staff accounts', value: staffCount },
-          { label: 'Customer accounts', value: customerCount },
-        ].map(stat => <AdminMetric key={stat.label} label={stat.label} value={stat.value.toLocaleString()} />)}
+          {
+            id: 'accounts',
+            label: <><span className="sm:hidden">Accounts</span><span className="hidden sm:inline">Total accounts</span></>,
+            value: users.length,
+          },
+          {
+            id: 'staff',
+            label: <><span className="sm:hidden">Staff</span><span className="hidden sm:inline">Staff accounts</span></>,
+            value: staffCount,
+          },
+          {
+            id: 'customers',
+            label: <><span className="sm:hidden">Customers</span><span className="hidden sm:inline">Customer accounts</span></>,
+            value: customerCount,
+          },
+        ].map(stat => (
+          <AdminMetric
+            key={stat.id}
+            label={stat.label}
+            value={stat.value.toLocaleString()}
+            className="px-3 py-2 sm:px-4 sm:py-3"
+          />
+        ))}
       </section>
 
       <AdminPanel className="p-0">
