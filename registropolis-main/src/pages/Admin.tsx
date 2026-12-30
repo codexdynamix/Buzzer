@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -111,6 +111,7 @@ const Admin = () => {
     href: string;
   }>>([]);
   const [searchError, setSearchError] = useState('');
+  const mainContentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('admin-body');
@@ -122,6 +123,10 @@ const Admin = () => {
       setSearchParams({ tab: activeTab }, { replace: true });
     }
   }, [activeTab, allowedNavigation, requestedTab, setSearchParams]);
+
+  useEffect(() => {
+    mainContentRef.current?.scrollTo({ top: 0 });
+  }, [activeTab]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -317,7 +322,7 @@ const Admin = () => {
             </div>
           </aside>
 
-          <main className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-6 xl:p-8">
+          <main ref={mainContentRef} className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-6 xl:p-8">
             {activeTab === 'overview' && (
               <AdminPage
                 eyebrow="Operations center"
