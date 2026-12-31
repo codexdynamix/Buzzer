@@ -187,7 +187,7 @@ export default function LandingHero() {
                 </span>
               </h1>
 
-              <div className="mt-6 md:hidden">
+              <div className="mt-6 flex flex-wrap items-center gap-x-7 gap-y-2 md:hidden">
                 <button
                   type="button"
                   onClick={() => navigate('/dashboard/home')}
@@ -195,6 +195,14 @@ export default function LandingHero() {
                 >
                   <span>{t('Explore your city')}</span>
                   <ArrowRight size={17} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/auth?mode=signup')}
+                  className="inline-flex items-center gap-1.5 py-2 text-[15px] font-medium text-[#F5F2EC] hover:text-[#E5C37E] border-b border-white/40 hover:border-[#E5C37E] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
+                >
+                  <span>{t('Join for free')}</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
                 </button>
               </div>
 
@@ -221,7 +229,7 @@ export default function LandingHero() {
                 <button
                   type="button"
                   onClick={() => navigate('/auth?mode=signup')}
-                  className="inline-flex items-center gap-1.5 py-2 text-[15px] font-medium text-[#F5F2EC] hover:text-[#E5C37E] border-b border-white/40 hover:border-[#E5C37E] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
+                  className="hidden md:inline-flex items-center gap-1.5 py-2 text-[15px] font-medium text-[#F5F2EC] hover:text-[#E5C37E] border-b border-white/40 hover:border-[#E5C37E] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
                 >
                   <span>{t('Join for free')}</span>
                   <ArrowUpRight size={16} aria-hidden="true" />
