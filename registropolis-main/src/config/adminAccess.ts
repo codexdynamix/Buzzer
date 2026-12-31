@@ -23,6 +23,8 @@ export type AdminPermission =
   | 'system:export'
   | 'messaging:audit'
   | 'users:outreach'
+  | 'users:deactivate'
+  | 'staff:read'
   | 'staff:manage';
 
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[]> = {
@@ -46,12 +48,33 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'system:export',
     'messaging:audit',
     'users:outreach',
+    'users:deactivate',
+    'staff:read',
     'staff:manage',
   ],
   operations: ['overview:read', 'users:read', 'users:crm', 'ads:manage', 'ads:pricing'],
   moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'verification:review'],
   support: ['overview:read', 'users:read', 'support:reply', 'support:escalate'],
-  it: ['overview:read', 'system:health', 'system:flags', 'system:audit_logs'],
+  it: [
+    'overview:read',
+    'users:read',
+    'users:write',
+    'users:crm',
+    'users:pii',
+    'listings:review',
+    'verification:review',
+    'ads:manage',
+    'ads:pricing',
+    'support:reply',
+    'support:escalate',
+    'system:flags',
+    'system:health',
+    'system:audit_logs',
+    'system:export',
+    'messaging:audit',
+    'users:outreach',
+    'staff:read',
+  ],
 };
 
 export type StaffOverviewMetric =
@@ -80,7 +103,17 @@ export const STAFF_OVERVIEW_METRICS: Record<StaffRole, readonly StaffOverviewMet
   operations: ['totalUsers', 'overdueFollowUps', 'sponsoredBusinesses'],
   moderator: ['totalUsers', 'activeListings', 'pendingModeration', 'pendingVerifications'],
   support: ['openTickets', 'ticketsAging24h', 'ticketsAging72h'],
-  it: [],
+  it: [
+    'totalUsers',
+    'activeListings',
+    'pendingModeration',
+    'pendingVerifications',
+    'openTickets',
+    'ticketsAging24h',
+    'ticketsAging72h',
+    'overdueFollowUps',
+    'sponsoredBusinesses',
+  ],
 };
 
 export type AdminTab =
@@ -99,7 +132,7 @@ export type AdminTab =
 export const ADMIN_TAB_PERMISSIONS: Record<AdminTab, AdminPermission> = {
   overview: 'overview:read',
   users: 'users:read',
-  team: 'staff:manage',
+  team: 'staff:read',
   moderation: 'listings:review',
   reports: 'listings:review',
   merchants: 'ads:manage',
@@ -144,7 +177,7 @@ export const STAFF_ROLE_DETAILS: Record<StaffRole, {
     title: 'IT Systems Specialist',
     badge: 'IT Department',
     department: 'IT Department',
-    responsibility: 'System health monitoring, feature flags, and audit-log review.',
+    responsibility: 'Access to non-superadmin accounts and platform operations, without staff-access management or destructive account and content actions. Work assignments remain self-only or unassigned.',
   },
 };
 

@@ -41,6 +41,7 @@ import {
 } from './adminAccountAccessPolicy';
 import {
   canAssignToStaff,
+  canModifyStaffAccount,
   canViewStaffAccount,
   filterVisibleAccounts,
   filterVisibleStaffOptions,
@@ -1090,6 +1091,7 @@ function safeUser(u: User) {
   delete safe.privacySettings;
   delete safe.blockedUserIds;
   delete safe.lastSeenAt;
+  delete safe.deletedBy;
   return safe;
 }
 
@@ -1307,7 +1309,7 @@ async function authenticateRequest(req: any, res: any): Promise<boolean> {
       const actorStaffRole = actor?.role === 'admin'
         ? actor.staffRole
         : actor?.role === 'moderator' ? 'moderator' : undefined;
-      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
       if (!actor || !actorStaffRole || !validRoles.includes(actorStaffRole) || actor.deletedAt) {
         res.status(403).json({ message: 'The staff account that started this view no longer has access' });
         return false;
@@ -1439,7 +1441,7 @@ async function getOrCreateCrmProfile(userId: string, updatedBy: string) {
 }
 
 async function getCrmStaffOptions(actorRole: string | undefined, actorId: string) {
-  const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+  const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
   const staff = await users.find().toArray();
   const options = staff
     .filter(user => !user.deletedAt && ((user.role === 'admin' && validRoles.includes(user.staffRole as AdminStaffRole)) || user.role === 'moderator'))
@@ -1449,6 +1451,32 @@ async function getCrmStaffOptions(actorRole: string | undefined, actorId: string
       staffRole: user.staffRole ?? 'moderator',
     }));
   return filterVisibleStaffOptions(actorRole, actorId, options);
+}
+
+async function getHiddenAccountIds(actorRole: string | undefined) {
+  if (actorRole === 'superadmin') return new Set<string>();
+  const [adminAccounts, legacyModerators, superadminAccounts, explicitSuperadmins] = await Promise.all([
+    users.find({ role: 'admin' }).toArray(),
+    users.find({ role: 'moderator' }).toArray(),
+    users.find({ role: 'superadmin' }).toArray(),
+    users.find({ staffRole: 'superadmin' }).toArray(),
+  ]);
+  const staffAccounts = [...adminAccounts, ...legacyModerators, ...superadminAccounts, ...explicitSuperadmins];
+  return new Set(
+    staffAccounts
+      .filter(account => !canViewStaffAccount(actorRole, account))
+      .map(account => account.id),
+  );
+}
+
+function logReferencesHiddenAccount(log: AdminLog, hiddenIds: ReadonlySet<string>) {
+  const containsHiddenAccount = (value: unknown): boolean => {
+    if (typeof value === 'string') return hiddenIds.has(value);
+    if (Array.isArray(value)) return value.some(containsHiddenAccount);
+    if (value && typeof value === 'object') return Object.values(value).some(containsHiddenAccount);
+    return false;
+  };
+  return hiddenIds.has(log.performedBy) || containsHiddenAccount(log.details ?? {});
 }
 
 function visibleSupportTicket(ticket: SupportTicket, actorRole: string | undefined, actorId: string) {
@@ -3063,9 +3091,12 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
       STAFF_ROLE_PERMISSIONS[staffRole].includes('support:reply');
     const query = mayReadAllTickets ? {} : { userId: req.user.userId };
     const tickets = await supportTickets.find(query).sort({ createdAt: -1 }).toArray();
+    const hiddenIds = mayReadAllTickets ? await getHiddenAccountIds(staffRole) : new Set<string>();
     res.json({
       success: true,
-      tickets: tickets.map(ticket => visibleSupportTicket(ticket, staffRole, req.user.userId)),
+      tickets: tickets
+        .filter(ticket => typeof ticket.userId !== 'string' || !hiddenIds.has(ticket.userId))
+        .map(ticket => visibleSupportTicket(ticket, staffRole, req.user.userId)),
     });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3135,6 +3166,9 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
   try {
     const ticket = await supportTickets.findOne({ ticketId: req.params.id });
     if (!ticket) return res.status(404).json({ success: false, message: 'Support ticket not found' });
+    if (typeof ticket.userId === 'string' && (await getHiddenAccountIds(req.staffRole)).has(ticket.userId)) {
+      return res.status(404).json({ success: false, message: 'Support ticket not found' });
+    }
 
     const allowedStatuses = ['open', 'in_progress', 'resolved', 'closed'];
     const updates: Record<string, unknown> = { updatedAt: new Date() };
@@ -3151,7 +3185,7 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
       }
       if (typeof req.body.assignedTo === 'string' && req.body.assignedTo.trim()) {
         const owner = await users.findOne({ id: req.body.assignedTo.trim() });
-        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
         if (!owner || owner.deletedAt ||
             !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
           return res.status(400).json({ success: false, message: 'Assign the ticket to an active staff member' });
@@ -3210,6 +3244,9 @@ app.post('/api/support/tickets/:id/responses', adminMiddleware, requirePermissio
     }
     const ticket = await supportTickets.findOne({ ticketId: req.params.id });
     if (!ticket) return res.status(404).json({ success: false, message: 'Support ticket not found' });
+    if (typeof ticket.userId === 'string' && (await getHiddenAccountIds(req.staffRole)).has(ticket.userId)) {
+      return res.status(404).json({ success: false, message: 'Support ticket not found' });
+    }
 
     const response = {
       responseId: uid(),
@@ -3540,16 +3577,20 @@ app.get('/api/admin/search', adminMiddleware, requirePermission('users:read'), a
       permissions.includes('ads:manage') ? businesses.find().toArray() : [],
       permissions.includes('support:reply') ? supportTickets.find().toArray() : [],
     ]);
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
     const includes = (value: unknown) => typeof value === 'string' && value.toLocaleLowerCase().includes(query);
     const maskEmail = (email?: string) => email?.replace(/^(.).+(@.*)$/, '$1••••$2');
     const results = [
       ...filterVisibleAccounts(req.staffRole, allUsers).filter(user => includes(user.name) || includes(user.email) || includes(user.id)).slice(0, 8)
         .map(user => ({ type: 'user', id: user.id, label: user.name, detail: maskEmail(user.email), href: `/admin?tab=users&user=${encodeURIComponent(user.id)}` })),
-      ...allListings.filter(listing => includes(listing.id) || includes(listing.section) || includes(listing.data?.title) || includes(listing.data?.name)).slice(0, 8)
+      ...allListings.filter(listing => !hiddenIds.has(listing.userId) &&
+        (includes(listing.id) || includes(listing.section) || includes(listing.data?.title) || includes(listing.data?.name))).slice(0, 8)
         .map(listing => ({ type: 'listing', id: listing.id, label: listing.data?.title || listing.data?.name || 'Untitled listing', detail: listing.section, href: '/admin?tab=moderation' })),
-      ...allBusinesses.filter(business => includes(business.name) || includes(business.category) || includes(business.id)).slice(0, 8)
+      ...allBusinesses.filter(business => (typeof business.ownerId !== 'string' || !hiddenIds.has(business.ownerId)) &&
+        (includes(business.name) || includes(business.category) || includes(business.id))).slice(0, 8)
         .map(business => ({ type: 'business', id: business.id, label: business.name, detail: business.category, href: '/admin?tab=merchants' })),
-      ...allTickets.filter(ticket => includes(ticket.ticketId) || includes(ticket.subject) || includes(ticket.category)).slice(0, 8)
+      ...allTickets.filter(ticket => !hiddenIds.has(ticket.userId) &&
+        (includes(ticket.ticketId) || includes(ticket.subject) || includes(ticket.category))).slice(0, 8)
         .map(ticket => ({ type: 'ticket', id: ticket.ticketId, label: ticket.subject, detail: ticket.status, href: '/admin?tab=support' })),
     ].slice(0, 32);
     res.json({ success: true, results });
@@ -3559,9 +3600,11 @@ app.get('/api/admin/search', adminMiddleware, requirePermission('users:read'), a
   }
 });
 
-app.get('/api/admin/crm/merchants', adminMiddleware, requirePermission('ads:manage'), async (_req, res) => {
+app.get('/api/admin/crm/merchants', adminMiddleware, requirePermission('ads:manage'), async (req: any, res) => {
   try {
-    const merchants = await businesses.find().toArray();
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
+    const merchants = (await businesses.find().toArray())
+      .filter(business => typeof business.ownerId !== 'string' || !hiddenIds.has(business.ownerId));
     res.json({
       success: true,
       merchants: merchants.map(business => ({
@@ -3592,7 +3635,11 @@ app.get('/api/admin/moderation/queue', adminMiddleware, requirePermission('listi
     };
     const statuses = allowedStatuses[requestedStatus];
     if (!statuses) return res.status(400).json({ success: false, message: 'Invalid moderation status filter' });
-    const queueItems = await listings.find({ status: { $in: statuses } }).sort({ createdAt: -1 }).toArray();
+    const [allQueueItems, hiddenIds] = await Promise.all([
+      listings.find({ status: { $in: statuses } }).sort({ createdAt: -1 }).toArray(),
+      getHiddenAccountIds(req.staffRole),
+    ]);
+    const queueItems = allQueueItems.filter(listing => !hiddenIds.has(listing.userId));
     const ownerIds = [...new Set(queueItems.map(listing => listing.userId))];
     const owners = await users.find({ id: { $in: ownerIds } }, {
       projection: { id: 1, name: 1, profileImageUrl: 1 },
@@ -3635,7 +3682,13 @@ app.get('/api/admin/listing-reports', adminMiddleware, requirePermission('listin
       return res.status(400).json({ success: false, message: 'Invalid report status filter' });
     }
 
-    const reports = await listingReports.find({ status: { $in: statuses } }).sort({ createdAt: -1 }).toArray();
+    const [allReports, hiddenIds] = await Promise.all([
+      listingReports.find({ status: { $in: statuses } }).sort({ createdAt: -1 }).toArray(),
+      getHiddenAccountIds(req.staffRole),
+    ]);
+    const reports = allReports.filter(report =>
+      !hiddenIds.has(report.reporterId) && !hiddenIds.has(report.listingOwnerId),
+    );
     const listingIds = [...new Set(reports.map(report => report.listingId))];
     const userIds = [...new Set(reports.flatMap(report => [report.reporterId, report.listingOwnerId]))];
     const [reportedListings, reportUsers] = await Promise.all([
@@ -3676,6 +3729,12 @@ app.patch('/api/admin/listing-reports/:id', adminMiddleware, requirePermission('
     }
     const report = await listingReports.findOne({ id: req.params.id });
     if (!report) return res.status(404).json({ success: false, message: 'Report not found' });
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
+    const reportListing = await listings.findOne({ id: report.listingId });
+    if (hiddenIds.has(report.reporterId) || hiddenIds.has(report.listingOwnerId) ||
+        (reportListing && hiddenIds.has(reportListing.userId))) {
+      return res.status(404).json({ success: false, message: 'Report not found' });
+    }
     if (report.status !== 'pending') {
       return res.status(409).json({ success: false, message: 'This report has already been reviewed' });
     }
@@ -3715,6 +3774,9 @@ app.post('/api/admin/moderation/decide', adminMiddleware, requirePermission('lis
     }
     const listing = await listings.findOne({ id: listingId });
     if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
+    if ((await getHiddenAccountIds(req.staffRole)).has(listing.userId)) {
+      return res.status(404).json({ success: false, message: 'Listing not found' });
+    }
     if (!['pending_review', 'flagged'].includes(listing.status)) {
       return res.status(409).json({ success: false, message: 'Listing is no longer awaiting moderation' });
     }
@@ -3746,9 +3808,10 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
     const modifiedIds: string[] = [];
     const failedIds: string[] = [];
     const status = decision === 'approve' ? 'active' : 'rejected';
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
     for (const id of [...new Set(listingIds as string[])]) {
       const listing = await listings.findOne({ id });
-      if (!listing || !['pending_review', 'flagged'].includes(listing.status)) {
+      if (!listing || hiddenIds.has(listing.userId) || !['pending_review', 'flagged'].includes(listing.status)) {
         failedIds.push(id);
         continue;
       }
@@ -3771,9 +3834,11 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
   }
 });
 
-app.get('/api/admin/verifications', adminMiddleware, requirePermission('verification:review'), async (_req, res) => {
+app.get('/api/admin/verifications', adminMiddleware, requirePermission('verification:review'), async (req: any, res) => {
   try {
-    const requests = await verificationRequests.find().sort({ submittedAt: -1 }).toArray();
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
+    const requests = (await verificationRequests.find().sort({ submittedAt: -1 }).toArray())
+      .filter(request => !hiddenIds.has(request.userId));
     res.json({ success: true, requests });
   } catch (error) {
     console.error('Verification queue lookup failed:', error);
@@ -3789,6 +3854,9 @@ app.post('/api/admin/verifications/decide', adminMiddleware, requirePermission('
     }
     const request = await verificationRequests.findOne({ id: requestId });
     if (!request) return res.status(404).json({ success: false, message: 'Verification request not found' });
+    if ((await getHiddenAccountIds(req.staffRole)).has(request.userId)) {
+      return res.status(404).json({ success: false, message: 'Verification request not found' });
+    }
     if (request.status !== 'pending') return res.status(409).json({ success: false, message: 'Request has already been reviewed' });
     await verificationRequests.updateOne({ id: requestId }, { $set: {
       status: decision,
@@ -3817,6 +3885,7 @@ app.get('/api/admin/users/:id/timeline', adminMiddleware, requirePermission('use
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
     const [userListings, restrictions, tickets, verifications, logs, buyerOrders, sellerOrdersForUser, interactions, sentMessages, receivedMessages] = await Promise.all([
       listings.find({ userId: req.params.id }).toArray(),
       userRestrictions.find({ userId: req.params.id }).toArray(),
@@ -3848,13 +3917,17 @@ app.get('/api/admin/users/:id/timeline', adminMiddleware, requirePermission('use
         summary: 'Contacted a seller about a listing',
         status: 'recorded',
       })),
-      ...[...sentMessages, ...receivedMessages].map(message => ({
+      ...[...sentMessages, ...receivedMessages]
+        .filter(message => !hiddenIds.has(message.senderId) &&
+          (typeof message.recipientId !== 'string' || !hiddenIds.has(message.recipientId)) &&
+          (!message.participantIds || message.participantIds.every(id => !hiddenIds.has(id))))
+        .map(message => ({
         id: `message-${message.id}`,
         type: message.senderId === req.params.id ? 'message sent' : 'message received',
         timestamp: message.timestamp,
         summary: message.senderId === req.params.id ? 'Sent an in-app message' : 'Received an in-app message',
         status: message.status,
-      })),
+        })),
       ...logs.filter(log => log.details?.userId === req.params.id || log.details?.targetUserId === req.params.id)
         .map(log => ({ id: `audit-${log.id}`, type: 'staff action', timestamp: log.timestamp, summary: log.action, status: 'recorded' })),
     ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
@@ -3880,8 +3953,13 @@ app.get('/api/admin/activity', adminMiddleware, requirePermission('system:audit_
     const requestedLimit = Number.parseInt(req.query.limit as string, 10);
     const limit = Number.isFinite(requestedLimit) ? Math.min(Math.max(requestedLimit, 1), 500) : 200;
     const requestedUserId = typeof req.query.userId === 'string' ? req.query.userId : undefined;
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
+    if (requestedUserId && hiddenIds.has(requestedUserId)) {
+      return res.status(404).json({ success: false, message: 'Account not found' });
+    }
     const logs = await adminLogs.find().sort({ timestamp: -1 }).limit(limit).toArray();
     const activities = logs
+      .filter(log => !logReferencesHiddenAccount(log, hiddenIds))
       .filter(log => !requestedUserId ||
         log.details?.targetUserId === requestedUserId ||
         log.details?.userId === requestedUserId ||
@@ -3911,15 +3989,23 @@ app.get('/api/admin/stats', adminMiddleware, requirePermission('system:audit_log
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/messages', adminMiddleware, requirePermission('messaging:audit'), async (_req, res) => {
+app.get('/api/admin/messages', adminMiddleware, requirePermission('messaging:audit'), async (req: any, res) => {
   try {
-    const [recentMessages, totalMessages, sentMessages, readMessages] = await Promise.all([
-      messages.find().sort({ timestamp: -1 }).limit(100).toArray(),
+    const [hiddenIds, recentMessages, totalMessages, sentMessages, readMessages] = await Promise.all([
+      getHiddenAccountIds(req.staffRole),
+      messages.find().sort({ timestamp: -1 }).limit(500).toArray(),
       messages.countDocuments(),
       messages.countDocuments({ status: 'sent' }),
       messages.countDocuments({ status: 'read' }),
     ]);
-    const senderIds = [...new Set(recentMessages.map(message => message.senderId))];
+    const visibleMessages = recentMessages
+      .filter(message =>
+        !hiddenIds.has(message.senderId) &&
+        !(typeof message.recipientId === 'string' && hiddenIds.has(message.recipientId)) &&
+        !(Array.isArray(message.participantIds) && message.participantIds.some((id: string) => hiddenIds.has(id))),
+      )
+      .slice(0, 100);
+    const senderIds = [...new Set(visibleMessages.map(message => message.senderId))];
     const senders = await users.find(
       { id: { $in: senderIds } },
       { projection: { id: 1, name: 1 } },
@@ -3927,7 +4013,7 @@ app.get('/api/admin/messages', adminMiddleware, requirePermission('messaging:aud
     const senderNames = new Map(senders.map(sender => [sender.id, sender.name]));
     res.json({
       success: true,
-      messages: recentMessages.map(message => ({
+      messages: visibleMessages.map(message => ({
         ...message,
         senderName: senderNames.get(message.senderId) ?? 'Deleted user',
       })),
@@ -3936,9 +4022,16 @@ app.get('/api/admin/messages', adminMiddleware, requirePermission('messaging:aud
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/groups', adminMiddleware, requirePermission('messaging:audit'), async (_req, res) => {
+app.get('/api/admin/groups', adminMiddleware, requirePermission('messaging:audit'), async (req: any, res) => {
   try {
-    const allGroups = await groups.find().sort({ createdAt: -1 }).toArray();
+    const [hiddenIds, storedGroups] = await Promise.all([
+      getHiddenAccountIds(req.staffRole),
+      groups.find().sort({ createdAt: -1 }).toArray(),
+    ]);
+    const allGroups = storedGroups.filter(group =>
+      !hiddenIds.has(group.createdBy) &&
+      !group.members.some((memberId: string) => hiddenIds.has(memberId)),
+    );
     const creatorIds = [...new Set(allGroups.map(group => group.createdBy))];
     const creators = await users.find(
       { id: { $in: creatorIds } },
@@ -3972,7 +4065,7 @@ app.get('/api/admin/db-stats', adminMiddleware, requirePermission('system:health
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), async (_req, res) => {
+app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:read'), async (req: any, res) => {
   try {
     const validStaffRoles = VALID_ADMIN_STAFF_ROLES;
     const [adminUsers, legacyModerators] = await Promise.all([
@@ -3981,7 +4074,7 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
     ]);
     const staff = [
       ...adminUsers.flatMap(user => {
-        if (!user.staffRole || !validStaffRoles.includes(user.staffRole)) return [];
+        if (!user.staffRole || !validStaffRoles.includes(user.staffRole) || !canViewStaffAccount(req.staffRole, user)) return [];
         return [{
           id: user.id,
           name: user.name,
@@ -3991,7 +4084,7 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
           setupPending: Boolean(user.staffSetupPending),
         }];
       }),
-      ...legacyModerators.map(user => ({
+      ...legacyModerators.filter(user => canViewStaffAccount(req.staffRole, user)).map(user => ({
         id: user.id,
         name: user.name,
         email: user.email,
@@ -4016,29 +4109,45 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
       supportTickets.find().toArray(),
       getCrmStaffOptions(req.staffRole, req.user.userId),
     ]);
+    const visibleUsers = filterVisibleAccounts(req.staffRole, context.allUsers);
+    const visibleUserIds = new Set(visibleUsers.map(user => user.id));
+    const visibleProfiles = profiles.filter(profile => visibleUserIds.has(profile.userId));
+    const visibleTasks = tasks.filter(task => visibleUserIds.has(task.userId));
+    const visibleInteractions = interactions.filter(item => visibleUserIds.has(item.actorId));
+    const visibleMessages = recentMessages.filter(message =>
+      visibleUserIds.has(message.senderId) &&
+      (!message.recipientId || visibleUserIds.has(message.recipientId)) &&
+      (!message.participantIds || message.participantIds.every(id => visibleUserIds.has(id))),
+    );
+    const visibleOrders = orders.filter(order =>
+      visibleUserIds.has(order.buyerId) && visibleUserIds.has(order.sellerId),
+    );
+    const visibleListings = recentListings.filter(listing => visibleUserIds.has(listing.userId));
+    const visibleTickets = tickets.filter(ticket =>
+      typeof ticket.userId !== 'string' || visibleUserIds.has(ticket.userId),
+    );
     const now = Date.now();
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
     const activeIds = new Set<string>();
-    for (const interaction of interactions) {
+    for (const interaction of visibleInteractions) {
       if (Date.parse(interaction.createdAt) >= thirtyDaysAgo) activeIds.add(interaction.actorId);
     }
-    for (const message of recentMessages) {
+    for (const message of visibleMessages) {
       if (Date.parse(message.timestamp) < thirtyDaysAgo) continue;
       activeIds.add(message.senderId);
       if (message.recipientId) activeIds.add(message.recipientId);
     }
-    for (const order of orders) {
+    for (const order of visibleOrders) {
       if (Date.parse(order.updatedAt || order.createdAt) < thirtyDaysAgo) continue;
       activeIds.add(order.buyerId);
       activeIds.add(order.sellerId);
     }
-    for (const listing of recentListings) {
+    for (const listing of visibleListings) {
       if (Date.parse(listing.createdAt) >= thirtyDaysAgo) activeIds.add(listing.userId);
     }
-    for (const ticket of tickets) {
+    for (const ticket of visibleTickets) {
       if (Date.parse(String(ticket.updatedAt ?? ticket.createdAt)) >= thirtyDaysAgo) activeIds.add(ticket.userId);
     }
-    const visibleUsers = filterVisibleAccounts(req.staffRole, context.allUsers);
     const customerIds = new Set(visibleUsers
       .filter(user => ['customers', 'sellers'].includes(getAdminAccountCategory(user, context.sellerIds)))
       .map(user => user.id));
@@ -4049,10 +4158,10 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
       segment,
       crmAccounts.filter(user => (context.profilesByUser.get(user.id)?.segment ?? 'unassigned') === segment).length,
     ]));
-    const activeOrders = orders.filter(order => order.status !== 'cancelled');
+    const activeOrders = visibleOrders.filter(order => order.status !== 'cancelled');
     const ordersByBuyer = new Map<string, number>();
     for (const order of activeOrders) ordersByBuyer.set(order.buyerId, (ordersByBuyer.get(order.buyerId) ?? 0) + 1);
-    const inquiryUsers = new Set(interactions.filter(item => item.type === 'inquiry').map(item => item.actorId));
+    const inquiryUsers = new Set(visibleInteractions.filter(item => item.type === 'inquiry').map(item => item.actorId));
     const buyersWithInquiry = [...inquiryUsers].filter(id => (ordersByBuyer.get(id) ?? 0) > 0).length;
     const cohortStart = new Date();
     cohortStart.setDate(1);
@@ -4070,7 +4179,7 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
         }).length,
       };
     });
-    const openTasks = tasks.filter(task => task.status === 'open');
+    const openTasks = visibleTasks.filter(task => task.status === 'open');
     res.json({
       success: true,
       insights: {
@@ -4080,7 +4189,7 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
         inquiryToOrderRate: inquiryUsers.size ? Math.round((buyersWithInquiry / inquiryUsers.size) * 100) : null,
         openFollowUps: openTasks.length,
         overdueFollowUps: openTasks.filter(task => Date.parse(task.dueAt) < now).length,
-        optedInAccounts: profiles.filter(profile =>
+        optedInAccounts: visibleProfiles.filter(profile =>
           profile.marketingConsent === 'opted-in' && Boolean(profile.consentEvidence?.trim()),
         ).length,
         segmentCounts,
@@ -4145,12 +4254,13 @@ app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), as
 app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:export'), requirePermission('users:crm'), async (req: any, res) => {
   try {
     const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
+    const visibleUsers = filterVisibleAccounts(req.staffRole, allUsers);
     const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
     }
-    const result = buildAdminAccountPage(allUsers, req.query, sellerIds, profilesByUser, true);
+    const result = buildAdminAccountPage(visibleUsers, req.query, sellerIds, profilesByUser, true);
     if (result.filteredTotal > 10000) {
       return res.status(413).json({ success: false, message: 'Narrow the filters to export 10,000 accounts or fewer' });
     }
@@ -4502,6 +4612,8 @@ app.patch('/api/admin/users/:id/profile', adminMiddleware, requirePermission('us
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!canModifyStaffAccount(req.staffRole, target)) return res.status(403).json({ success: false, message: 'Staff profiles are read-only for your role' });
     const result = validateAdminAccountProfileUpdate(req.body);
     if (result.error || !result.updates) {
       return res.status(400).json({ success: false, message: result.error ?? 'Invalid profile update' });
@@ -4612,6 +4724,7 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!canModifyStaffAccount(req.staffRole, target)) return res.status(403).json({ success: false, message: 'Staff CRM profiles are read-only for your role' });
     const body = req.body as Record<string, unknown>;
     const update: Partial<CrmProfile> = {};
     if (Object.hasOwn(body, 'segment')) {
@@ -4630,7 +4743,7 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
         update.assignedTo = undefined;
       } else if (typeof body.assignedTo === 'string') {
         const staff = await users.findOne({ id: body.assignedTo });
-        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
         if (!staff || staff.deletedAt || !((staff.role === 'admin' && validRoles.includes(staff.staffRole as AdminStaffRole)) || staff.role === 'moderator')) {
           return res.status(400).json({ success: false, message: 'Assign the account to an active staff member' });
         }
@@ -4709,6 +4822,7 @@ app.post('/api/admin/users/:id/crm-notes', adminMiddleware, requirePermission('u
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!canModifyStaffAccount(req.staffRole, target)) return res.status(403).json({ success: false, message: 'Staff CRM profiles are read-only for your role' });
     const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
     if (!content || content.length > 2000) {
       return res.status(400).json({ success: false, message: 'A note between 1 and 2,000 characters is required' });
@@ -4753,7 +4867,8 @@ app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm')
       requestedOwnerId ? users.findOne({ id: requestedOwnerId }) : Promise.resolve(null),
     ]);
     if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
-    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    if (!canModifyStaffAccount(req.staffRole, target)) return res.status(403).json({ success: false, message: 'Staff CRM records are read-only for your role' });
+    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
     if (requestedOwnerId && (!owner || owner.deletedAt || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator'))) {
       return res.status(400).json({ success: false, message: 'Assign the follow-up to an active staff member' });
     }
@@ -4800,6 +4915,9 @@ app.patch('/api/admin/crm/tasks/:id', adminMiddleware, requirePermission('users:
     const target = await users.findOne({ id: task.userId });
     if (!target || !canViewStaffAccount(req.staffRole, target)) {
       return res.status(404).json({ success: false, message: 'Follow-up not found' });
+    }
+    if (!canModifyStaffAccount(req.staffRole, target)) {
+      return res.status(403).json({ success: false, message: 'Staff CRM records are read-only for your role' });
     }
     const update: Partial<CrmTask> = {};
     if (Object.hasOwn(req.body, 'status')) {
@@ -4869,7 +4987,7 @@ app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('us
     }
     if (typeof ownerId === 'string') {
       const owner = await users.findOne({ id: ownerId });
-      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support', 'it'];
       if (!owner || owner.deletedAt || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
         return res.status(400).json({ success: false, message: 'Assign accounts to an active staff member' });
       }
@@ -4886,7 +5004,7 @@ app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('us
     const now = new Date().toISOString();
     for (const userId of userIds) {
       const target = await users.findOne({ id: userId });
-      if (!target || !canViewStaffAccount(req.staffRole, target)) {
+      if (!target || !canViewStaffAccount(req.staffRole, target) || !canModifyStaffAccount(req.staffRole, target)) {
         failedIds.push(userId);
         continue;
       }
@@ -4953,7 +5071,9 @@ app.post('/api/admin/crm/outreach', adminMiddleware, requirePermission('users:ou
           users.findOne({ id: userId }),
           crmProfiles.findOne({ userId }),
         ]);
-        if (!recipient || recipient.deletedAt || profile?.marketingConsent !== 'opted-in' || !profile.consentEvidence?.trim()) {
+        if (!recipient || !canViewStaffAccount(req.staffRole, recipient) ||
+            !canModifyStaffAccount(req.staffRole, recipient) ||
+            recipient.deletedAt || profile?.marketingConsent !== 'opted-in' || !profile.consentEvidence?.trim()) {
           skippedIds.push(userId);
           continue;
         }
@@ -5005,7 +5125,7 @@ app.post('/api/admin/crm/outreach', adminMiddleware, requirePermission('users:ou
   }
 });
 
-app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('staff:manage'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
@@ -5047,7 +5167,7 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.post('/api/admin/users/:id/deactivate', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+app.post('/api/admin/users/:id/deactivate', adminMiddleware, requirePermission('users:deactivate'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
@@ -5069,7 +5189,7 @@ app.post('/api/admin/users/:id/deactivate', adminMiddleware, requirePermission('
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.post('/api/admin/users/:id/restore', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+app.post('/api/admin/users/:id/restore', adminMiddleware, requirePermission('users:deactivate'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ message: 'User not found' });
@@ -5264,8 +5384,9 @@ app.patch('/api/admin/restrictions/:id/appeal', adminMiddleware, requirePermissi
 app.get('/api/admin/logs', adminMiddleware, requirePermission('system:audit_logs'), async (req: any, res) => {
   try {
     const limit = parseInt(req.query.limit as string) || 100;
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
     const logs = await adminLogs.find().sort({ timestamp: -1 }).limit(limit).toArray();
-    res.json({ success: true, logs });
+    res.json({ success: true, logs: logs.filter(log => !logReferencesHiddenAccount(log, hiddenIds)) });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -5278,10 +5399,18 @@ app.post('/api/admin/logs', adminMiddleware, requirePermission('system:audit_log
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/features', adminMiddleware, requirePermission('system:flags'), async (_req, res) => {
+app.get('/api/admin/features', adminMiddleware, requirePermission('system:flags'), async (req: any, res) => {
   try {
     const flags = await featureFlags.find().toArray();
-    res.json({ success: true, features: flags });
+    const hiddenIds = await getHiddenAccountIds(req.staffRole);
+    res.json({
+      success: true,
+      features: flags.map(flag => ({
+        ...flag,
+        ...(typeof flag.modifiedBy === 'string' && hiddenIds.has(flag.modifiedBy) ? { modifiedBy: undefined } : {}),
+        ...(Array.isArray(flag.targetUsers) ? { targetUsers: flag.targetUsers.filter((id: string) => !hiddenIds.has(id)) } : {}),
+      })),
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -5298,9 +5427,19 @@ app.post('/api/admin/features/:name', adminMiddleware, requirePermission('system
     if (targetUsers !== undefined && (!Array.isArray(targetUsers) || targetUsers.some((id: unknown) => typeof id !== 'string'))) {
       return res.status(400).json({ success: false, message: 'targetUsers must be an array of user IDs' });
     }
+    let visibleTargetUsers: string[] = Array.isArray(targetUsers) ? targetUsers : [];
+    if (req.staffRole !== 'superadmin') {
+      const hiddenIds = await getHiddenAccountIds(req.staffRole);
+      if (visibleTargetUsers.some(id => hiddenIds.has(id))) {
+        return res.status(403).json({ success: false, message: 'Superadmin accounts cannot be targeted' });
+      }
+      const existing = await featureFlags.findOne({ name });
+      const preservedHiddenTargets = (existing?.targetUsers ?? []).filter((id: string) => hiddenIds.has(id));
+      visibleTargetUsers = [...new Set([...visibleTargetUsers, ...preservedHiddenTargets])];
+    }
     await featureFlags.updateOne(
       { name },
-      { $set: { name, enabled, scope: scope || 'global', targetUsers: targetUsers || [], lastModified: new Date(), modifiedBy: req.user.userId } },
+      { $set: { name, enabled, scope: scope || 'global', targetUsers: visibleTargetUsers, lastModified: new Date(), modifiedBy: req.user.userId } },
       { upsert: true }
     );
     await adminLogs.insertOne({ id: uid(), action: 'toggle_feature', performedBy: requestActorId(req), timestamp: new Date(), details: { name, enabled } });

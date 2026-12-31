@@ -208,7 +208,9 @@ const Admin = () => {
 
   const canRevealPii = staffRole ? hasAdminPermission(staffRole, 'users:pii') : false;
   const canManageUsers = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:write');
+  const canDeactivateUsers = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:deactivate');
   const canManageStaff = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'staff:manage');
+  const canViewStaff = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'staff:read');
   const canRestrictUsers = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:ban');
   const canManageCrm = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:crm');
   const canExport = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'system:export');
@@ -363,6 +365,7 @@ const Admin = () => {
                 canEnterCustomerSellerAccounts={staffRole === 'superadmin' || user?.accountViewAccess === 'customers-sellers'}
                 canEnterStaffAccounts={staffRole === 'superadmin'}
                 canManageUsers={canManageUsers}
+                canDeactivateUsers={canDeactivateUsers}
                 canManageStaff={canManageStaff}
                 canRestrictUsers={canRestrictUsers}
                 canManageCrm={canManageCrm}
@@ -466,9 +469,9 @@ const Admin = () => {
             )}
             {activeTab === 'users' && <AdminUsers
               piiMasked={piiMasked}
-              canManageUsers={canManageUsers}
+              canDeactivateUsers={canDeactivateUsers}
               canRestrictUsers={canRestrictUsers}
-              canManageStaff={canManageStaff}
+              canViewStaff={canViewStaff}
               canManageCrm={canManageCrm}
               canExport={canExport}
               canOutreach={canOutreach}
@@ -479,7 +482,7 @@ const Admin = () => {
             {activeTab === 'verification' && <AdminVerificationDesk />}
             {activeTab === 'restrictions' && <AdminRestrictions />}
             {activeTab === 'support' && <AdminSupport />}
-            {activeTab === 'team' && <AdminTeam />}
+            {activeTab === 'team' && <AdminTeam canManageStaff={canManageStaff} />}
             {activeTab === 'features' && <AdminFeatures />}
             {activeTab === 'analytics' && <AdminUserActivity />}
             </>}

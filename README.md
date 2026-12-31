@@ -57,9 +57,9 @@ Superadmins manage the staff directory from **Admin → Staff & Access**. They c
 
 Superadmins can either send an invitation email or set an account password directly from **Staff & Access**. Direct password setup sends no email; it creates a confirmed Auth account or updates the password for the existing account, and the password must be shared through the company's approved secure channel. The plaintext password is not stored in Buzzer records or audit logs.
 
-The built-in departments are Executive & Governance (superadmin), Platform Operations & Partnerships (operations), Trust & Safety (moderator), and Customer Experience (support). Role permissions are enforced by the Express API, not only hidden in the interface.
+The built-in departments are Executive & Governance (superadmin), Platform Operations & Partnerships (operations), Trust & Safety (moderator), Customer Experience (support), and IT Department (IT). Role permissions are enforced by the Express API, not only hidden in the interface.
 
-Operations staff can access CRM and advertising but not consent-based outreach or account exports. Moderators can review listings, reports, verification, and user restrictions, but cannot delete listings. Support staff can handle tickets and perform basic account lookup, without CRM access. Overview counts are limited to metrics relevant to each role; system health and usage details are superadmin-only.
+Operations staff can access CRM and advertising but not consent-based outreach or account exports. Moderators can review listings, reports, verification, and user restrictions, but cannot delete listings. Support staff can handle tickets and perform basic account lookup, without CRM access. IT staff can access platform operations and all non-superadmin accounts, including read-only visibility into other staff accounts; they cannot manage staff access, deactivate accounts, restrict users, or delete listings. Superadmin accounts remain hidden from IT, and staff-work assignments remain self-only or unassigned. Overview counts are limited to metrics relevant to each role.
 
 Keep the Supabase service-role key only in the server's private environment variables. Never commit it, place it in a `VITE_` variable, or expose it in frontend source. If a service-role key has been committed previously, rotate it in Supabase before deploying.
 

@@ -57,9 +57,9 @@ interface User {
 
 interface AdminUsersProps {
   piiMasked?: boolean;
-  canManageUsers?: boolean;
+  canDeactivateUsers?: boolean;
   canRestrictUsers?: boolean;
-  canManageStaff?: boolean;
+  canViewStaff?: boolean;
   canManageCrm?: boolean;
   canExport?: boolean;
   canOutreach?: boolean;
@@ -116,9 +116,9 @@ const ROLE_LABELS: Record<StaffRole, string> = {
 
 const AdminUsers: React.FC<AdminUsersProps> = ({
   piiMasked = true,
-  canManageUsers = true,
+  canDeactivateUsers = false,
   canRestrictUsers = true,
-  canManageStaff = false,
+  canViewStaff = false,
   canManageCrm = true,
   canExport = false,
   canOutreach = false,
@@ -224,14 +224,14 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   }, [accessFilter, assignedToFilter, currentPage, joinedFrom, joinedTo, searchQuery, segmentFilter, tagFilter]);
 
   useEffect(() => {
-    if (!canManageStaff && accessFilter === 'staff') {
+    if (!canViewStaff && accessFilter === 'staff') {
       setAccessFilter('customers');
       setCurrentPage(1);
     }
-  }, [accessFilter, canManageStaff]);
+  }, [accessFilter, canViewStaff]);
   
   const handleAccountStatusChange = async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || !canDeactivateUsers) return;
     
     try {
       if (selectedUser.deletedAt) {
@@ -304,12 +304,17 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   
   const firstVisible = filteredCount ? (currentPage - 1) * pageSize + 1 : 0;
   const lastVisible = Math.min(currentPage * pageSize, filteredCount);
-  const visibleDirectoryTabs = canManageStaff
+  const visibleDirectoryTabs = canViewStaff
     ? ACCOUNT_DIRECTORY_TABS
     : ACCOUNT_DIRECTORY_TABS.filter(tab => tab.id !== 'staff');
   const activeTab = visibleDirectoryTabs.find(tab => tab.id === accessFilter) ?? visibleDirectoryTabs[0];
   const canSelectAccounts = canManageCrm || canOutreach;
-  const allVisibleSelected = users.length > 0 && users.every(account => selectedIds.has(account.id));
+  const isStaffAccount = (account: User) =>
+    isStaffRole(account.staffRole) || account.role === 'admin' || account.role === 'moderator';
+  const canSelectAccount = (account: User) =>
+    canSelectAccounts && !(currentUser?.staffRole === 'it' && isStaffAccount(account));
+  const selectableUsers = users.filter(canSelectAccount);
+  const allVisibleSelected = selectableUsers.length > 0 && selectableUsers.every(account => selectedIds.has(account.id));
   const activateDirectoryTab = (index: number) => {
     const tab = visibleDirectoryTabs[index];
     if (!tab) return;
@@ -328,8 +333,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const toggleVisibleSelection = () => {
     setSelectedIds(current => {
       const next = new Set(current);
-      if (allVisibleSelected) users.forEach(account => next.delete(account.id));
-      else users.forEach(account => next.add(account.id));
+      if (allVisibleSelected) selectableUsers.forEach(account => next.delete(account.id));
+      else selectableUsers.forEach(account => next.add(account.id));
       return next;
     });
   };
@@ -473,7 +478,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
     <AdminPage
       eyebrow="People & access"
       title="Account directory"
-      description={canManageStaff
+      description={canViewStaff
         ? 'Browse customer, seller, and staff accounts in one directory.'
         : 'Browse customer and seller accounts in one directory.'}
     >
@@ -696,7 +701,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               <TableRow className="border-[#E8EDF2] bg-[#F8FAFB] hover:bg-[#F8FAFB]">
                 <TableHead className="w-[48%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[32%] xl:w-[21%]">
                   <span className="flex items-center gap-2">
-                    {canSelectAccounts && (
+                    {canSelectAccounts && selectableUsers.length > 0 && (
                       <input
                         type="checkbox"
                         aria-label="Select all accounts on this page"
@@ -732,12 +737,13 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                     .join('');
                   const isCurrentUser = account.id === currentUser?.id;
                   const crmProfile = account.crmProfile;
+                  const canDeactivateThisAccount = canDeactivateUsers && !(currentUser?.staffRole === 'it' && isStaffAccount(account));
 
                   return (
                     <TableRow key={account.id} className="border-[#EDF1F5] transition-colors hover:bg-[#FAFCFC]">
                       <TableCell className="px-3 py-2">
                         <div className="flex min-w-0 items-center gap-2">
-                          {canSelectAccounts && (
+                          {canSelectAccount(account) && (
                             <input
                               type="checkbox"
                               aria-label={`Select ${account.name || 'account'}`}
@@ -812,7 +818,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                           <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
                             <Clock3 className="h-3.5 w-3.5" />
                           </Button>
-                          {(canManageUsers || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
+                          {(canDeactivateThisAccount || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" aria-label={`Manage ${account.name || 'user'}`}>
                                 <Edit className="h-3.5 w-3.5" />
@@ -825,7 +831,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                                 <Ban className="mr-2 h-4 w-4" />
                                 Restrict account
                               </DropdownMenuItem>}
-                              {canManageUsers && <DropdownMenuItem onClick={() => {
+                              {canDeactivateThisAccount && <DropdownMenuItem onClick={() => {
                                 setSelectedUser(account);
                                 setIsDeleteConfirmOpen(true);
                               }}>
@@ -916,7 +922,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         account={crmAccount}
         open={!!crmAccount}
         includePii={!piiMasked}
-        canManageCrm={canManageCrm}
+        canManageCrm={canManageCrm && !(currentUser?.staffRole === 'it' && crmAccount && isStaffAccount(crmAccount))}
         onOpenChange={open => { if (!open) setCrmAccount(null); }}
       />
 
@@ -1043,7 +1049,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         </DialogContent>
       </Dialog>
       {/* Account status confirmation */}
-      {canManageUsers && <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+      {canDeactivateUsers && <AlertDialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{selectedUser?.deletedAt ? 'Restore this account?' : 'Deactivate this account?'}</AlertDialogTitle>

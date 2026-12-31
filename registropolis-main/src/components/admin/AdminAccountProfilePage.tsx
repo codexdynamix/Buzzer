@@ -71,10 +71,11 @@ const AdminAccountProfilePage: React.FC<{
   canEnterCustomerSellerAccounts: boolean;
   canEnterStaffAccounts: boolean;
   canManageUsers: boolean;
+  canDeactivateUsers: boolean;
   canManageStaff: boolean;
   canRestrictUsers: boolean;
   canManageCrm: boolean;
-}> = ({ accountId, includePii, canEnterCustomerSellerAccounts, canEnterStaffAccounts, canManageUsers, canManageStaff, canRestrictUsers, canManageCrm }) => {
+}> = ({ accountId, includePii, canEnterCustomerSellerAccounts, canEnterStaffAccounts, canManageUsers, canDeactivateUsers, canManageStaff, canRestrictUsers, canManageCrm }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user: currentUser, startAccountView, isAccountView } = useAuth();
@@ -92,6 +93,10 @@ const AdminAccountProfilePage: React.FC<{
   const [accountViewReason, setAccountViewReason] = useState('');
   const [confirmStatusChange, setConfirmStatusChange] = useState(false);
   const [confirmStaffRevoke, setConfirmStaffRevoke] = useState(false);
+  const isReadOnlyStaffAccount = currentUser?.staffRole === 'it' && data?.accountType === 'staff';
+  const canEditAccount = canManageUsers && !isReadOnlyStaffAccount;
+  const canDeactivateAccount = canDeactivateUsers && !isReadOnlyStaffAccount;
+  const canManageCrmForAccount = canManageCrm && !isReadOnlyStaffAccount;
 
   const loadProfile = useCallback(async () => {
     setIsLoading(true);
@@ -135,7 +140,7 @@ const AdminAccountProfilePage: React.FC<{
   };
 
   const saveProfile = async () => {
-    if (!data || !isDirty) return;
+    if (!data || !canEditAccount || !isDirty) return;
     const updates = Object.fromEntries(PROFILE_FIELDS
       .filter(field => (draft[field] ?? '') !== String(data.account[field as keyof AccountProfile] ?? ''))
       .map(field => [field, draft[field] ?? ''])) as AdminAccountProfileUpdate;
@@ -170,7 +175,7 @@ const AdminAccountProfilePage: React.FC<{
   };
 
   const changeAccountStatus = async () => {
-    if (!data) return;
+    if (!data || !canDeactivateAccount) return;
     try {
       setIsSaving(true);
       if (data.account.deletedAt) {
@@ -357,17 +362,17 @@ const AdminAccountProfilePage: React.FC<{
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-3">
               <div><CardTitle>Personal profile</CardTitle><p className="mt-1 text-xs text-[#778596]">Contact details and public profile information.</p></div>
-              {canManageUsers && <Button type="button" onClick={() => void saveProfile()} disabled={!isDirty || isSaving}><Save className="mr-2 h-4 w-4" /> Save changes</Button>}
+              {canEditAccount && <Button type="button" onClick={() => void saveProfile()} disabled={!isDirty || isSaving}><Save className="mr-2 h-4 w-4" /> Save changes</Button>}
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
-              <AccountProfileField label="Full name" value={draft.name ?? ''} onChange={value => updateDraft('name', value)} maxLength={100} disabled={!canManageUsers || isSaving} />
-              {data.accountType === 'staff' && <AccountProfileField label="Staff title" value={draft.staffTitle ?? ''} onChange={value => updateDraft('staffTitle', value)} maxLength={100} disabled={!canManageUsers || isSaving} />}
+              <AccountProfileField label="Full name" value={draft.name ?? ''} onChange={value => updateDraft('name', value)} maxLength={100} disabled={!canEditAccount || isSaving} />
+              {data.accountType === 'staff' && <AccountProfileField label="Staff title" value={draft.staffTitle ?? ''} onChange={value => updateDraft('staffTitle', value)} maxLength={100} disabled={!canEditAccount || isSaving} />}
               <label className="block space-y-1.5 text-xs font-medium text-[#526273]"><span>Email (managed by authentication)</span><Input value={account.email ?? ''} readOnly /></label>
               <label className="block space-y-1.5 text-xs font-medium text-[#526273]"><span>Phone number (managed by authentication)</span><Input value={includePii ? account.phoneNumber ?? '' : account.phoneNumber ? '••••••' : ''} readOnly /></label>
-              <AccountProfileField label="Contact phone" value={draft.contactPhone ?? ''} onChange={value => updateDraft('contactPhone', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-              <AccountProfileField label="Location" value={draft.location ?? ''} onChange={value => updateDraft('location', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-              <AccountProfileField label="Profile image URL" value={draft.profileImageUrl ?? ''} onChange={value => updateDraft('profileImageUrl', value)} maxLength={2048} disabled={!canManageUsers || isSaving} />
-              <div className="sm:col-span-2"><AccountProfileField label="Bio" value={draft.bio ?? ''} onChange={value => updateDraft('bio', value)} multiline maxLength={2000} disabled={!canManageUsers || isSaving} /></div>
+              <AccountProfileField label="Contact phone" value={draft.contactPhone ?? ''} onChange={value => updateDraft('contactPhone', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+              <AccountProfileField label="Location" value={draft.location ?? ''} onChange={value => updateDraft('location', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+              <AccountProfileField label="Profile image URL" value={draft.profileImageUrl ?? ''} onChange={value => updateDraft('profileImageUrl', value)} maxLength={2048} disabled={!canEditAccount || isSaving} />
+              <div className="sm:col-span-2"><AccountProfileField label="Bio" value={draft.bio ?? ''} onChange={value => updateDraft('bio', value)} multiline maxLength={2000} disabled={!canEditAccount || isSaving} /></div>
               <div className="sm:col-span-2 border-t border-[#E8EDF2] pt-3">
                 <p className="text-xs font-semibold text-[#526273]">Contact preferences</p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -384,15 +389,15 @@ const AdminAccountProfilePage: React.FC<{
               <CardHeader className="flex flex-row items-center gap-2"><Building2 className="h-4 w-4 text-[#43877F]" /><div><CardTitle>Seller & storefront profile</CardTitle><p className="mt-1 text-xs text-[#778596]">Store settings, storefront contact, and businesses owned by this account.</p></div></CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <AccountProfileField label="Store name" value={draft.storeName ?? ''} onChange={value => updateDraft('storeName', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store URL slug" value={draft.storeSlug ?? ''} onChange={value => updateDraft('storeSlug', value)} maxLength={32} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store tagline" value={draft.storeTagline ?? ''} onChange={value => updateDraft('storeTagline', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store website" value={draft.storeWebsite ?? ''} onChange={value => updateDraft('storeWebsite', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store contact phone" value={draft.storeContactPhone ?? ''} onChange={value => updateDraft('storeContactPhone', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store email" value={draft.storeEmail ?? ''} onChange={value => updateDraft('storeEmail', value)} maxLength={300} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store logo URL" value={draft.storeLogoUrl ?? ''} onChange={value => updateDraft('storeLogoUrl', value)} maxLength={2048} disabled={!canManageUsers || isSaving} />
-                  <AccountProfileField label="Store banner URL" value={draft.storeBannerUrl ?? ''} onChange={value => updateDraft('storeBannerUrl', value)} maxLength={2048} disabled={!canManageUsers || isSaving} />
-                  <div className="sm:col-span-2"><AccountProfileField label="Store description" value={draft.storeDescription ?? ''} onChange={value => updateDraft('storeDescription', value)} multiline maxLength={2000} disabled={!canManageUsers || isSaving} /></div>
+                  <AccountProfileField label="Store name" value={draft.storeName ?? ''} onChange={value => updateDraft('storeName', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store URL slug" value={draft.storeSlug ?? ''} onChange={value => updateDraft('storeSlug', value)} maxLength={32} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store tagline" value={draft.storeTagline ?? ''} onChange={value => updateDraft('storeTagline', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store website" value={draft.storeWebsite ?? ''} onChange={value => updateDraft('storeWebsite', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store contact phone" value={draft.storeContactPhone ?? ''} onChange={value => updateDraft('storeContactPhone', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store email" value={draft.storeEmail ?? ''} onChange={value => updateDraft('storeEmail', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store logo URL" value={draft.storeLogoUrl ?? ''} onChange={value => updateDraft('storeLogoUrl', value)} maxLength={2048} disabled={!canEditAccount || isSaving} />
+                  <AccountProfileField label="Store banner URL" value={draft.storeBannerUrl ?? ''} onChange={value => updateDraft('storeBannerUrl', value)} maxLength={2048} disabled={!canEditAccount || isSaving} />
+                  <div className="sm:col-span-2"><AccountProfileField label="Store description" value={draft.storeDescription ?? ''} onChange={value => updateDraft('storeDescription', value)} multiline maxLength={2000} disabled={!canEditAccount || isSaving} /></div>
                 </div>
                 {data.businesses.length > 0 && (
                   <div className="space-y-2 border-t border-[#E8EDF2] pt-4">
@@ -473,13 +478,13 @@ const AdminAccountProfilePage: React.FC<{
                   </Button>
                 </div>
               )}
-              {canManageUsers && (
+              {canDeactivateAccount && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><p className="text-sm font-medium text-[#34475A]">Account status</p><p className="text-xs text-[#778596]">{account.deletedAt ? `Deactivated ${formatDate(account.deletedAt)}` : 'This account can sign in.'}</p></div>
                   <Button type="button" size="sm" variant={account.deletedAt ? 'outline' : 'destructive'} disabled={isSelf || isSaving || (!account.deletedAt && (account.staffRole === 'superadmin' || (account.role === 'admin' && !account.staffRole)))} onClick={() => setConfirmStatusChange(true)}>{account.deletedAt ? 'Restore' : 'Deactivate'}</Button>
                 </div>
               )}
-              {canManageUsers && (account.role === 'user' || account.role === 'seller') && (
+              {canEditAccount && (account.role === 'user' || account.role === 'seller') && (
                 <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E8EDF2] pt-4">
                   <div className="flex items-start gap-2">
                     <Store className="mt-0.5 h-4 w-4 text-[#43877F]" />
@@ -496,7 +501,7 @@ const AdminAccountProfilePage: React.FC<{
               {canRestrictUsers && (
                 <Button type="button" variant="outline" className="w-full justify-start" onClick={() => navigate(`/admin?tab=restrictions&user=${encodeURIComponent(account.id)}`)}><Ban className="mr-2 h-4 w-4" /> Manage restrictions</Button>
               )}
-              {!canManageUsers && !canManageStaff && !canRestrictUsers && <p className="text-sm text-[#778596]">Your role can view this profile but cannot change account access.</p>}
+              {!canEditAccount && !canDeactivateAccount && !canManageStaff && !canRestrictUsers && <p className="text-sm text-[#778596]">Your role can view this profile but cannot change account access.</p>}
             </CardContent>
           </Card>
 
@@ -534,7 +539,7 @@ const AdminAccountProfilePage: React.FC<{
         account={crmAccount}
         open={showCrm}
         includePii={includePii}
-        canManageCrm={canManageCrm}
+        canManageCrm={canManageCrmForAccount}
         onOpenChange={setShowCrm}
       />
       <AlertDialog
@@ -566,7 +571,7 @@ const AdminAccountProfilePage: React.FC<{
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={confirmStatusChange} onOpenChange={setConfirmStatusChange}>
+      {canDeactivateAccount && <AlertDialog open={confirmStatusChange} onOpenChange={setConfirmStatusChange}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{account.deletedAt ? 'Restore this account?' : 'Deactivate this account?'}</AlertDialogTitle>
@@ -584,7 +589,7 @@ const AdminAccountProfilePage: React.FC<{
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
+      </AlertDialog>}
       <AlertDialog open={confirmStaffRevoke} onOpenChange={setConfirmStaffRevoke}>
         <AlertDialogContent>
           <AlertDialogHeader>

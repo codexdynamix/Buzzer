@@ -8,7 +8,19 @@ export function isStaffAccount(account: StaffAccount) {
   return account.role === 'admin' || account.role === 'moderator' || Boolean(account.staffRole);
 }
 
+function isSuperadminAccount(account: StaffAccount) {
+  return account.role === 'superadmin'
+    || account.staffRole === 'superadmin'
+    || (account.role === 'admin' && !account.staffRole);
+}
+
 export function canViewStaffAccount(actorRole: string | undefined, account: StaffAccount) {
+  if (actorRole === 'superadmin') return true;
+  if (actorRole === 'it') return !isSuperadminAccount(account);
+  return !isStaffAccount(account);
+}
+
+export function canModifyStaffAccount(actorRole: string | undefined, account: StaffAccount) {
   return actorRole === 'superadmin' || !isStaffAccount(account);
 }
 

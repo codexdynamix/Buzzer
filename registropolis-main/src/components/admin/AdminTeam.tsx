@@ -23,7 +23,7 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   it: 'IT Department',
 };
 
-const AdminTeam: React.FC = () => {
+const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) => {
   const { user: currentUser } = useAuth();
   const navigate = useNavigate();
   const [staff, setStaff] = useState<AdminStaffMember[]>([]);
@@ -147,7 +147,9 @@ const AdminTeam: React.FC = () => {
     <AdminPage
       eyebrow="Administration"
       title="Staff & access"
-      description="Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role."
+      description={canManageStaff
+        ? 'Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role.'
+        : 'Read-only visibility into non-superadmin staff accounts. Staff access is managed by superadmins.'}
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {STAFF_ROLES.map(role => (
@@ -171,7 +173,9 @@ const AdminTeam: React.FC = () => {
           <CardHeader className="flex flex-row items-center justify-between gap-3">
             <div>
               <CardTitle>Current staff</CardTitle>
-              <p className="mt-1 text-xs text-[#778596]">Access changes are recorded in the administrator audit log.</p>
+              <p className="mt-1 text-xs text-[#778596]">
+                {canManageStaff ? 'Access changes are recorded in the administrator audit log.' : 'Staff access cannot be changed from this view.'}
+              </p>
             </div>
             <Button type="button" variant="outline" size="icon" title="Refresh staff" onClick={() => void loadStaff()} disabled={isLoading}>
               <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -193,7 +197,7 @@ const AdminTeam: React.FC = () => {
                       <TableHead>Staff member</TableHead>
                       <TableHead>Department</TableHead>
                       <TableHead>Access level</TableHead>
-                      <TableHead>Actions</TableHead>
+                      {canManageStaff && <TableHead>Actions</TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -236,20 +240,22 @@ const AdminTeam: React.FC = () => {
                           </TableCell>
                           <TableCell className="min-w-48 text-xs">{STAFF_ROLE_DETAILS[member.staffRole].department}</TableCell>
                           <TableCell>
-                            <select
-                              aria-label={`Access level for ${member.name || member.email || member.id}`}
-                              className="h-9 rounded-md border border-input bg-background px-2 text-xs"
-                              value={selectedRole}
-                              disabled={isSelf || isSaving}
-                              onChange={event => {
-                                const role = event.target.value;
-                                if (isStaffRole(role)) setRoleSelections(previous => ({ ...previous, [member.id]: role }));
-                              }}
-                            >
-                              {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
-                            </select>
+                            {canManageStaff ? (
+                              <select
+                                aria-label={`Access level for ${member.name || member.email || member.id}`}
+                                className="h-9 rounded-md border border-input bg-background px-2 text-xs"
+                                value={selectedRole}
+                                disabled={isSelf || isSaving}
+                                onChange={event => {
+                                  const role = event.target.value;
+                                  if (isStaffRole(role)) setRoleSelections(previous => ({ ...previous, [member.id]: role }));
+                                }}
+                              >
+                                {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                              </select>
+                            ) : <Badge variant="secondary">{ROLE_LABELS[member.staffRole]}</Badge>}
                           </TableCell>
-                          <TableCell>
+                          {canManageStaff && <TableCell>
                             <div className="flex items-center gap-1">
                               <Button
                                 type="button"
@@ -271,11 +277,11 @@ const AdminTeam: React.FC = () => {
                                 <UserMinus className="h-4 w-4" />
                               </Button>
                             </div>
-                          </TableCell>
+                          </TableCell>}
                         </TableRow>
                       );
                     }) : (
-                      <TableRow><TableCell colSpan={4} className="py-8 text-center">No staff access has been assigned yet.</TableCell></TableRow>
+                      <TableRow><TableCell colSpan={canManageStaff ? 4 : 3} className="py-8 text-center">No staff access has been assigned yet.</TableCell></TableRow>
                     )}
                   </TableBody>
                 </Table>
@@ -284,7 +290,7 @@ const AdminTeam: React.FC = () => {
           </CardContent>
         </Card>
 
-        <div className="space-y-5">
+        {canManageStaff && <div className="space-y-5">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Invite or add staff</CardTitle>
@@ -404,16 +410,16 @@ const AdminTeam: React.FC = () => {
               <p><strong>Separation of duties:</strong> staff cannot change their own access; only a superadmin can manage the staff directory.</p>
             </CardContent>
           </Card>
-        </div>
+        </div>}
       </div>
       <AdminCrmAccountDialog
         account={profileAccount}
         open={Boolean(profileAccount)}
-        includePii={currentUser?.staffRole === 'superadmin'}
-        canManageCrm={currentUser?.staffRole === 'superadmin'}
+        includePii={currentUser?.staffRole === 'superadmin' || currentUser?.staffRole === 'it'}
+        canManageCrm={canManageStaff}
         onOpenChange={open => { if (!open) setProfileAccount(null); }}
       />
-      <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
+      {canManageStaff && <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke staff access?</AlertDialogTitle>
@@ -434,7 +440,7 @@ const AdminTeam: React.FC = () => {
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </AlertDialog>
+      </AlertDialog>}
     </AdminPage>
   );
 };
