@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  User, Mail, Phone, MapPin, Info, Camera, Eye, EyeOff,
-  Save, Edit2, X, Check, KeyRound, LogOut, Loader2, ArrowLeft,
+  User, Phone, MapPin, Eye, EyeOff,
+  Save, Edit2, X, Check, KeyRound, Loader2, ArrowLeft,
   ShieldCheck, Store,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -51,7 +51,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, updateUser, signOut, refreshUser, isAccountView } = useAuth();
+  const { user, updateUser, isAccountView } = useAuth();
   const { t } = useLocalization();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -162,7 +162,7 @@ export default function ProfilePage() {
 
   return (
     <AppLayout withSidebar maxWidth="2xl">
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:py-8">
 
         {/* Header */}
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="mb-7">
@@ -177,56 +177,9 @@ export default function ProfilePage() {
           <p className="text-sm mt-1" style={{ color: '#6E7A8A' }}>{t('Manage your identity, contact details, and security')}</p>
         </motion.div>
 
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-
-          {/* ── Avatar card ── */}
-          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
-            <div className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #E8E2D8' }}>
-              <div className="flex items-center gap-4">
-                <div className="relative shrink-0">
-                  <div
-                    className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center"
-                    style={{ backgroundColor: '#F0EBE1', border: '2px solid #E8D9BC' }}
-                  >
-                    {profile.profileImageUrl ? (
-                      <img src={profile.profileImageUrl} alt="avatar" className="w-full h-full object-cover" />
-                    ) : (
-                      <span className="text-2xl font-bold" style={{ color: '#C9A96E' }}>{initials}</span>
-                    )}
-                  </div>
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center transition-all hover:scale-110"
-                    style={{ backgroundColor: '#C9A96E', border: '2px solid #fff' }}
-                  >
-                    <Camera size={12} color="#fff" />
-                  </button>
-                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-bold text-base truncate" style={{ color: '#0F1923' }}>{profile.name || 'Your Name'}</p>
-                  <p className="text-sm truncate mt-0.5" style={{ color: '#6E7A8A' }}>{user?.email || user?.phoneNumber || ''}</p>
-                  <div className="flex items-center gap-2 mt-2">
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      className="text-xs font-semibold px-3 py-1 rounded-full transition-all"
-                      style={{ backgroundColor: '#F0EBE1', color: '#C9A96E', border: '1px solid #E8D9BC' }}
-                    >
-                      {t('Change photo')}
-                    </button>
-                    {user?.role === 'admin' && (
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#fef3c7', color: '#d97706' }}>
-                        Admin
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* ── Profile info ── */}
-          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
+        <div className="flex flex-col gap-5">
+          {/* ── Profile ── */}
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
             <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
               <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid #F0EBE1' }}>
                 <div>
@@ -260,66 +213,101 @@ export default function ProfilePage() {
 
               <div className="p-5">
                 {isEditing ? (
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <Field label={t('Full name')} icon={User}>
-                      <input
-                        value={profile.name}
-                        onChange={e => setProfile(p => ({ ...p, name: e.target.value }))}
-                        placeholder={t('Your full name')}
-                        className={inputCls + ' pl-9'}
-                        style={inputStyle}
-                      />
-                    </Field>
-                    <Field label="Location" icon={MapPin}>
-                      <input
-                        value={profile.location}
-                        onChange={e => setProfile(p => ({ ...p, location: e.target.value }))}
-                        placeholder={t('e.g. London, UK')}
-                        className={inputCls + ' pl-9'}
-                        style={inputStyle}
-                      />
-                    </Field>
-                    <div className="md:col-span-2">
-                      <label className="block text-xs font-semibold mb-1.5" style={{ color: '#6E7A8A' }}>{t('Bio')}</label>
-                      <textarea
-                        value={profile.bio}
-                        onChange={e => setProfile(p => ({ ...p, bio: e.target.value }))}
-                        rows={3}
-                        placeholder={t('A short description about yourself…')}
-                        className="w-full px-4 py-2.5 rounded-xl text-sm font-medium outline-none resize-none transition-all"
-                        style={inputStyle}
-                      />
+                  <div className="grid gap-6 md:grid-cols-[160px_minmax(0,1fr)]">
+                    <div className="flex items-center gap-4 md:flex-col md:items-start">
+                      <div className="relative shrink-0">
+                        <div
+                          className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center"
+                          style={{ backgroundColor: '#F0EBE1', border: '2px solid #E8D9BC' }}
+                        >
+                          {profile.profileImageUrl ? (
+                            <img src={profile.profileImageUrl} alt="avatar" className="w-full h-full object-cover" />
+                          ) : (
+                            <span className="text-2xl font-bold" style={{ color: '#C9A96E' }}>{initials}</span>
+                          )}
+                        </div>
+                        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+                      </div>
+                      <button
+                        onClick={() => fileInputRef.current?.click()}
+                        className="text-xs font-semibold px-3 py-1.5 rounded-full transition-all"
+                        style={{ backgroundColor: '#F0EBE1', color: '#1A3353', border: '1px solid #E8D9BC' }}
+                      >
+                        {t('Change photo')}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field label={t('Full name')} icon={User}>
+                        <input
+                          value={profile.name}
+                          onChange={e => setProfile(p => ({ ...p, name: e.target.value }))}
+                          placeholder={t('Your full name')}
+                          className={inputCls + ' pl-9'}
+                          style={inputStyle}
+                        />
+                      </Field>
+                      <Field label="Location" icon={MapPin}>
+                        <input
+                          value={profile.location}
+                          onChange={e => setProfile(p => ({ ...p, location: e.target.value }))}
+                          placeholder={t('e.g. London, UK')}
+                          className={inputCls + ' pl-9'}
+                          style={inputStyle}
+                        />
+                      </Field>
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold mb-1.5" style={{ color: '#6E7A8A' }}>{t('Bio')}</label>
+                        <textarea
+                          value={profile.bio}
+                          onChange={e => setProfile(p => ({ ...p, bio: e.target.value }))}
+                          rows={3}
+                          placeholder={t('A short description about yourself…')}
+                          className="w-full px-4 py-2.5 rounded-xl text-sm font-medium outline-none resize-none transition-all"
+                          style={inputStyle}
+                        />
+                      </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {[
-                      { label: t('Name'), value: profile.name, Icon: User },
-                      { label: t('Email'), value: user?.email || t('Not provided'), Icon: Mail },
-                      { label: t('Location'), value: profile.location || t('Not provided'), Icon: MapPin },
-                      { label: t('Bio'), value: profile.bio || t('Not provided'), Icon: Info },
-                    ].map(({ label, value, Icon }) => (
-                      <div key={label} className="flex items-start gap-3">
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: '#F5F2EC' }}>
-                          <Icon size={14} style={{ color: '#C9A96E' }} />
-                        </div>
-                        <div>
-                          <p className="text-xs" style={{ color: '#6E7A8A' }}>{label}</p>
-                          <p className="text-sm font-medium mt-0.5" style={{ color: '#0F1923' }}>{value}</p>
-                        </div>
+                  <>
+                    <div className="flex items-center gap-4">
+                      <div className="w-20 h-20 rounded-2xl overflow-hidden flex items-center justify-center shrink-0" style={{ backgroundColor: '#F0EBE1', border: '2px solid #E8D9BC' }}>
+                        {profile.profileImageUrl ? (
+                          <img src={profile.profileImageUrl} alt="avatar" className="w-full h-full object-cover" />
+                        ) : (
+                          <span className="text-2xl font-bold" style={{ color: '#C9A96E' }}>{initials}</span>
+                        )}
                       </div>
-                    ))}
-                  </div>
+                      <div className="min-w-0">
+                        <p className="font-bold text-base truncate" style={{ color: '#0F1923' }}>{profile.name || 'Your Name'}</p>
+                        <p className="text-sm truncate mt-0.5" style={{ color: '#6E7A8A' }}>{user?.email || user?.phoneNumber || ''}</p>
+                        {user?.role === 'admin' && (
+                          <span className="inline-block mt-2 text-xs font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#fef3c7', color: '#d97706' }}>
+                            Admin
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <p className="text-xs" style={{ color: '#6E7A8A' }}>{t('Location')}</p>
+                        <p className="text-sm font-medium mt-1" style={{ color: '#0F1923' }}>{profile.location || t('Not provided')}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs" style={{ color: '#6E7A8A' }}>{t('Bio')}</p>
+                        <p className="text-sm font-medium mt-1" style={{ color: '#0F1923' }}>{profile.bio || t('Not provided')}</p>
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
           </motion.div>
 
           {(user?.role === 'user' || user?.role === 'seller') && (
-            <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.1 }}>
+            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
               <Section
-                title="Selling on Buzzer"
-                subtitle="Use one account to shop and sell; switching this off never removes your customer access."
+                title="Seller mode"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
@@ -332,8 +320,8 @@ export default function ProfilePage() {
                       </p>
                       <p className="mt-1 max-w-2xl text-xs leading-5" style={{ color: '#6E7A8A' }}>
                         {user.sellerModeEnabled
-                          ? 'Your public listings, storefront, and business pages are visible. Your purchases and order history stay in this same account.'
-                          : 'Turn on seller mode to publish listings and business pages. Your customer account remains active; pausing later hides your selling pages without deleting them.'}
+                          ? 'Your listings and storefront are visible. Pausing hides them without deleting them.'
+                          : 'Turn on seller mode to publish listings and a storefront. Your customer access stays active.'}
                       </p>
                       {isAccountView && <p className="mt-2 text-xs font-medium text-amber-700">Changes are disabled in read-only account view.</p>}
                     </div>
@@ -370,7 +358,7 @@ export default function ProfilePage() {
 
           {/* ── Contact / Phone ── */}
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.12 }}>
-            <Section title={t('Contact Details')} subtitle={t('Phone number shown on your listings so buyers can reach you')}>
+            <Section title={t('Contact Details')} subtitle="Public contact details shown to buyers">
               <div className="space-y-4">
                 {/* Registered account phone (read-only) */}
                 {user?.phoneNumber && (
@@ -420,14 +408,16 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <button
-                  onClick={handleSaveProfile}
-                  disabled={isSaving}
-                  className="w-full py-3 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
-                  style={{ backgroundColor: '#1A3353', color: '#fff' }}
-                >
-                  {isSaving ? <Loader2 size={15} className="animate-spin mx-auto" /> : t('Save Contact Settings')}
-                </button>
+                <div className="flex justify-end">
+                  <button
+                    onClick={handleSaveProfile}
+                    disabled={isSaving}
+                    className="w-full sm:w-auto py-3 px-5 rounded-xl text-sm font-bold transition-all disabled:opacity-50"
+                    style={{ backgroundColor: '#1A3353', color: '#fff' }}
+                  >
+                    {isSaving ? <Loader2 size={15} className="animate-spin" /> : t('Save Contact Settings')}
+                  </button>
+                </div>
               </div>
             </Section>
           </motion.div>
@@ -529,20 +519,6 @@ export default function ProfilePage() {
                   </button>
                 </div>
               )}
-            </div>
-          </motion.div>
-
-          {/* ── Account / sign out ── */}
-          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.20 }}>
-            <div className="rounded-2xl p-5" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
-              <p className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: '#6E7A8A' }}>{t('Account')}</p>
-              <button
-                onClick={signOut}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 py-3 px-6 rounded-xl text-sm font-semibold border transition-all hover:bg-red-50"
-                style={{ borderColor: '#fecaca', color: '#dc2626' }}
-              >
-                <LogOut size={15} /> {t('Sign out')}
-              </button>
             </div>
           </motion.div>
 
