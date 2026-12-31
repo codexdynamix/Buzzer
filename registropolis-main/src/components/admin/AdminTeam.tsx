@@ -12,6 +12,7 @@ import { useAuth } from '@/context/AuthContext';
 import { adminAPI } from '@/services/apiService';
 import type { AdminStaffMember } from '@/types/adminTypes';
 import { AdminPage } from './AdminPage';
+import AdminCrmAccountDialog from './AdminCrmAccountDialog';
 
 const ROLE_LABELS: Record<StaffRole, string> = {
   superadmin: 'Super Admin',
@@ -31,6 +32,13 @@ const AdminTeam: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [revokeTarget, setRevokeTarget] = useState<AdminStaffMember | null>(null);
+  const [profileAccount, setProfileAccount] = useState<{
+    id: string;
+    name: string;
+    email?: string;
+    role: string;
+    createdAt: string;
+  } | null>(null);
 
   const loadStaff = async () => {
     try {
@@ -178,7 +186,21 @@ const AdminTeam: React.FC = () => {
                         <TableRow key={member.id}>
                           <TableCell>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium">{member.name || 'Staff member'}</span>
+                              <Button
+                                type="button"
+                                variant="link"
+                                className="h-auto p-0 font-medium text-[#286C65]"
+                                aria-label={`Open ${member.name || member.email || 'staff member'} profile`}
+                                onClick={() => setProfileAccount({
+                                  id: member.id,
+                                  name: member.name || 'Staff member',
+                                  email: member.email,
+                                  role: 'admin',
+                                  createdAt: member.createdAt,
+                                })}
+                              >
+                                {member.name || 'Staff member'}
+                              </Button>
                               {member.setupPending && <Badge variant="outline">Awaiting sign-in</Badge>}
                             </div>
                             <div className="text-xs text-muted-foreground">{member.email || 'Email unavailable'}</div>
@@ -287,6 +309,13 @@ const AdminTeam: React.FC = () => {
           </Card>
         </div>
       </div>
+      <AdminCrmAccountDialog
+        account={profileAccount}
+        open={Boolean(profileAccount)}
+        includePii={currentUser?.staffRole === 'superadmin'}
+        canManageCrm={currentUser?.staffRole === 'superadmin'}
+        onOpenChange={open => { if (!open) setProfileAccount(null); }}
+      />
       <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

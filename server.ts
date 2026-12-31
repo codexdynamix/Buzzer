@@ -1234,7 +1234,7 @@ async function getOrCreateCrmProfile(userId: string, updatedBy: string) {
   const existing = await crmProfiles.findOne({ userId });
   if (existing) return existing;
   const profile = defaultCrmProfile(userId, updatedBy);
-  await crmProfiles.insertOne(profile);
+  await crmProfiles.updateOne({ id: profile.id }, { $set: profile }, { upsert: true });
   return profile;
 }
 
@@ -3712,7 +3712,7 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
     }
     const [existingProfile, notes, tasks, accountListings, buyerOrders, sellerOrdersForAccount, interactions, tickets, restrictions, staff] = await Promise.all([
-      crmProfiles.findOne({ userId: target.id }),
+      getOrCreateCrmProfile(target.id, req.user.userId),
       crmNotes.find({ userId: target.id }).sort({ createdAt: -1 }).limit(100).toArray(),
       crmTasks.find({ userId: target.id }).sort({ dueAt: 1 }).toArray(),
       listings.find({ userId: target.id }).toArray(),
@@ -4534,7 +4534,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
         staffSetupPending: true,
         createdAt,
       };
-      await users.insertOne(staffProfile);
+      await users.updateOne({ id: profileId }, { $set: staffProfile }, { upsert: true });
     }
     await adminLogs.insertOne({
       id: uid(),

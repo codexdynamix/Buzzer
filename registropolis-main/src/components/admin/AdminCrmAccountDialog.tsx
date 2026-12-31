@@ -14,6 +14,11 @@ type CrmAccount = {
   email?: string;
   phoneNumber?: string;
   role?: string;
+  staffRole?: string;
+  profileImageUrl?: string;
+  bio?: string;
+  location?: string;
+  contactPhone?: string;
   createdAt?: string;
 };
 
@@ -71,6 +76,7 @@ const AdminCrmAccountDialog: React.FC<{
   const [tasks, setTasks] = useState<CrmTask[]>([]);
   const [activity, setActivity] = useState<CrmActivity[]>([]);
   const [summary, setSummary] = useState<CrmSummary | null>(null);
+  const [accountDetails, setAccountDetails] = useState<CrmAccount | null>(null);
   const [tagsText, setTagsText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -79,16 +85,21 @@ const AdminCrmAccountDialog: React.FC<{
   const [taskDescription, setTaskDescription] = useState('');
   const [taskDueAt, setTaskDueAt] = useState(() => localDateTimeValue(new Date(Date.now() + 86400000)));
   const [taskAssignedTo, setTaskAssignedTo] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const loadAccount = useCallback(async () => {
     if (!account) return;
     setIsLoading(true);
+    setLoadError('');
+    setProfile(null);
+    setAccountDetails(null);
     try {
       const [crm, history] = await Promise.all([
         adminAPI.getCrmProfile(account.id, includePii),
         adminAPI.getUserTimeline(account.id),
       ]);
       const nextProfile = crm.profile as CrmProfile;
+      setAccountDetails(crm.account as CrmAccount);
       setProfile(nextProfile);
       setTagsText((nextProfile.tags ?? []).join(', '));
       setStaff((crm.staff ?? []) as CrmStaff[]);
@@ -99,7 +110,9 @@ const AdminCrmAccountDialog: React.FC<{
       setTaskAssignedTo(nextProfile.assignedTo ?? '');
     } catch (error) {
       console.error('Could not load CRM account details:', error);
-      toast.error('Could not load CRM account details');
+      const message = error instanceof Error ? error.message : 'Could not load account profile';
+      setLoadError(message);
+      toast.error(message);
     } finally {
       setIsLoading(false);
     }
@@ -187,19 +200,77 @@ const AdminCrmAccountDialog: React.FC<{
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserRound className="h-4 w-4 text-[#43877F]" />
-            {account?.name || 'Account profile'}
+            {accountDetails?.name || account?.name || 'Account profile'}
           </DialogTitle>
           <DialogDescription>
-            {account?.email || 'Email masked'}{account?.phoneNumber ? ` · ${account.phoneNumber}` : ''}
+            {accountDetails?.email || account?.email || 'Email masked'}
+            {(accountDetails?.phoneNumber || account?.phoneNumber) ? ` · ${accountDetails?.phoneNumber || account?.phoneNumber}` : ''}
           </DialogDescription>
         </DialogHeader>
 
-        {isLoading || !profile ? (
+        {isLoading ? (
           <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="h-4 w-4 animate-spin" /> Loading account profile…
           </div>
+        ) : loadError ? (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            {loadError}
+            <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void loadAccount()}>
+              Try again
+            </Button>
+          </div>
+        ) : !profile ? (
+          <p className="text-sm text-muted-foreground">No account profile is available.</p>
         ) : (
           <div className="space-y-5">
+            <section aria-label="Account profile" className="grid gap-3 rounded-lg border border-[#E8EDF2] bg-[#FAFBFC] p-4 sm:grid-cols-2">
+              <div className="flex items-center gap-3 sm:col-span-2">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#EAF2F1] text-[#34776F]">
+                  {accountDetails?.profileImageUrl
+                    ? <img src={accountDetails.profileImageUrl} alt="" className="h-full w-full object-cover" />
+                    : <UserRound className="h-6 w-6" aria-hidden="true" />}
+                </div>
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Account name</p>
+                  <p className="mt-1 text-sm font-medium text-[#34475A]">{accountDetails?.name || account?.name || 'Not provided'}</p>
+                </div>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Account type</p>
+                <p className="mt-1 text-sm font-medium capitalize text-[#34475A]">
+                  {accountDetails?.staffRole || accountDetails?.role || account?.role || 'User'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Email</p>
+                <p className="mt-1 break-all text-sm text-[#34475A]">{accountDetails?.email || account?.email || 'Not provided'}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Phone</p>
+                <p className="mt-1 text-sm text-[#34475A]">{accountDetails?.phoneNumber || accountDetails?.contactPhone || account?.phoneNumber || 'Not provided'}</p>
+              </div>
+              {accountDetails?.location && (
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Location</p>
+                  <p className="mt-1 text-sm text-[#34475A]">{accountDetails.location}</p>
+                </div>
+              )}
+              {accountDetails?.bio && (
+                <div className="sm:col-span-2">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">About</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-[#34475A]">{accountDetails.bio}</p>
+                </div>
+              )}
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Joined</p>
+                <p className="mt-1 text-sm text-[#34475A]">
+                  {accountDetails?.createdAt || account?.createdAt
+                    ? new Date(accountDetails?.createdAt || account?.createdAt || '').toLocaleDateString()
+                    : 'Not available'}
+                </p>
+              </div>
+            </section>
+
             <section aria-label="Account overview" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {[
                 ['Listings', summary?.listings ?? 0],
