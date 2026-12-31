@@ -78,7 +78,7 @@ type ApiSuccessResponse<T> = {
   stats?: any;
   staff?: AdminStaffMember[];
   restrictions?: UserRestriction[];
-  profile?: unknown;
+  profile?: T;
   notes?: unknown[];
   tasks?: unknown[];
   summary?: Record<string, number>;
@@ -100,13 +100,13 @@ const getAuthHeader = (): Record<string, string> => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
-export const apiRequest = async (
+export const apiRequest = async <T = any>(
   endpoint: string,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   data?: any,
   requiresAuth: boolean = true,
   signal?: AbortSignal
-): Promise<ApiSuccessResponse<any>> => {
+): Promise<ApiSuccessResponse<T>> => {
   if (requiresAuth && !localStorage.getItem('auth_token')) {
     throw new Error('Authentication required');
   }
@@ -143,7 +143,99 @@ export const authAPI = {
     }),
 };
 
+export type AdminAccountProfileUpdate = Partial<Record<
+  | 'name'
+  | 'staffTitle'
+  | 'bio'
+  | 'location'
+  | 'contactPhone'
+  | 'profileImageUrl'
+  | 'storeName'
+  | 'storeSlug'
+  | 'storeTagline'
+  | 'storeDescription'
+  | 'storeLogoUrl'
+  | 'storeBannerUrl'
+  | 'storeWebsite'
+  | 'storeContactPhone'
+  | 'storeEmail',
+  string
+>>;
+
+export type AdminAccountProfileData = {
+  account: {
+    id: string;
+    name: string;
+    email?: string;
+    phoneNumber?: string;
+    role: string;
+    staffRole?: string;
+    staffTitle?: string;
+    staffSetupPending?: boolean;
+    createdAt?: string;
+    deletedAt?: string;
+    profileImageUrl?: string;
+    bio?: string;
+    location?: string;
+    contactPhone?: string;
+    whatsapp?: boolean;
+    viber?: boolean;
+    telegram?: boolean;
+    signal?: boolean;
+    messenger?: boolean;
+    storeName?: string;
+    storeSlug?: string;
+    storeTagline?: string;
+    storeDescription?: string;
+    storeLogoUrl?: string;
+    storeBannerUrl?: string;
+    storeWebsite?: string;
+    storeContactPhone?: string;
+    storeEmail?: string;
+  };
+  accountType: 'staff' | 'seller' | 'customer';
+  summary: {
+    listings: number;
+    buyerOrders: number;
+    sellerOrders: number;
+    supportTickets: number;
+    activeRestrictions: number;
+  };
+  listings: Array<{ id: string; section: string; title: string; status: string; createdAt?: string }>;
+  businesses: Array<{
+    id: string;
+    name: string;
+    category?: string;
+    location?: string;
+    description?: string;
+    phone?: string;
+    email?: string;
+    website?: string;
+    image?: string;
+    verified?: boolean;
+    isSponsored?: boolean;
+    createdAt?: string;
+  }>;
+  restrictions: Array<{
+    id: string;
+    type: string;
+    reason: string;
+    status: string;
+    startDate?: string;
+    endDate?: string;
+  }>;
+};
+
 export const adminAPI = {
+  async getAccountProfile(userId: string, includePii = false): Promise<AdminAccountProfileData> {
+    const response = await apiRequest<AdminAccountProfileData>(
+      `/admin/users/${encodeURIComponent(userId)}/profile${includePii ? '?includePii=true' : ''}`,
+    );
+    if (!response.profile) throw new Error('The server returned an invalid account profile');
+    return response.profile;
+  },
+  updateAccountProfile: (userId: string, update: AdminAccountProfileUpdate) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/profile`, 'PATCH', update),
   getUsers: (query: {
     page: number;
     pageSize: number;

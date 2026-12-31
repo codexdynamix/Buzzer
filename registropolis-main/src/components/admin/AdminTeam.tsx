@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, RefreshCw, ShieldCheck, UserMinus, UserPlus } from 'lucide-react';
+import { Building2, ExternalLink, RefreshCw, ShieldCheck, UserMinus, UserPlus, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,7 @@ const ROLE_LABELS: Record<StaffRole, string> = {
 
 const AdminTeam: React.FC = () => {
   const { user: currentUser } = useAuth();
+  const navigate = useNavigate();
   const [staff, setStaff] = useState<AdminStaffMember[]>([]);
   const [roleSelections, setRoleSelections] = useState<Record<string, StaffRole>>({});
   const [name, setName] = useState('');
@@ -190,7 +192,18 @@ const AdminTeam: React.FC = () => {
                                 type="button"
                                 variant="link"
                                 className="h-auto p-0 font-medium text-[#286C65]"
-                                aria-label={`Open ${member.name || member.email || 'staff member'} profile`}
+                                aria-label={`Open full profile for ${member.name || member.email || 'staff member'}`}
+                                onClick={() => navigate(`/admin/accounts/${encodeURIComponent(member.id)}?tab=team`)}
+                              >
+                                {member.name || 'Staff member'} <ExternalLink className="ml-1 h-3 w-3" aria-hidden="true" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                title="Open CRM profile"
+                                aria-label={`Open CRM profile for ${member.name || member.email || 'staff member'}`}
                                 onClick={() => setProfileAccount({
                                   id: member.id,
                                   name: member.name || 'Staff member',
@@ -199,7 +212,7 @@ const AdminTeam: React.FC = () => {
                                   createdAt: member.createdAt,
                                 })}
                               >
-                                {member.name || 'Staff member'}
+                                <UserRound className="h-3.5 w-3.5" />
                               </Button>
                               {member.setupPending && <Badge variant="outline">Awaiting sign-in</Badge>}
                             </div>

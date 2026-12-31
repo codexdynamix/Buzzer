@@ -180,6 +180,7 @@ const App = () => (
 
                   <Route path="/admin/login" element={<AdminLoginPage />} />
                   <Route path="/admin/setup" element={<AdminBootstrapPage />} />
+                  <Route path="/admin/accounts/:id" element={<AdminRouteGuard><Admin /></AdminRouteGuard>} />
                   <Route path="/admin" element={<AdminRouteGuard><Admin /></AdminRouteGuard>} />
 
                   {/* Auth */}

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -31,6 +31,7 @@ import { AdminListingReports } from '@/components/admin/AdminListingReports';
 import { AdminVerificationDesk } from '@/components/admin/AdminVerificationDesk';
 import { AdminMerchantPortal } from '@/components/admin/AdminMerchantPortal';
 import AdminTeam from '@/components/admin/AdminTeam';
+import AdminAccountProfilePage from '@/components/admin/AdminAccountProfilePage';
 import { AdminMetric, AdminPage, AdminPanel } from '@/components/admin/AdminPage';
 import { useAuth } from '@/context/AuthContext';
 import { adminCRMAPI } from '@/services/apiService';
@@ -104,6 +105,7 @@ const isAdminTab = (value: string | null): value is AdminTab =>
 
 const Admin = () => {
   const { user, signOut } = useAuth();
+  const { id: accountProfileId } = useParams<{ id?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const staffRole: StaffRole | null = isStaffRole(user?.staffRole) ? user.staffRole : null;
   const staffProfile = staffRole ? STAFF_ROLE_DETAILS[staffRole] : { title: 'No assigned role', badge: 'Unassigned' };
@@ -137,9 +139,9 @@ const Admin = () => {
 
   useEffect(() => {
     if (!isAdminTab(requestedTab) || !allowedNavigation.some(item => item.id === requestedTab)) {
-      setSearchParams({ tab: activeTab }, { replace: true });
+      setSearchParams({ tab: accountProfileId ? 'users' : activeTab }, { replace: true });
     }
-  }, [activeTab, allowedNavigation, requestedTab, setSearchParams]);
+  }, [accountProfileId, activeTab, allowedNavigation, requestedTab, setSearchParams]);
 
   useEffect(() => {
     mainContentRef.current?.scrollTo({ top: 0 });
@@ -344,6 +346,16 @@ const Admin = () => {
           </aside>
 
           <main ref={mainContentRef} className="min-w-0 bg-[#F5F7FA] p-3 sm:p-5 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-6 xl:p-8">
+            {accountProfileId ? (
+              <AdminAccountProfilePage
+                accountId={accountProfileId}
+                includePii={!piiMasked}
+                canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')}
+                canManageStaff={!!staffRole && hasAdminPermission(staffRole, 'staff:manage')}
+                canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')}
+                canManageCrm={!!staffRole && hasAdminPermission(staffRole, 'users:crm')}
+              />
+            ) : <>
             {activeTab === 'overview' && (
               <AdminPage
                 eyebrow="Operations center"
@@ -457,6 +469,7 @@ const Admin = () => {
             {activeTab === 'team' && <AdminTeam />}
             {activeTab === 'features' && <AdminFeatures />}
             {activeTab === 'analytics' && <AdminUserActivity />}
+            </>}
           </main>
         </div>
       </div>

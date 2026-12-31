@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Check, Clock3, FileText, ListTodo, LoaderCircle, Save, UserRound } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CalendarClock, Check, Clock3, ExternalLink, FileText, ListTodo, LoaderCircle, Save, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminAPI } from '@/services/apiService';
 import { Button } from '@/components/ui/button';
@@ -70,6 +71,7 @@ const AdminCrmAccountDialog: React.FC<{
   canManageCrm: boolean;
   onOpenChange: (open: boolean) => void;
 }> = ({ account, open, includePii, canManageCrm, onOpenChange }) => {
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<CrmProfile | null>(null);
   const [staff, setStaff] = useState<CrmStaff[]>([]);
   const [notes, setNotes] = useState<CrmNote[]>([]);
@@ -207,6 +209,17 @@ const AdminCrmAccountDialog: React.FC<{
             {(accountDetails?.phoneNumber || account?.phoneNumber) ? ` · ${accountDetails?.phoneNumber || account?.phoneNumber}` : ''}
           </DialogDescription>
         </DialogHeader>
+        {account && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() => navigate(`/admin/accounts/${encodeURIComponent(account.id)}?tab=users`)}
+          >
+            <ExternalLink className="mr-2 h-3.5 w-3.5" /> Open full account page
+          </Button>
+        )}
 
         {isLoading ? (
           <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-muted-foreground">

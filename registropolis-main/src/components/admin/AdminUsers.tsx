@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { adminAPI } from '@/services/apiService';
 import { userManagementService } from '@/services/admin';
 import { useToast } from '@/components/ui/use-toast';
@@ -158,6 +158,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   const [isOutreachSending, setIsOutreachSending] = useState(false);
   const { toast: uiToast } = useToast();
   const { user: currentUser } = useAuth();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabButtonsRef = useRef<Array<HTMLButtonElement | null>>([]);
   
@@ -733,7 +734,16 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                             {initials}
                           </span>
                           <span className="min-w-0 leading-tight">
-                            <span className="block truncate text-xs font-semibold text-[#34475A]" title={account.name || undefined}>{account.name || 'Unnamed account'}</span>
+                            <Button
+                              type="button"
+                              variant="link"
+                              className="block h-auto max-w-full truncate p-0 text-left text-xs font-semibold text-[#286C65]"
+                              title="Open full account profile"
+                              aria-label={`Open full profile for ${account.name || 'account'}`}
+                              onClick={() => navigate(`/admin/accounts/${encodeURIComponent(account.id)}?tab=users`)}
+                            >
+                              {account.name || 'Unnamed account'}
+                            </Button>
                             {account.email && <span className="mt-1 block truncate text-[10px] text-[#8995A2] md:hidden">{account.email}</span>}
                             {account.phoneNumber && <span className="mt-1 hidden truncate text-[10px] text-[#8995A2] md:block xl:hidden">{account.phoneNumber}</span>}
                             {isCurrentUser && <span className="mt-1 inline-block rounded bg-[#EFF5F4] px-1 py-0.5 text-[9px] font-bold text-[#34776F]">You</span>}

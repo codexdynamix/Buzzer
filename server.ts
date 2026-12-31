@@ -23,6 +23,7 @@ import {
   type CrmSegment,
 } from './adminCrmPolicy';
 import { canChangeOrderStatus, isAllowedAnalyticsAction, isAllowedAnalyticsPage } from './adminOperationalPolicy';
+import { validateAdminAccountProfileUpdate } from './adminAccountProfilePolicy';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3699,6 +3700,178 @@ app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:ex
   } catch (error) {
     console.error('CRM account export failed:', error);
     res.status(500).json({ success: false, message: 'Could not export CRM accounts' });
+  }
+});
+
+app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    const includePii = req.query.includePii === 'true';
+    if (includePii && !mayViewPii) {
+      return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
+    }
+
+    const [accountListings, listingCount, buyerOrders, sellerOrdersForAccount, accountTickets, accountRestrictions, ownedBusinesses] = await Promise.all([
+      listings.find({ userId: target.id }).sort({ createdAt: -1 }).limit(50).toArray(),
+      listings.countDocuments({ userId: target.id }),
+      sellerOrders.find({ buyerId: target.id }).toArray(),
+      sellerOrders.find({ sellerId: target.id }).toArray(),
+      supportTickets.find({ userId: target.id }).toArray(),
+      userRestrictions.find({ userId: target.id }).toArray(),
+      businesses.find({ ownerId: target.id }).toArray(),
+    ]);
+
+    const accountFields = {
+      id: target.id,
+      name: target.name,
+      email: target.email,
+      phoneNumber: target.phoneNumber,
+      role: target.role,
+      staffRole: target.staffRole,
+      staffTitle: target.staffTitle,
+      staffSetupPending: target.staffSetupPending,
+      createdAt: target.createdAt,
+      deletedAt: target.deletedAt,
+      profileImageUrl: target.profileImageUrl,
+      bio: target.bio,
+      location: target.location,
+      contactPhone: target.contactPhone,
+      whatsapp: target.whatsapp,
+      viber: target.viber,
+      telegram: target.telegram,
+      signal: target.signal,
+      messenger: target.messenger,
+      storeName: target.storeName,
+      storeSlug: target.storeSlug,
+      storeTagline: target.storeTagline,
+      storeDescription: target.storeDescription,
+      storeLogoUrl: target.storeLogoUrl,
+      storeBannerUrl: target.storeBannerUrl,
+      storeWebsite: target.storeWebsite,
+      storeContactPhone: target.storeContactPhone,
+      storeEmail: target.storeEmail,
+    };
+    const account = maskAdminAccountPii(accountFields, includePii);
+    if (!includePii) {
+      const mask = (value?: string) => value ? '••••••' : undefined;
+      account.contactPhone = mask(target.contactPhone);
+      account.storeContactPhone = mask(target.storeContactPhone);
+      account.storeEmail = maskAdminAccountPii({ email: target.storeEmail }, false).email;
+    }
+
+    const isSeller = listingCount > 0 || ownedBusinesses.length > 0 ||
+      sellerOrdersForAccount.length > 0 || accountFields.storeName || accountFields.storeSlug;
+    const accountType = target.role === 'admin' || target.role === 'moderator' || target.staffRole
+      ? 'staff'
+      : isSeller ? 'seller' : 'customer';
+    const maskBusinessContact = (value?: string) => includePii || !value ? value : '••••••';
+    const businessProfiles = ownedBusinesses.map(business => ({
+      id: business.id,
+      name: business.name,
+      category: business.category,
+      location: business.location,
+      description: business.description,
+      phone: maskBusinessContact(business.phone),
+      email: maskAdminAccountPii({ email: business.email }, includePii).email,
+      website: business.website,
+      image: business.image,
+      verified: business.verified,
+      isSponsored: business.isSponsored,
+      createdAt: business.createdAt,
+    }));
+    const restrictions = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:ban')
+      ? accountRestrictions.map(restriction => {
+        const endDate = restriction.endDate ?? restriction.expiresAt;
+        const expired = restriction.status === 'active' && endDate && Date.parse(String(endDate)) <= Date.now();
+        return {
+          id: restriction.id,
+          type: restriction.type,
+          reason: restriction.reason,
+          status: expired ? 'expired' : restriction.status,
+          startDate: restriction.startDate ?? restriction.createdAt,
+          endDate,
+        };
+      })
+      : [];
+    const listingSummaries = accountListings.map(listing => {
+      const data = listing.data && typeof listing.data === 'object' ? listing.data : {};
+      const title = [data.title, data.name, data.jobTitle, data.position]
+        .find(value => typeof value === 'string' && value.trim()) ?? `${listing.section} listing`;
+      return {
+        id: listing.id,
+        section: listing.section,
+        title: String(title).slice(0, 180),
+        status: listing.status,
+        createdAt: listing.createdAt,
+      };
+    });
+
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'view_admin_account_profile',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, includePii },
+    });
+
+    res.json({
+      success: true,
+      profile: {
+        account,
+        accountType,
+        summary: {
+          listings: listingCount,
+          buyerOrders: buyerOrders.length,
+          sellerOrders: sellerOrdersForAccount.length,
+          supportTickets: accountTickets.length,
+          activeRestrictions: accountRestrictions.filter(item => {
+            const endDate = item.endDate ?? item.expiresAt;
+            return item.status === 'active' && (!endDate || Date.parse(String(endDate)) > Date.now());
+          }).length,
+        },
+        listings: listingSummaries,
+        businesses: businessProfiles,
+        restrictions,
+      },
+    });
+  } catch (error) {
+    console.error('Admin account profile lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load account profile' });
+  }
+});
+
+app.patch('/api/admin/users/:id/profile', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const result = validateAdminAccountProfileUpdate(req.body);
+    if (result.error || !result.updates) {
+      return res.status(400).json({ success: false, message: result.error ?? 'Invalid profile update' });
+    }
+    if (typeof result.updates.storeSlug === 'string' && result.updates.storeSlug) {
+      const duplicate = (await users.find().toArray()).find(user =>
+        user.id !== target.id &&
+        (user.storeSlug === result.updates?.storeSlug || user.id === result.updates?.storeSlug),
+      );
+      if (duplicate) return res.status(409).json({ success: false, message: 'That store URL is already taken' });
+    }
+
+    await users.updateOne({ id: target.id }, { $set: result.updates });
+    const updated = await users.findOne({ id: target.id });
+    if (!updated) throw new Error('Updated account could not be reloaded');
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'update_admin_account_profile',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, fields: Object.keys(result.updates) },
+    });
+    res.json({ success: true, account: { id: updated.id, name: updated.name } });
+  } catch (error) {
+    console.error('Admin account profile update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update account profile' });
   }
 });
 
