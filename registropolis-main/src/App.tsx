@@ -15,6 +15,7 @@ import { SellerCompareProvider } from "@/context/SellerCompareContext";
 import { PriceAlertProvider } from "@/context/PriceAlertContext";
 import { LocalizationProvider } from "@/i18n/LocalizationContext";
 import { NotificationProvider } from "@/context/NotificationContext";
+import { adminAnalyticsService } from "@/services/adminAnalyticsService";
 import AccountMenu from "@/components/layout/AccountMenu";
 import Index from "./pages/Index";
 import Dashboard from "./pages/Dashboard";
@@ -32,6 +33,7 @@ import AdminBootstrapPage from "./pages/AdminBootstrapPage";
 import AuthPage from "./pages/AuthPage";
 import AdminRouteGuard from "@/components/admin/AdminRouteGuard";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import BuyerOrdersPage from "./pages/BuyerOrdersPage";
 import ProfilePage from "./pages/ProfilePage";
 import SellerCompareBar from "@/components/compare/SellerCompareBar";
 import { AnimatePresence } from "framer-motion";
@@ -107,12 +109,41 @@ const ThemeInitializer = () => {
   return null;
 };
 
+const ANALYTICS_PAGE_CATEGORIES = new Set([
+  'home', 'saved', 'recently-viewed', 'compare', 'price-alerts', 'profile', 'orders',
+  'reels', 'messages', 'marketplace', 'jobs', 'services', 'real-estate', 'transport',
+  'events', 'my-listings', 'settings', 'help', 'business',
+]);
+
+const getAnalyticsPageCategory = (pathname: string) => {
+  if (pathname === '/') return 'home';
+  if (pathname.startsWith('/admin')) return 'admin';
+  if (pathname.startsWith('/auth')) return 'auth';
+  if (pathname.startsWith('/shop/') || pathname.startsWith('/dashboard/seller/')) return 'storefront';
+  if (pathname.startsWith('/dashboard/')) {
+    const section = pathname.split('/')[2];
+    return ANALYTICS_PAGE_CATEGORIES.has(section) ? section : 'listing-detail';
+  }
+  return 'listing-detail';
+};
+
+const PageViewTracker = () => {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    void adminAnalyticsService.recordPageView(getAnalyticsPageCategory(pathname));
+  }, [pathname]);
+
+  return null;
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <ThemeInitializer />
     <LocalizationProvider>
     <AuthProvider>
       <BrowserRouter>
+        <PageViewTracker />
         <GuestGateProvider>
         <ChatProvider>
         <UserListingsProvider>
@@ -137,6 +168,7 @@ const App = () => (
                   <Route path="/dashboard/recently-viewed" element={<ProtectedRoute><RecentlyViewedPage /></ProtectedRoute>} />
                   <Route path="/dashboard/compare"         element={<ProtectedRoute><SellerComparePage /></ProtectedRoute>} />
                   <Route path="/dashboard/price-alerts"    element={<ProtectedRoute><PriceAlertsPage /></ProtectedRoute>} />
+                  <Route path="/dashboard/orders"          element={<ProtectedRoute><BuyerOrdersPage /></ProtectedRoute>} />
                   <Route path="/dashboard/profile"         element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                   <Route path="/dashboard"                 element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                   <Route path="/dashboard/:section"        element={<SectionRoute><Dashboard /></SectionRoute>} />

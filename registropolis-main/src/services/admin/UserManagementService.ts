@@ -90,6 +90,22 @@ export class UserManagementService extends BaseAdminService {
     return data.restrictions || [];
   }
 
+  async getPendingRestrictionAppeals(): Promise<UserRestriction[]> {
+    const restrictions = await this.getUserRestrictions();
+    return restrictions.filter(restriction => restriction.appeal?.status === 'pending');
+  }
+
+  async reviewRestrictionAppeal(
+    restrictionId: string,
+    decision: 'granted' | 'denied',
+    decisionNote: string,
+  ): Promise<void> {
+    await apiFetch(`/admin/restrictions/${encodeURIComponent(restrictionId)}/appeal`, 'PATCH', {
+      decision,
+      decisionNote,
+    });
+  }
+
   async liftRestriction(restrictionId: string): Promise<void> {
     await apiFetch(`/admin/restrictions/${encodeURIComponent(restrictionId)}/lift`, 'PATCH');
   }

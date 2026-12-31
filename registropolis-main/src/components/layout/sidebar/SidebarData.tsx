@@ -39,6 +39,11 @@ export const mainMenuItems = [
     href: '/dashboard/marketplace',
   },
   {
+    title: 'My orders',
+    icon: ShoppingBag,
+    href: '/dashboard/orders',
+  },
+  {
     title: 'Jobs',
     icon: Briefcase,
     href: '/dashboard/jobs',

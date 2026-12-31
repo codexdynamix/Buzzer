@@ -11,7 +11,8 @@ export const useDatabase = () => {
         setIsLoading(true);
         const res = await fetch('/health');
         const data = await res.json();
-        setIsConnected(data.database === 'supabase');
+        if (!res.ok) throw new Error(data.message || 'Database readiness check failed');
+        setIsConnected(data.ready === true);
       } catch (err) {
         setError(err instanceof Error ? err : new Error('Failed to connect to database'));
         setIsConnected(false);

@@ -8,12 +8,18 @@ export interface SellerOrder {
   listingTitle: string;
   listingImage?: string;
   sellerId: string;
+  sellerName?: string;
   buyerId: string;
   buyerName: string;
   price: number;
   status: SellerOrderStatus;
   createdAt: string;
   updatedAt: string;
+  statusHistory?: Array<{
+    status: SellerOrderStatus;
+    changedBy: string;
+    changedAt: string;
+  }>;
 }
 
 export interface PublicStore {
@@ -69,6 +75,12 @@ export const sellerWorkspaceAPI = {
   async getOrders(): Promise<SellerOrder[]> {
     const response = await apiRequest('/orders/mine');
     if (!Array.isArray(response.orders)) throw new Error('The server returned an invalid seller orders list');
+    return response.orders as SellerOrder[];
+  },
+
+  async getBuyerOrders(): Promise<SellerOrder[]> {
+    const response = await apiRequest('/orders/buyer');
+    if (!Array.isArray(response.orders)) throw new Error('The server returned an invalid purchases list');
     return response.orders as SellerOrder[];
   },
 

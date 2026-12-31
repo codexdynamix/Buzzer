@@ -9,7 +9,7 @@
     "start": "tsx server.ts",
     "preview": "vite preview",
     "lint": "tsc -b registropolis-main/tsconfig.json",
-    "test": "tsx --test tests/listing-detail.test.mjs tests/admin-access.test.mjs tests/admin-bootstrap-policy.test.mjs tests/admin-crm-policy.test.mjs"
+    "test": "tsx --test tests/listing-detail.test.mjs tests/admin-access.test.mjs tests/admin-bootstrap-policy.test.mjs tests/admin-crm-policy.test.mjs tests/admin-platform-policy.test.mjs"
   },
   "keywords": [],
   "author": "",

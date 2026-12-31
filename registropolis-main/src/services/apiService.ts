@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import type { CreateReelPayload, ReelComment, ReelRecord, UploadedReelMedia } from '@/types/reelTypes';
-import type { AdminStaffMember } from '@/types/adminTypes';
+import type { AdminStaffMember, UserRestriction } from '@/types/adminTypes';
 import type { StaffRole } from '@/config/adminAccess';
 import { getSupabaseClient } from '@/lib/supabase';
 import { ApiRequestError } from './apiErrors';
@@ -8,6 +8,8 @@ import { ApiRequestError } from './apiErrors';
 type ApiSuccessResponse<T> = {
   success: boolean;
   message: string;
+  invitationSent?: boolean;
+  setupPending?: boolean;
   total?: number;
   filteredTotal?: number;
   page?: number;
@@ -23,6 +25,18 @@ type ApiSuccessResponse<T> = {
     pendingVerifications: number;
     openTickets: number;
     sponsoredBusinesses: number;
+    ticketsAging24h: number;
+    ticketsAging72h: number;
+    overdueFollowUps: number;
+    health: {
+      status: 'healthy' | 'degraded';
+      database: 'supabase' | 'local';
+      authConfigured: boolean;
+      sockets: string;
+      uptimeSeconds: number;
+      checkedAt: string;
+    };
+    dailyUsage: Array<{ date: string; pageViews: number; actions: number }>;
   };
   analytics?: unknown;
   orders?: unknown;
@@ -37,6 +51,10 @@ type ApiSuccessResponse<T> = {
   modifiedCount?: number;
   modifiedIds?: string[];
   failedIds?: string[];
+  tagLimitIds?: string[];
+  sentIds?: string[];
+  skippedIds?: string[];
+  consent?: 'unknown' | 'opted-in' | 'opted-out';
   isSponsored?: boolean;
   account?: { id: string; name: string; email?: string; role: string; createdAt: string };
   timeline?: Array<{ id: string; type: string; timestamp: string; summary: string; status: string }>;
@@ -59,6 +77,22 @@ type ApiSuccessResponse<T> = {
   applications?: any[];
   stats?: any;
   staff?: AdminStaffMember[];
+  restrictions?: UserRestriction[];
+  profile?: unknown;
+  notes?: unknown[];
+  tasks?: unknown[];
+  summary?: Record<string, number>;
+  insights?: {
+    newAccounts30d: number;
+    activeAccounts30d: number;
+    repeatBuyers: number;
+    inquiryToOrderRate: number | null;
+    openFollowUps: number;
+    overdueFollowUps: number;
+    optedInAccounts: number;
+    segmentCounts: Record<string, number>;
+    monthlyRegistrations: Array<{ month: string; count: number }>;
+  };
 };
 
 const getAuthHeader = (): Record<string, string> => {
@@ -101,7 +135,12 @@ export const authAPI = {
   refreshToken: () => apiRequest('/auth/refresh-token', 'POST'),
   logout: () => apiRequest('/auth/logout', 'POST'),
   addAdmin: (email: string, staffRole?: string) =>
-    apiRequest('/admin/users/add-admin', 'POST', { email, role: 'admin', staffRole }),
+    apiRequest('/admin/users/add-admin', 'POST', {
+      email,
+      name: email.split('@')[0],
+      role: 'admin',
+      staffRole,
+    }),
 };
 
 export const adminAPI = {
@@ -111,6 +150,11 @@ export const adminAPI = {
     search: string;
     filter: string;
     sort: string;
+    segment?: string;
+    tag?: string;
+    assignedTo?: string;
+    joinedFrom?: string;
+    joinedTo?: string;
     includePii: boolean;
   }) => {
     const params = new URLSearchParams({
@@ -119,14 +163,73 @@ export const adminAPI = {
       search: query.search,
       filter: query.filter,
       sort: query.sort,
+      segment: query.segment ?? '',
+      tag: query.tag ?? '',
+      assignedTo: query.assignedTo ?? '',
+      joinedFrom: query.joinedFrom ?? '',
+      joinedTo: query.joinedTo ?? '',
     });
     if (query.includePii) params.set('includePii', 'true');
     return apiRequest(`/admin/users?${params.toString()}`);
   },
+  getCrmInsights: () => apiRequest('/admin/crm/insights'),
+  getCrmProfile: (userId: string, includePii = false) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/crm-profile${includePii ? '?includePii=true' : ''}`),
+  updateCrmProfile: (userId: string, update: {
+    segment?: string;
+    tags?: string[];
+    assignedTo?: string | null;
+    marketingConsent?: 'unknown' | 'opted-in' | 'opted-out';
+    consentEvidence?: string;
+  }) => apiRequest(`/admin/users/${encodeURIComponent(userId)}/crm-profile`, 'PATCH', update),
+  addCrmNote: (userId: string, content: string) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/crm-notes`, 'POST', { content }),
+  createCrmTask: (task: {
+    userId: string;
+    title: string;
+    description?: string;
+    dueAt: string;
+    assignedTo: string;
+  }) => apiRequest('/admin/crm/tasks', 'POST', task),
+  updateCrmTask: (taskId: string, update: { status?: 'open' | 'completed' | 'canceled'; dueAt?: string }) =>
+    apiRequest(`/admin/crm/tasks/${encodeURIComponent(taskId)}`, 'PATCH', update),
+  bulkUpdateCrmProfiles: (update: {
+    userIds: string[];
+    segment?: string;
+    tag?: string;
+    tagAction?: 'add' | 'remove';
+    assignedTo?: string | null;
+  }) => apiRequest('/admin/crm/profiles/bulk', 'PATCH', update),
+  sendCrmOutreach: (userIds: string[], content: string, campaignId: string) =>
+    apiRequest('/admin/crm/outreach', 'POST', { userIds, content, campaignId }),
+  async exportUsers(query: {
+    filter: string;
+    search: string;
+    sort: string;
+    segment: string;
+    tag: string;
+    assignedTo: string;
+    joinedFrom: string;
+    joinedTo: string;
+    includePii: boolean;
+  }) {
+    const params = new URLSearchParams({
+      ...query,
+      includePii: String(query.includePii),
+    });
+    const response = await fetch(`/api/admin/users/export?${params.toString()}`, {
+      headers: getAuthHeader(),
+    });
+    if (!response.ok) {
+      const body = await response.json();
+      throw new ApiRequestError(body.message || `HTTP ${response.status}`, body.code, response.status);
+    }
+    return response.blob();
+  },
   bootstrapFirstSuperadmin: () => apiRequest('/admin/bootstrap', 'POST'),
   getStaff: () => apiRequest('/admin/staff'),
-  grantStaffAccess: (email: string, staffRole: StaffRole) =>
-    apiRequest('/admin/users/add-admin', 'POST', { email, staffRole }),
+  grantStaffAccess: (email: string, staffRole: StaffRole, name: string) =>
+    apiRequest('/admin/users/add-admin', 'POST', { email, staffRole, name }),
   updateStaffRole: (userId: string, staffRole: StaffRole) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'admin', staffRole }),
   revokeStaffAccess: (userId: string) =>
@@ -138,7 +241,8 @@ export const adminAPI = {
   getDashboardStats: () => apiRequest('/admin/stats'),
   getMessages: () => apiRequest('/admin/messages'),
   getGroups: () => apiRequest('/admin/groups'),
-  addAdminRole: (email: string) => apiRequest('/admin/users/add-admin', 'POST', { email }),
+  addAdminRole: (email: string) =>
+    apiRequest('/admin/users/add-admin', 'POST', { email, name: email.split('@')[0] }),
   async getUserTimeline(userId: string, page = 1) {
     const response = await apiRequest(`/admin/users/${encodeURIComponent(userId)}/timeline?page=${page}`);
     return {
@@ -147,6 +251,19 @@ export const adminAPI = {
       timeline: response.timeline || [],
     };
   },
+};
+
+export const accountPreferencesAPI = {
+  getMarketingConsent: () => apiRequest('/account/marketing-consent'),
+  setMarketingConsent: (optedIn: boolean) =>
+    apiRequest('/account/marketing-consent', 'PUT', { optedIn }),
+  async getRestrictions(): Promise<UserRestriction[]> {
+    const response = await apiRequest('/account/restrictions');
+    if (!Array.isArray(response.restrictions)) throw new Error('The server returned an invalid restrictions list');
+    return response.restrictions;
+  },
+  submitRestrictionAppeal: (restrictionId: string, reason: string) =>
+    apiRequest(`/account/restrictions/${encodeURIComponent(restrictionId)}/appeals`, 'POST', { reason }),
 };
 
 export const adminCRMAPI = {

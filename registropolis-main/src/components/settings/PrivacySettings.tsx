@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -7,8 +7,12 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Shield, Lock, Eye, Users, Clock, Save } from 'lucide-react';
+import { accountPreferencesAPI } from '@/services/apiService';
 
 const PrivacySettings: React.FC = () => {
+  const [productUpdatesOptIn, setProductUpdatesOptIn] = useState(false);
+  const [isConsentLoading, setIsConsentLoading] = useState(true);
+  const [isConsentSaving, setIsConsentSaving] = useState(false);
   const [settings, setSettings] = useState({
     profileVisibility: "everyone",
     lastSeen: true,
@@ -17,6 +21,30 @@ const PrivacySettings: React.FC = () => {
     groupsPermission: "everyone",
     blockList: ["user123", "user456"]
   });
+
+  useEffect(() => {
+    let active = true;
+    void accountPreferencesAPI.getMarketingConsent()
+      .then(response => {
+        if (active) setProductUpdatesOptIn(response.consent === 'opted-in');
+      })
+      .catch(error => console.error('Could not load product update preference:', error))
+      .finally(() => { if (active) setIsConsentLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const handleProductUpdatesChange = async (optedIn: boolean) => {
+    setIsConsentSaving(true);
+    try {
+      await accountPreferencesAPI.setMarketingConsent(optedIn);
+      setProductUpdatesOptIn(optedIn);
+      toast.success(optedIn ? 'Product updates enabled' : 'Product updates disabled');
+    } catch (error) {
+      console.error('Could not update product update preference:', error);
+    } finally {
+      setIsConsentSaving(false);
+    }
+  };
 
   const handleSwitchChange = (key: string) => {
     setSettings(prev => ({ ...prev, [key]: !prev[key as keyof typeof prev] }));
@@ -37,6 +65,21 @@ const PrivacySettings: React.FC = () => {
         <CardDescription>Control who can see your information and how it's used</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+          <div className="space-y-1">
+            <Label htmlFor="productUpdatesOptIn">Optional product updates</Label>
+            <p className="text-sm text-muted-foreground">
+              Receive occasional Buzzer product news and offers through in-app messages. Off by default; essential account and security messages are unaffected.
+            </p>
+          </div>
+          <Switch
+            id="productUpdatesOptIn"
+            checked={productUpdatesOptIn}
+            disabled={isConsentLoading || isConsentSaving}
+            onCheckedChange={value => { void handleProductUpdatesChange(value); }}
+            aria-label="Receive optional product updates"
+          />
+        </div>
         <div className="space-y-4">
           <div>
             <div className="flex items-center justify-between mb-2">

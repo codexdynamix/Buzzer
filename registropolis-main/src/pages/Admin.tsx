@@ -50,6 +50,18 @@ type AdminKpis = {
   pendingVerifications: number;
   openTickets: number;
   sponsoredBusinesses: number;
+  ticketsAging24h: number;
+  ticketsAging72h: number;
+  overdueFollowUps: number;
+  health: {
+    status: 'healthy' | 'degraded';
+    database: 'supabase' | 'local';
+    authConfigured: boolean;
+    sockets: string;
+    uptimeSeconds: number;
+    checkedAt: string;
+  } | null;
+  dailyUsage: Array<{ date: string; pageViews: number; actions: number }>;
 };
 
 type NavigationItem = {
@@ -80,6 +92,11 @@ const EMPTY_KPIS: AdminKpis = {
   pendingVerifications: 0,
   openTickets: 0,
   sponsoredBusinesses: 0,
+  ticketsAging24h: 0,
+  ticketsAging72h: 0,
+  overdueFollowUps: 0,
+  health: null,
+  dailyUsage: [],
 };
 
 const isAdminTab = (value: string | null): value is AdminTab =>
@@ -197,8 +214,12 @@ const Admin = () => {
     { label: 'Awaiting review', value: kpis.pendingModeration, icon: Zap, tab: 'moderation' as const },
     { label: 'Verifications', value: kpis.pendingVerifications, icon: ShieldCheck, tab: 'verification' as const },
     { label: 'Open support tickets', value: kpis.openTickets, icon: CircleHelp, tab: 'support' as const },
+    { label: 'Tickets older than 24h', value: kpis.ticketsAging24h, icon: CircleHelp, tab: 'support' as const },
+    { label: 'Tickets older than 72h', value: kpis.ticketsAging72h, icon: CircleHelp, tab: 'support' as const },
+    { label: 'Overdue CRM follow-ups', value: kpis.overdueFollowUps, icon: Activity, tab: 'users' as const },
     { label: 'Promoted businesses', value: kpis.sponsoredBusinesses, icon: Megaphone, tab: 'merchants' as const },
   ];
+  const maxRecordedPageViews = Math.max(1, ...kpis.dailyUsage.map(item => item.pageViews));
 
   return (
       <div className="admin-shell min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#243447] lg:h-dvh lg:min-h-0 lg:overflow-hidden">
@@ -329,8 +350,18 @@ const Admin = () => {
                 title="Executive overview"
                 description="Platform activity and the work that needs attention."
                 actions={(
-                  <div className="rounded-md border border-[#D8EAE5] bg-[#EFF7F4] px-2.5 py-1 text-[11px] font-semibold text-[#327264]">
-                    Workspace operational
+                  <div className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                    isLoadingKpis || !kpis.health
+                      ? 'border-[#E1E7ED] bg-[#F8FAFB] text-[#66798D]'
+                      : kpis.health.status === 'healthy'
+                        ? 'border-[#D8EAE5] bg-[#EFF7F4] text-[#327264]'
+                        : 'border-[#F2D1C9] bg-[#FFF2EF] text-[#A14635]'
+                  }`}>
+                  {isLoadingKpis
+                    ? 'Checking services…'
+                    : !kpis.health
+                      ? 'Health status unavailable'
+                      : `${kpis.health.status === 'healthy' ? 'Ready' : 'Degraded'} · ${kpis.health.database === 'supabase' ? 'Supabase' : 'Local store'}`}
                   </div>
                 )}
               >
@@ -382,9 +413,41 @@ const Admin = () => {
                     ))}
                   </div>
                 </AdminPanel>
+                <AdminPanel
+                  title="Recorded usage"
+                  description="Daily page views and tracked actions. These are event counts, not unique visitors or conversion attribution."
+                >
+                  {kpis.dailyUsage.length ? (
+                    <div className="space-y-2" role="list" aria-label="Daily recorded platform usage">
+                      {kpis.dailyUsage.slice(-7).map(day => (
+                        <div key={day.date} role="listitem" className="grid grid-cols-[5.5rem_minmax(0,1fr)_5rem] items-center gap-3 text-xs">
+                          <span className="text-[#66798D]">{new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                          <div className="h-2 overflow-hidden rounded-full bg-[#EDF1F4]" aria-label={`${day.pageViews} page views`}>
+                            <div className="h-full rounded-full bg-[#43877F]" style={{ width: `${Math.min(100, (day.pageViews / maxRecordedPageViews) * 100)}%` }} />
+                          </div>
+                          <span className="text-right font-medium text-[#425467]">{day.pageViews} views · {day.actions} actions</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#778596]">No daily event records yet. Page-view and action instrumentation must be enabled before usage trends can be reported.</p>
+                  )}
+                  {kpis.health && (
+                    <p className="mt-4 border-t border-[#E8EDF2] pt-3 text-[11px] text-[#778596]">
+                      Last readiness check {new Date(kpis.health.checkedAt).toLocaleTimeString()} · uptime {Math.floor(kpis.health.uptimeSeconds / 3600)}h · realtime {kpis.health.sockets}
+                    </p>
+                  )}
+                </AdminPanel>
               </AdminPage>
             )}
-            {activeTab === 'users' && <AdminUsers piiMasked={piiMasked} canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')} canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')} />}
+            {activeTab === 'users' && <AdminUsers
+              piiMasked={piiMasked}
+              canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')}
+              canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')}
+              canManageCrm={!!staffRole && hasAdminPermission(staffRole, 'users:crm')}
+              canExport={!!staffRole && hasAdminPermission(staffRole, 'system:export')}
+              canOutreach={!!staffRole && hasAdminPermission(staffRole, 'users:outreach')}
+            />}
             {activeTab === 'moderation' && <AdminModerationQueue />}
             {activeTab === 'reports' && <AdminListingReports />}
             {activeTab === 'merchants' && <AdminMerchantPortal />}

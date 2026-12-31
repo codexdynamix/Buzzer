@@ -43,6 +43,12 @@ class SupportService {
     return tickets;
   }
 
+  async getStaff(): Promise<Array<{ id: string; name: string; staffRole: string }>> {
+    const data = await apiFetch('/support/staff');
+    if (!Array.isArray(data.staff)) throw new Error('The server returned an invalid support staff list');
+    return data.staff;
+  }
+
   async updateTicket(ticketId: string, updates: Partial<SupportTicket>): Promise<void> {
     await apiFetch(`/support/tickets/${ticketId}`, 'PATCH', updates);
   }

@@ -23,11 +23,16 @@ import {
 } from 'lucide-react';
 import { supportService } from '@/services/supportService';
 import type { SupportTicket } from '@/types/supportTypes';
+import { accountPreferencesAPI } from '@/services/apiService';
+import type { UserRestriction } from '@/types/adminTypes';
 import { useAuth } from '@/context/AuthContext';
 
 const HelpSettings: React.FC = () => {
   const { user } = useAuth();
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [restrictions, setRestrictions] = useState<UserRestriction[]>([]);
+  const [appealDrafts, setAppealDrafts] = useState<Record<string, string>>({});
+  const [submittingAppealId, setSubmittingAppealId] = useState<string | null>(null);
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -50,11 +55,43 @@ const HelpSettings: React.FC = () => {
     }
   }, [userId]);
 
+  const loadRestrictions = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setRestrictions(await accountPreferencesAPI.getRestrictions());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not load your account restrictions');
+    }
+  }, [userId]);
+
   useEffect(() => {
     void loadTickets();
     const intervalId = window.setInterval(() => void loadTickets(), 5000);
     return () => window.clearInterval(intervalId);
   }, [loadTickets]);
+
+  useEffect(() => {
+    void loadRestrictions();
+  }, [loadRestrictions]);
+
+  const submitRestrictionAppeal = async (restriction: UserRestriction) => {
+    const reason = appealDrafts[restriction.id]?.trim() ?? '';
+    if (reason.length < 20 || reason.length > 2000) {
+      toast.error('Explain your appeal in 20 to 2,000 characters');
+      return;
+    }
+    setSubmittingAppealId(restriction.id);
+    try {
+      await accountPreferencesAPI.submitRestrictionAppeal(restriction.id, reason);
+      setAppealDrafts(current => ({ ...current, [restriction.id]: '' }));
+      await loadRestrictions();
+      toast.success('Appeal submitted for review');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not submit your appeal');
+    } finally {
+      setSubmittingAppealId(null);
+    }
+  };
 
   const submitTicket = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -144,6 +181,61 @@ const HelpSettings: React.FC = () => {
                   <p className="mt-1 text-xs text-muted-foreground">{new Date(response.createdAt).toLocaleString()}</p>
                 </div>
               ))}
+            </div>
+          ))}
+        </div>
+
+        <div className="space-y-3 border-t pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-medium">Account restrictions</h3>
+            <Button variant="outline" size="sm" onClick={() => void loadRestrictions()}>Refresh</Button>
+          </div>
+          {restrictions.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No account restrictions were found.</p>
+          ) : restrictions.map(restriction => (
+            <div key={restriction.id} className="space-y-3 rounded-lg border p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium capitalize">{restriction.type} restriction</p>
+                <span className="text-xs capitalize text-muted-foreground">{restriction.status}</span>
+              </div>
+              <p className="whitespace-pre-wrap text-sm text-muted-foreground">{restriction.reason}</p>
+              {restriction.appeal ? (
+                <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
+                  <p className="font-medium">Appeal {restriction.appeal.status}</p>
+                  <p className="whitespace-pre-wrap">{restriction.appeal.reason}</p>
+                  {restriction.appeal.decisionNote && (
+                    <p className="pt-1 text-muted-foreground">Review note: {restriction.appeal.decisionNote}</p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Submitted {new Date(restriction.appeal.submittedAt).toLocaleString()}
+                  </p>
+                </div>
+              ) : restriction.status === 'active' ? (
+                <div className="space-y-2">
+                  <label htmlFor={`restriction-appeal-${restriction.id}`} className="text-xs font-medium">
+                    Appeal explanation (20-2,000 characters)
+                  </label>
+                  <Textarea
+                    id={`restriction-appeal-${restriction.id}`}
+                    value={appealDrafts[restriction.id] ?? ''}
+                    onChange={event => setAppealDrafts(current => ({ ...current, [restriction.id]: event.target.value }))}
+                    minLength={20}
+                    maxLength={2000}
+                    rows={3}
+                    placeholder="Explain why you believe this restriction should be reviewed"
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={(appealDrafts[restriction.id]?.trim().length ?? 0) < 20 || submittingAppealId === restriction.id}
+                      onClick={() => void submitRestrictionAppeal(restriction)}
+                    >
+                      {submittingAppealId === restriction.id ? 'Submitting…' : 'Submit appeal'}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

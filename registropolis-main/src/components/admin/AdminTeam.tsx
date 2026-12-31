@@ -24,6 +24,7 @@ const AdminTeam: React.FC = () => {
   const { user: currentUser } = useAuth();
   const [staff, setStaff] = useState<AdminStaffMember[]>([]);
   const [roleSelections, setRoleSelections] = useState<Record<string, StaffRole>>({});
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [newRole, setNewRole] = useState<StaffRole | ''>('');
   const [isLoading, setIsLoading] = useState(true);
@@ -55,12 +56,19 @@ const AdminTeam: React.FC = () => {
 
   const grantAccess = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim() || !isStaffRole(newRole)) return;
+    if (!name.trim() || !email.trim() || !isStaffRole(newRole)) return;
 
     try {
       setIsSaving(true);
-      await adminAPI.grantStaffAccess(email.trim(), newRole);
-      toast.success(`Staff access granted to ${email.trim()}`);
+      const result = await adminAPI.grantStaffAccess(email.trim(), newRole, name.trim());
+      toast.success(
+        result.invitationSent
+          ? `Invitation sent to ${email.trim()}`
+          : result.setupPending
+            ? `Staff access prepared for ${email.trim()}; access will link when they sign in`
+            : `Staff access granted to ${email.trim()}`,
+      );
+      setName('');
       setEmail('');
       setNewRole('');
       await loadStaff();
@@ -169,7 +177,10 @@ const AdminTeam: React.FC = () => {
                       return (
                         <TableRow key={member.id}>
                           <TableCell>
-                            <div className="font-medium">{member.name || 'Staff member'}</div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-medium">{member.name || 'Staff member'}</span>
+                              {member.setupPending && <Badge variant="outline">Awaiting sign-in</Badge>}
+                            </div>
                             <div className="text-xs text-muted-foreground">{member.email || 'Email unavailable'}</div>
                           </TableCell>
                           <TableCell className="min-w-48 text-xs">{STAFF_ROLE_DETAILS[member.staffRole].department}</TableCell>
@@ -225,16 +236,20 @@ const AdminTeam: React.FC = () => {
         <div className="space-y-5">
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Assign staff access</CardTitle>
+              <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Invite or add staff</CardTitle>
               <p className="text-xs leading-relaxed text-[#778596]">
-                The teammate must already have a registered Buzzer account. This does not create an account or send an invitation.
+                Invite a new teammate by email or grant access to an existing Buzzer account. New staff profiles are created with their assigned role.
               </p>
             </CardHeader>
             <CardContent>
               <form className="space-y-3" onSubmit={event => void grantAccess(event)}>
                 <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Full name</span>
+                  <Input autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="Teammate name" />
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
                   <span>Account email</span>
-                  <Input type="email" autoComplete="off" required value={email} onChange={event => setEmail(event.target.value)} placeholder="name@company.com" />
+                  <Input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="name@company.com" />
                 </label>
                 <label className="block space-y-1.5 text-sm font-medium">
                   <span>Role and department</span>
@@ -253,8 +268,8 @@ const AdminTeam: React.FC = () => {
                     {STAFF_ROLE_DETAILS[newRole].responsibility}
                   </p>
                 )}
-                <Button type="submit" className="w-full" disabled={isSaving || !email.trim() || !isStaffRole(newRole)}>
-                  <ShieldCheck className="mr-2 h-4 w-4" /> Grant least-privilege access
+                <Button type="submit" className="w-full" disabled={isSaving || !name.trim() || !email.trim() || !isStaffRole(newRole)}>
+                  <ShieldCheck className="mr-2 h-4 w-4" /> Invite or grant staff access
                 </Button>
               </form>
             </CardContent>

@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { RefreshCw, Search, Ban, UserX, Clock } from 'lucide-react';
+import { RefreshCw, Search, Ban, UserX, Clock, Check, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -55,6 +55,7 @@ const AdminRestrictions: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
+  const [appealNotes, setAppealNotes] = useState<Record<string, string>>({});
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -113,6 +114,26 @@ const AdminRestrictions: React.FC = () => {
     }
   };
 
+  const reviewAppeal = async (restriction: UserRestriction, decision: 'granted' | 'denied') => {
+    const decisionNote = appealNotes[restriction.id]?.trim() ?? '';
+    if (decisionNote.length < 10) {
+      toast.error('Add a review note of at least 10 characters');
+      return;
+    }
+    try {
+      await userManagementService.reviewRestrictionAppeal(restriction.id, decision, decisionNote);
+      toast.success(decision === 'granted' ? 'Appeal granted; restriction lifted' : 'Appeal denied');
+      setAppealNotes(current => {
+        const next = { ...current };
+        delete next[restriction.id];
+        return next;
+      });
+      await fetchRestrictions();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not record the appeal decision');
+    }
+  };
+
   const onSubmit = async (values: RestrictionFormValues) => {
     try {
       const restriction = {
@@ -157,6 +178,7 @@ const AdminRestrictions: React.FC = () => {
     restriction.type.toLowerCase().includes(searchQuery.toLowerCase()) ||
     restriction.reason.toLowerCase().includes(searchQuery.toLowerCase())
   );
+  const pendingAppeals = filteredRestrictions.filter(restriction => restriction.appeal?.status === 'pending');
 
   if (isLoading) {
     return <AdminPage eyebrow="Trust & safety" title="Account restrictions"><AdminLoading label="Loading restrictions" /></AdminPage>;
@@ -290,6 +312,49 @@ const AdminRestrictions: React.FC = () => {
           </Dialog>
         </div>
       </div>
+
+      {pendingAppeals.length > 0 && (
+        <Card className="overflow-hidden border-[#E8D9B6]">
+          <CardHeader className="border-b border-[#F0E7D5] pb-3">
+            <CardTitle>Appeals awaiting review ({pendingAppeals.length})</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 pt-4">
+            {pendingAppeals.map(restriction => (
+              <article key={restriction.id} className="space-y-3 rounded-lg border border-[#E8EDF2] p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#34475A]">{restriction.userName || restriction.userId} · {restriction.type}</p>
+                  <span className="text-[11px] text-[#778596]">
+                    Submitted {new Date(restriction.appeal!.submittedAt).toLocaleString()}
+                  </span>
+                </div>
+                <p className="text-xs text-[#66798D]">Original decision: {restriction.reason}</p>
+                <div className="rounded-md bg-[#F8FAFB] p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#778596]">User explanation</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-[#34475A]">{restriction.appeal!.reason}</p>
+                </div>
+                <label className="block space-y-1 text-xs font-medium text-[#526273]">
+                  Decision note (required)
+                  <Textarea
+                    value={appealNotes[restriction.id] ?? ''}
+                    onChange={event => setAppealNotes(current => ({ ...current, [restriction.id]: event.target.value }))}
+                    maxLength={1000}
+                    rows={2}
+                    placeholder="Explain the outcome and any next steps"
+                  />
+                </label>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button type="button" variant="outline" disabled={(appealNotes[restriction.id]?.trim().length ?? 0) < 10} onClick={() => void reviewAppeal(restriction, 'denied')}>
+                    <X className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Deny appeal
+                  </Button>
+                  <Button type="button" disabled={(appealNotes[restriction.id]?.trim().length ?? 0) < 10} onClick={() => void reviewAppeal(restriction, 'granted')}>
+                    <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Grant and lift restriction
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-[#E8EDF2] pb-3">

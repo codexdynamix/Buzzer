@@ -13,7 +13,16 @@ import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
 import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
-import { buildAdminAccountPage, maskAdminAccountPii } from './adminCrmPolicy';
+import {
+  buildAdminAccountPage,
+  CRM_SEGMENTS,
+  getAdminAccountCategory,
+  maskAdminAccountPii,
+  normalizeCrmTags,
+  type CrmConsent,
+  type CrmSegment,
+} from './adminCrmPolicy';
+import { canChangeOrderStatus, isAllowedAnalyticsAction, isAllowedAnalyticsPage } from './adminOperationalPolicy';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,6 +31,22 @@ const app = express();
 const server = http.createServer(app);
 let socketServer: SocketIOServer | null = null;
 const businessAnalyticsLimits = new Map<string, { startedAt: number; count: number }>();
+const publicAnalyticsLimits = new Map<string, { startedAt: number; count: number }>();
+
+function isPublicAnalyticsRateLimited(key: string) {
+  const now = Date.now();
+  const current = publicAnalyticsLimits.get(key);
+  if (current && now - current.startedAt < 60_000) {
+    current.count += 1;
+    return current.count > 300;
+  }
+  if (publicAnalyticsLimits.size >= 5000) {
+    const oldest = publicAnalyticsLimits.keys().next();
+    if (!oldest.done) publicAnalyticsLimits.delete(oldest.value);
+  }
+  publicAnalyticsLimits.set(key, { startedAt: now, count: 1 });
+  return false;
+}
 
 const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000,http://localhost:3002,http://localhost:5000')
   .split(',')
@@ -60,6 +85,7 @@ type User = {
   role: string;
   staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
   staffTitle?: string;
+  staffSetupPending?: boolean;
   createdAt: string;
   deletedAt?: string;
   deletedBy?: string;
@@ -139,6 +165,11 @@ type SellerOrder = {
   status: 'new' | 'confirmed' | 'fulfilled' | 'cancelled';
   createdAt: string;
   updatedAt: string;
+  statusHistory?: Array<{
+    status: 'new' | 'confirmed' | 'fulfilled' | 'cancelled';
+    changedBy: string;
+    changedAt: string;
+  }>;
 };
 
 type Business = SeedBusiness & {
@@ -158,6 +189,40 @@ type Message = {
   timestamp: string;
   status: 'sent' | 'delivered' | 'read';
   replyTo?: { id: string; content: string; sender: string };
+};
+
+type CrmProfile = {
+  id: string;
+  userId: string;
+  segment: CrmSegment;
+  tags: string[];
+  assignedTo?: string;
+  marketingConsent: CrmConsent;
+  consentEvidence?: string;
+  consentUpdatedAt?: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+
+type CrmNote = {
+  id: string;
+  userId: string;
+  content: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+type CrmTask = {
+  id: string;
+  userId: string;
+  title: string;
+  description?: string;
+  dueAt: string;
+  assignedTo: string;
+  status: 'open' | 'completed' | 'canceled';
+  createdBy: string;
+  createdAt: string;
+  completedAt?: string;
 };
 
 type Group = {
@@ -205,6 +270,17 @@ type UserRestriction = {
   startDate?: Date;
   endDate?: Date;
   expiresAt?: Date;
+  liftedAt?: Date;
+  liftedBy?: string;
+  appeal?: {
+    id: string;
+    reason: string;
+    status: 'pending' | 'granted' | 'denied';
+    submittedAt: Date;
+    reviewedAt?: Date;
+    reviewedBy?: string;
+    decisionNote?: string;
+  };
 };
 
 type Story = {
@@ -271,6 +347,8 @@ type SupportTicket = {
   status: 'open' | 'in_progress' | 'resolved' | 'closed';
   createdAt: Date;
   updatedAt: Date;
+  assignedTo?: string;
+  resolution?: string;
   userWarned?: boolean;
   responses?: Array<{
     responseId: string;
@@ -528,6 +606,9 @@ let reelComments: RecordCollection<ReelCommentRecord>;
 let supportTickets: RecordCollection<SupportTicket>;
 let analytics: RecordCollection<AnalyticsRecord>;
 let verificationRequests: RecordCollection<VerificationRequest>;
+let crmProfiles: RecordCollection<CrmProfile>;
+let crmNotes: RecordCollection<CrmNote>;
+let crmTasks: RecordCollection<CrmTask>;
 let databaseProvider: 'supabase' | 'local' = 'local';
 
 const SEED_USERS: User[] = [
@@ -686,6 +767,9 @@ async function initializeDatabase() {
     supportTickets = new SupabaseCollection<SupportTicket>(supabaseAdmin, 'support_tickets');
     analytics = new SupabaseCollection<AnalyticsRecord>(supabaseAdmin, 'analytics');
     verificationRequests = new SupabaseCollection<VerificationRequest>(supabaseAdmin, 'verification_requests');
+    crmProfiles = new SupabaseCollection<CrmProfile>(supabaseAdmin, 'crm_profiles');
+    crmNotes = new SupabaseCollection<CrmNote>(supabaseAdmin, 'crm_notes');
+    crmTasks = new SupabaseCollection<CrmTask>(supabaseAdmin, 'crm_tasks');
 
     const defaultFeatureFlags: FeatureFlag[] = [
       { name: 'instant_chat', enabled: true, scope: 'global', lastModified: new Date(), modifiedBy: 'system' },
@@ -739,6 +823,9 @@ async function initializeDatabase() {
         supportTickets: (supportTickets as InMemoryCollection<SupportTicket>).docs,
         analytics: (analytics as InMemoryCollection<AnalyticsRecord>).docs,
         verificationRequests: (verificationRequests as InMemoryCollection<VerificationRequest>).docs,
+        crmProfiles: (crmProfiles as InMemoryCollection<CrmProfile>).docs,
+        crmNotes: (crmNotes as InMemoryCollection<CrmNote>).docs,
+        crmTasks: (crmTasks as InMemoryCollection<CrmTask>).docs,
       };
       fs.writeFileSync(DB_FILE_PATH, JSON.stringify(dump, null, 2), 'utf-8');
     } catch (e) {
@@ -799,6 +886,9 @@ async function initializeDatabase() {
     },
   ]);
   verificationRequests = new InMemoryCollection<VerificationRequest>(initialDump?.verificationRequests || []);
+  crmProfiles = new InMemoryCollection<CrmProfile>(initialDump?.crmProfiles || []);
+  crmNotes = new InMemoryCollection<CrmNote>(initialDump?.crmNotes || []);
+  crmTasks = new InMemoryCollection<CrmTask>(initialDump?.crmTasks || []);
 
   onDatabaseChange = saveToDisk;
   saveToDisk();
@@ -926,6 +1016,7 @@ async function getOrCreateAuthProfile(authUser: {
         ...profileById,
         id: authUser.id,
         authUserId: authUser.id,
+        staffSetupPending: false,
         email: email ?? profileById.email,
         name: profileByEmail.name || profileById.name,
         role: profileByEmail.role === 'admin' ? 'admin' : profileById.role,
@@ -939,9 +1030,10 @@ async function getOrCreateAuthProfile(authUser: {
       await users.deleteOne({ id: profileByEmail.id });
       return linkedProfile;
     }
-    if (profileById.authUserId !== authUser.id) {
-      await users.updateOne({ id: authUser.id }, { $set: { authUserId: authUser.id } });
-      return { ...profileById, authUserId: authUser.id };
+    if (profileById.authUserId !== authUser.id || profileById.staffSetupPending) {
+      const updates = { authUserId: authUser.id, staffSetupPending: false };
+      await users.updateOne({ id: authUser.id }, { $set: updates });
+      return { ...profileById, ...updates };
     }
     return profileById;
   }
@@ -952,12 +1044,20 @@ async function getOrCreateAuthProfile(authUser: {
       id: authUser.id,
       authUserId: authUser.id,
       email: email ?? profileByEmail.email,
+      staffSetupPending: false,
     };
     if (databaseProvider === 'supabase') {
       await users.insertOne(linkedProfile);
       await users.deleteOne({ id: profileByEmail.id });
     } else {
-      await users.updateOne({ id: profileByEmail.id }, { $set: { id: authUser.id, email } });
+      await users.updateOne({ id: profileByEmail.id }, {
+        $set: {
+          id: authUser.id,
+          authUserId: authUser.id,
+          email,
+          staffSetupPending: false,
+        },
+      });
     }
     return linkedProfile;
   }
@@ -979,6 +1079,15 @@ async function getOrCreateAuthProfile(authUser: {
 
 function uid() {
   return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+}
+
+function uniqueStringIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const ids = new Set<string>();
+  for (const id of value) {
+    if (typeof id === 'string') ids.add(id);
+  }
+  return [...ids];
 }
 
 function listingDataForOwner(section: string, data: Record<string, any>, id: string, ownerName: string) {
@@ -1086,16 +1195,16 @@ async function adminMiddleware(req: any, res: any, next: any) {
 
 type AdminStaffRole = 'superadmin' | 'operations' | 'moderator' | 'support';
 type AdminPermission =
-  | 'overview:read' | 'users:read' | 'users:write' | 'users:ban' | 'users:pii'
+  | 'overview:read' | 'users:read' | 'users:write' | 'users:crm' | 'users:outreach' | 'users:ban' | 'users:pii'
   | 'listings:review' | 'listings:delete' | 'verification:review' | 'ads:manage'
   | 'ads:pricing' | 'support:reply' | 'support:escalate' | 'system:flags'
   | 'system:audit_logs' | 'system:export' | 'messaging:audit' | 'staff:manage';
 
 const STAFF_PERMISSIONS: Record<AdminStaffRole, ReadonlySet<AdminPermission>> = {
-  superadmin: new Set(['overview:read', 'users:read', 'users:write', 'users:ban', 'users:pii', 'listings:review', 'listings:delete', 'verification:review', 'ads:manage', 'ads:pricing', 'support:reply', 'support:escalate', 'system:flags', 'system:audit_logs', 'system:export', 'messaging:audit', 'staff:manage']),
-  operations: new Set(['overview:read', 'users:read', 'ads:manage', 'ads:pricing', 'system:export']),
+  superadmin: new Set(['overview:read', 'users:read', 'users:write', 'users:crm', 'users:outreach', 'users:ban', 'users:pii', 'listings:review', 'listings:delete', 'verification:review', 'ads:manage', 'ads:pricing', 'support:reply', 'support:escalate', 'system:flags', 'system:audit_logs', 'system:export', 'messaging:audit', 'staff:manage']),
+  operations: new Set(['overview:read', 'users:read', 'users:crm', 'users:outreach', 'ads:manage', 'ads:pricing', 'system:export']),
   moderator: new Set(['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review']),
-  support: new Set(['overview:read', 'users:read', 'support:reply', 'support:escalate']),
+  support: new Set(['overview:read', 'users:read', 'users:crm', 'support:reply', 'support:escalate']),
 } as const;
 
 function requirePermission(permission: AdminPermission) {
@@ -1105,6 +1214,62 @@ function requirePermission(permission: AdminPermission) {
       return res.status(403).json({ message: `Permission required: ${permission}` });
     }
     next();
+  };
+}
+
+function defaultCrmProfile(userId: string, updatedBy = 'system'): CrmProfile {
+  const now = new Date().toISOString();
+  return {
+    id: userId,
+    userId,
+    segment: 'unassigned',
+    tags: [],
+    marketingConsent: 'unknown',
+    updatedAt: now,
+    updatedBy,
+  };
+}
+
+async function getOrCreateCrmProfile(userId: string, updatedBy: string) {
+  const existing = await crmProfiles.findOne({ userId });
+  if (existing) return existing;
+  const profile = defaultCrmProfile(userId, updatedBy);
+  await crmProfiles.insertOne(profile);
+  return profile;
+}
+
+async function getCrmStaffOptions() {
+  const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+  const staff = await users.find().toArray();
+  return staff
+    .filter(user => !user.deletedAt && ((user.role === 'admin' && validRoles.includes(user.staffRole as AdminStaffRole)) || user.role === 'moderator'))
+    .map(user => ({
+      id: user.id,
+      name: user.name || user.email || 'Staff member',
+      staffRole: user.staffRole ?? 'moderator',
+    }));
+}
+
+async function getAccountDirectoryContext() {
+  const [allUsers, sellerListings, sellerBusinesses, sellerOrdersForDirectory, sellerReels, profiles] = await Promise.all([
+    users.find().sort({ createdAt: -1 }).toArray(),
+    listings.find().toArray(),
+    businesses.find().toArray(),
+    sellerOrders.find().toArray(),
+    reels.find().toArray(),
+    crmProfiles.find().toArray(),
+  ]);
+  const sellerIds = new Set([
+    ...sellerListings.map(listing => listing.userId),
+    ...sellerBusinesses.map(business => business.ownerId),
+    ...sellerOrdersForDirectory.map(order => order.sellerId),
+    ...sellerReels.flatMap(reel => [reel.ownerId, reel.sellerId]),
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+  return {
+    allUsers,
+    sellerIds,
+    profilesByUser: new Map(profiles.map(profile => [profile.userId, profile])),
+    sellerOrdersForDirectory,
   };
 }
 
@@ -1471,6 +1636,22 @@ app.get('/api/orders/mine', authMiddleware, async (req: any, res) => {
   }
 });
 
+app.get('/api/orders/buyer', authMiddleware, async (req: any, res) => {
+  try {
+    const orders = await sellerOrders.find({ buyerId: req.user.userId }).sort({ updatedAt: -1 }).limit(200).toArray();
+    const sellerIds = [...new Set(orders.map(order => order.sellerId))];
+    const sellers = await users.find({ id: { $in: sellerIds } }, { projection: { id: 1, name: 1 } }).toArray();
+    const sellerNames = new Map(sellers.map(seller => [seller.id, seller.name]));
+    res.json({
+      success: true,
+      orders: orders.map(order => ({ ...order, sellerName: sellerNames.get(order.sellerId) ?? 'Seller' })),
+    });
+  } catch (error) {
+    console.error('Buyer order lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load your orders' });
+  }
+});
+
 app.post('/api/orders', authMiddleware, async (req: any, res) => {
   try {
     const { listingId, buyerId, price } = req.body;
@@ -1506,6 +1687,7 @@ app.post('/api/orders', authMiddleware, async (req: any, res) => {
       status: 'new',
       createdAt: now,
       updatedAt: now,
+      statusHistory: [{ status: 'new', changedBy: req.user.userId, changedAt: now }],
     };
     await sellerOrders.insertOne(order);
     res.status(201).json({ success: true, order });
@@ -1519,20 +1701,29 @@ app.patch('/api/orders/:id/status', authMiddleware, async (req: any, res) => {
   try {
     const order = await sellerOrders.findOne({ id: req.params.id });
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
-    if (order.sellerId !== req.user.userId) return res.status(403).json({ success: false, message: 'Not your order' });
+    const isSeller = order.sellerId === req.user.userId;
+    const isBuyer = order.buyerId === req.user.userId;
+    if (!isSeller && !isBuyer) return res.status(403).json({ success: false, message: 'You do not have access to this order' });
 
     const nextStatus = req.body.status;
-    const transitions: Record<SellerOrder['status'], SellerOrder['status'][]> = {
-      new: ['confirmed', 'cancelled'],
-      confirmed: ['fulfilled', 'cancelled'],
-      fulfilled: [],
-      cancelled: [],
-    };
-    if (!Object.hasOwn(transitions, nextStatus) || !transitions[order.status].includes(nextStatus)) {
+    const validStatuses = ['new', 'confirmed', 'fulfilled', 'cancelled'];
+    if (typeof nextStatus !== 'string' || !validStatuses.includes(nextStatus) ||
+        !canChangeOrderStatus(order.status, nextStatus as SellerOrder['status'], isSeller ? 'seller' : 'buyer')) {
       return res.status(409).json({ success: false, message: 'That order status transition is not allowed' });
     }
-    await sellerOrders.updateOne({ id: order.id }, { $set: { status: nextStatus, updatedAt: new Date().toISOString() } });
-    res.json({ success: true, order: { ...order, status: nextStatus, updatedAt: new Date().toISOString() } });
+    const status = nextStatus as SellerOrder['status'];
+    const updatedAt = new Date().toISOString();
+    const updatedOrder: SellerOrder = {
+      ...order,
+      status,
+      updatedAt,
+      statusHistory: [
+        ...(order.statusHistory ?? [{ status: 'new', changedBy: order.sellerId, changedAt: order.createdAt }]),
+        { status, changedBy: req.user.userId, changedAt: updatedAt },
+      ],
+    };
+    await sellerOrders.updateOne({ id: order.id }, { $set: updatedOrder });
+    res.json({ success: true, order: updatedOrder });
   } catch (error) {
     console.error('Seller order status update failed:', error);
     res.status(500).json({ success: false, message: 'Could not update seller order' });
@@ -1838,6 +2029,50 @@ app.get('/api/jobs/:listingId/applications', authMiddleware, async (req: any, re
 });
 
 // ── Contacts ──────────────────────────────────────────────────
+
+app.get('/api/account/marketing-consent', authMiddleware, async (req: any, res) => {
+  try {
+    const profile = await crmProfiles.findOne({ userId: req.user.userId });
+    res.json({
+      success: true,
+      consent: profile?.marketingConsent ?? 'unknown',
+      updatedAt: profile?.consentUpdatedAt ?? null,
+    });
+  } catch (error) {
+    console.error('Marketing consent lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load communication preferences' });
+  }
+});
+
+app.put('/api/account/marketing-consent', authMiddleware, async (req: any, res) => {
+  try {
+    if (typeof req.body.optedIn !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Choose whether to receive optional product updates' });
+    }
+    const now = new Date().toISOString();
+    const profile = await getOrCreateCrmProfile(req.user.userId, req.user.userId);
+    const consent: CrmConsent = req.body.optedIn ? 'opted-in' : 'opted-out';
+    const evidence = 'Self-service preference in Privacy Settings';
+    await crmProfiles.updateOne({ id: profile.id }, { $set: {
+      marketingConsent: consent,
+      consentEvidence: evidence,
+      consentUpdatedAt: now,
+      updatedAt: now,
+      updatedBy: req.user.userId,
+    } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: `marketing_consent_${consent}`,
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { userId: req.user.userId, source: 'self-service' },
+    });
+    res.json({ success: true, consent, updatedAt: now });
+  } catch (error) {
+    console.error('Marketing consent update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update communication preferences' });
+  }
+});
 
 app.get('/api/contacts', authMiddleware, async (req: any, res) => {
   try {
@@ -2397,16 +2632,32 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
+app.get('/api/support/staff', adminMiddleware, requirePermission('support:reply'), async (_req, res) => {
+  try {
+    res.json({ success: true, staff: await getCrmStaffOptions() });
+  } catch (error) {
+    console.error('Support staff lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load support staff' });
+  }
+});
+
 app.post('/api/support/tickets', authMiddleware, async (req: any, res) => {
   try {
     const { subject, description, priority, category } = req.body;
-    if (!subject || !description) return res.status(400).json({ message: 'subject and description are required' });
+    const validPriorities = ['low', 'medium', 'high', 'urgent'];
+    const validCategories = ['general', 'technical', 'billing', 'report', 'complaint', 'feature_request'];
+    if (typeof subject !== 'string' || subject.trim().length < 3 || subject.trim().length > 160 ||
+        typeof description !== 'string' || description.trim().length < 5 || description.trim().length > 8000 ||
+        (priority !== undefined && !validPriorities.includes(priority)) ||
+        (category !== undefined && !validCategories.includes(category))) {
+      return res.status(400).json({ success: false, message: 'Provide a subject of 3–160 characters, a description of 5–8,000 characters, and valid priority/category values' });
+    }
     const now = new Date();
     const ticket: SupportTicket = {
       ticketId: uid(),
       userId: req.user.userId,
-      subject,
-      description,
+      subject: subject.trim(),
+      description: description.trim(),
       priority: priority || 'medium',
       category: category || 'general',
       status: 'open',
@@ -2449,6 +2700,7 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
 
     const allowedStatuses = ['open', 'in_progress', 'resolved', 'closed'];
     const updates: Record<string, unknown> = { updatedAt: new Date() };
+    const unset: Record<string, string> = {};
     if (req.body.status !== undefined) {
       if (!allowedStatuses.includes(req.body.status)) {
         return res.status(400).json({ success: false, message: 'Invalid support ticket status' });
@@ -2456,10 +2708,20 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
       updates.status = req.body.status;
     }
     if (req.body.assignedTo !== undefined) {
-      if (typeof req.body.assignedTo !== 'string') {
-        return res.status(400).json({ success: false, message: 'Assigned staff ID must be a string' });
+      if (req.body.assignedTo !== null && typeof req.body.assignedTo !== 'string') {
+        return res.status(400).json({ success: false, message: 'Choose a valid support staff member' });
       }
-      updates.assignedTo = req.body.assignedTo;
+      if (typeof req.body.assignedTo === 'string' && req.body.assignedTo.trim()) {
+        const owner = await users.findOne({ id: req.body.assignedTo.trim() });
+        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+        if (!owner || owner.deletedAt ||
+            !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
+          return res.status(400).json({ success: false, message: 'Assign the ticket to an active staff member' });
+        }
+        updates.assignedTo = owner.id;
+      } else {
+        unset.assignedTo = '';
+      }
     }
     if (req.body.resolution !== undefined) {
       if (typeof req.body.resolution !== 'string') {
@@ -2473,19 +2735,29 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
       }
       updates.userWarned = req.body.userWarned;
     }
-    if (Object.keys(updates).length === 1) {
+    if (Object.keys(updates).length === 1 && !Object.keys(unset).length) {
       return res.status(400).json({ success: false, message: 'No support ticket updates provided' });
     }
 
-    await supportTickets.updateOne({ ticketId: req.params.id }, { $set: updates });
+    await supportTickets.updateOne({ ticketId: req.params.id }, {
+      $set: updates,
+      ...(Object.keys(unset).length ? { $unset: unset } : {}),
+    });
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_support_ticket',
       performedBy: req.user.userId,
       timestamp: new Date(),
-      details: { ticketId: req.params.id, updates },
+      details: { ticketId: req.params.id, updates, unassigned: Object.keys(unset).length > 0 },
     });
-    res.json({ success: true, ticket: { ...ticket, ...updates } });
+    res.json({
+      success: true,
+      ticket: {
+        ...ticket,
+        ...updates,
+        ...(Object.keys(unset).length ? { assignedTo: undefined } : {}),
+      },
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -2727,9 +2999,43 @@ app.get('/api/admin/crm/overview', adminMiddleware, requirePermission('overview:
       businesses.countDocuments({ isSponsored: true }),
       adminLogs.countDocuments(),
     ]);
+    const now = Date.now();
+    const [activeTickets, openTasks, dailyUsage] = await Promise.all([
+      supportTickets.find({ status: { $in: ['open', 'in_progress'] } }).toArray(),
+      crmTasks.find({ status: 'open' }).toArray(),
+      analytics.find().sort({ date: -1 }).limit(14).toArray(),
+    ]);
+    const ticketAges = activeTickets
+      .map(ticket => now - new Date(ticket.createdAt).getTime())
+      .filter(age => Number.isFinite(age) && age >= 0);
+    const orderedUsage = dailyUsage.reverse().map(record => ({
+      date: record.date,
+      pageViews: Object.values(record.pageViews ?? {}).reduce((sum, count) => sum + (Number(count) || 0), 0),
+      actions: Object.values(record.userActions ?? {}).reduce((sum, count) => sum + (Number(count) || 0), 0),
+    }));
     res.json({
       success: true,
-      kpis: { totalUsers, activeListings, pendingModeration, pendingVerifications, openTickets, sponsoredBusinesses, totalAuditLogs, uptime: 'Available', engine: 'Supabase Postgres' },
+      kpis: {
+        totalUsers,
+        activeListings,
+        pendingModeration,
+        pendingVerifications,
+        openTickets,
+        sponsoredBusinesses,
+        totalAuditLogs,
+        ticketsAging24h: ticketAges.filter(age => age >= 24 * 60 * 60 * 1000).length,
+        ticketsAging72h: ticketAges.filter(age => age >= 72 * 60 * 60 * 1000).length,
+        overdueFollowUps: openTasks.filter(task => Date.parse(task.dueAt) < now).length,
+        health: {
+          status: process.env.NODE_ENV === 'production' && !supabaseAdmin ? 'degraded' : 'healthy',
+          database: databaseProvider,
+          authConfigured: Boolean(supabaseAdmin),
+          sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
+          uptimeSeconds: Math.floor(process.uptime()),
+          checkedAt: new Date().toISOString(),
+        },
+        dailyUsage: orderedUsage,
+      },
     });
   } catch (error) {
     console.error('CRM overview lookup failed:', error);
@@ -3021,18 +3327,44 @@ app.get('/api/admin/users/:id/timeline', adminMiddleware, requirePermission('use
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ success: false, message: 'User not found' });
-    const [userListings, restrictions, tickets, verifications, logs] = await Promise.all([
+    const [userListings, restrictions, tickets, verifications, logs, buyerOrders, sellerOrdersForUser, interactions, sentMessages, receivedMessages] = await Promise.all([
       listings.find({ userId: req.params.id }).toArray(),
       userRestrictions.find({ userId: req.params.id }).toArray(),
       supportTickets.find({ userId: req.params.id }).toArray(),
       verificationRequests.find({ userId: req.params.id }).toArray(),
       adminLogs.find().toArray(),
+      sellerOrders.find({ buyerId: req.params.id }).toArray(),
+      sellerOrders.find({ sellerId: req.params.id }).toArray(),
+      listingInteractions.find({ actorId: req.params.id }).toArray(),
+      messages.find({ senderId: req.params.id }).toArray(),
+      messages.find({ recipientId: req.params.id }).toArray(),
     ]);
     const allTimeline = [
       ...userListings.map(listing => ({ id: `listing-${listing.id}`, type: 'listing', timestamp: listing.createdAt, summary: `Listing created: ${listing.data?.title || listing.data?.name || listing.section}`, status: listing.status })),
       ...restrictions.map(restriction => ({ id: `restriction-${restriction.id}`, type: 'restriction', timestamp: restriction.createdAt, summary: `${restriction.type} restriction: ${restriction.reason}`, status: restriction.status })),
       ...tickets.map(ticket => ({ id: `ticket-${ticket.ticketId}`, type: 'support', timestamp: ticket.createdAt, summary: `Support ticket: ${ticket.subject}`, status: ticket.status })),
       ...verifications.map(request => ({ id: `verification-${request.id}`, type: 'verification', timestamp: request.submittedAt, summary: `Verification submitted: ${request.badgeTitle}`, status: request.status })),
+      ...[...buyerOrders, ...sellerOrdersForUser].map(order => ({
+        id: `order-${order.id}`,
+        type: 'marketplace order',
+        timestamp: order.updatedAt || order.createdAt,
+        summary: `${order.buyerId === req.params.id ? 'Purchased' : 'Sold'}: ${order.listingTitle}`,
+        status: order.status,
+      })),
+      ...interactions.filter(item => item.type === 'inquiry').map(item => ({
+        id: `inquiry-${item.id}`,
+        type: 'marketplace inquiry',
+        timestamp: item.createdAt,
+        summary: 'Contacted a seller about a listing',
+        status: 'recorded',
+      })),
+      ...[...sentMessages, ...receivedMessages].map(message => ({
+        id: `message-${message.id}`,
+        type: message.senderId === req.params.id ? 'message sent' : 'message received',
+        timestamp: message.timestamp,
+        summary: message.senderId === req.params.id ? 'Sent an in-app message' : 'Received an in-app message',
+        status: message.status,
+      })),
       ...logs.filter(log => log.details?.userId === req.params.id || log.details?.targetUserId === req.params.id)
         .map(log => ({ id: `audit-${log.id}`, type: 'staff action', timestamp: log.timestamp, summary: log.action, status: 'recorded' })),
     ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
@@ -3160,7 +3492,14 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
     const staff = [
       ...adminUsers.flatMap(user => {
         if (!user.staffRole || !validStaffRoles.includes(user.staffRole)) return [];
-        return [{ id: user.id, name: user.name, email: user.email, staffRole: user.staffRole, createdAt: user.createdAt }];
+        return [{
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          staffRole: user.staffRole,
+          createdAt: user.createdAt,
+          setupPending: Boolean(user.staffSetupPending),
+        }];
       }),
       ...legacyModerators.map(user => ({
         id: user.id,
@@ -3174,33 +3513,608 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
+app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm'), async (_req, res) => {
+  try {
+    const [context, profiles, tasks, interactions, recentMessages, orders, recentListings, tickets, staff] = await Promise.all([
+      getAccountDirectoryContext(),
+      crmProfiles.find().toArray(),
+      crmTasks.find().toArray(),
+      listingInteractions.find().toArray(),
+      messages.find().toArray(),
+      sellerOrders.find().toArray(),
+      listings.find().toArray(),
+      supportTickets.find().toArray(),
+      getCrmStaffOptions(),
+    ]);
+    const now = Date.now();
+    const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+    const activeIds = new Set<string>();
+    for (const interaction of interactions) {
+      if (Date.parse(interaction.createdAt) >= thirtyDaysAgo) activeIds.add(interaction.actorId);
+    }
+    for (const message of recentMessages) {
+      if (Date.parse(message.timestamp) < thirtyDaysAgo) continue;
+      activeIds.add(message.senderId);
+      if (message.recipientId) activeIds.add(message.recipientId);
+    }
+    for (const order of orders) {
+      if (Date.parse(order.updatedAt || order.createdAt) < thirtyDaysAgo) continue;
+      activeIds.add(order.buyerId);
+      activeIds.add(order.sellerId);
+    }
+    for (const listing of recentListings) {
+      if (Date.parse(listing.createdAt) >= thirtyDaysAgo) activeIds.add(listing.userId);
+    }
+    for (const ticket of tickets) {
+      if (Date.parse(String(ticket.updatedAt ?? ticket.createdAt)) >= thirtyDaysAgo) activeIds.add(ticket.userId);
+    }
+    const customerIds = new Set(context.allUsers
+      .filter(user => ['customers', 'sellers'].includes(getAdminAccountCategory(user, context.sellerIds)))
+      .map(user => user.id));
+    const crmAccounts = context.allUsers.filter(user =>
+      ['customers', 'sellers'].includes(getAdminAccountCategory(user, context.sellerIds)),
+    );
+    const segmentCounts = Object.fromEntries(CRM_SEGMENTS.map(segment => [
+      segment,
+      crmAccounts.filter(user => (context.profilesByUser.get(user.id)?.segment ?? 'unassigned') === segment).length,
+    ]));
+    const activeOrders = orders.filter(order => order.status !== 'cancelled');
+    const ordersByBuyer = new Map<string, number>();
+    for (const order of activeOrders) ordersByBuyer.set(order.buyerId, (ordersByBuyer.get(order.buyerId) ?? 0) + 1);
+    const inquiryUsers = new Set(interactions.filter(item => item.type === 'inquiry').map(item => item.actorId));
+    const buyersWithInquiry = [...inquiryUsers].filter(id => (ordersByBuyer.get(id) ?? 0) > 0).length;
+    const cohortStart = new Date();
+    cohortStart.setDate(1);
+    cohortStart.setHours(0, 0, 0, 0);
+    cohortStart.setMonth(cohortStart.getMonth() - 5);
+    const monthlyRegistrations = Array.from({ length: 6 }, (_, index) => {
+      const monthDate = new Date(cohortStart.getFullYear(), cohortStart.getMonth() + index, 1);
+      const monthKey = monthDate.toISOString().slice(0, 7);
+      const nextMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1).getTime();
+      return {
+        month: monthKey,
+        count: context.allUsers.filter(user => {
+          const createdAt = Date.parse(user.createdAt);
+          return createdAt >= monthDate.getTime() && createdAt < nextMonth;
+        }).length,
+      };
+    });
+    const openTasks = tasks.filter(task => task.status === 'open');
+    res.json({
+      success: true,
+      insights: {
+        newAccounts30d: context.allUsers.filter(user => Date.parse(user.createdAt) >= thirtyDaysAgo).length,
+        activeAccounts30d: [...activeIds].filter(id => customerIds.has(id)).length,
+        repeatBuyers: [...ordersByBuyer.values()].filter(count => count > 1).length,
+        inquiryToOrderRate: inquiryUsers.size ? Math.round((buyersWithInquiry / inquiryUsers.size) * 100) : null,
+        openFollowUps: openTasks.length,
+        overdueFollowUps: openTasks.filter(task => Date.parse(task.dueAt) < now).length,
+        optedInAccounts: profiles.filter(profile =>
+          profile.marketingConsent === 'opted-in' && Boolean(profile.consentEvidence?.trim()),
+        ).length,
+        segmentCounts,
+        monthlyRegistrations,
+      },
+      staff,
+    });
+  } catch (error) {
+    console.error('CRM insights lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load CRM insights' });
+  }
+});
+
 app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
-    const [allUsers, sellerListings, sellerBusinesses, sellerOrdersForDirectory, sellerReels] = await Promise.all([
-      users.find().sort({ createdAt: -1 }).toArray(),
-      listings.find().toArray(),
-      businesses.find().toArray(),
-      sellerOrders.find().toArray(),
-      reels.find().toArray(),
-    ]);
-    const sellerIds = new Set([
-      ...sellerListings.map(listing => listing.userId),
-      ...sellerBusinesses.map(business => business.ownerId),
-      ...sellerOrdersForDirectory.map(order => order.sellerId),
-      ...sellerReels.flatMap(reel => [reel.ownerId, reel.sellerId]),
-    ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+    const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
+    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    const mayViewCrm = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:crm');
+    const includePii = req.query.includePii === 'true';
+    if (includePii && !mayViewPii) {
+      return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
+    }
+    if (!mayViewCrm && ['segment', 'tag', 'assignedTo', 'joinedFrom', 'joinedTo'].some(key => req.query[key])) {
+      return res.status(403).json({ success: false, message: 'Permission required: users:crm' });
+    }
+    const page = buildAdminAccountPage(
+      allUsers,
+      req.query,
+      sellerIds,
+      mayViewCrm ? profilesByUser : new Map<string, CrmProfile>(),
+    );
+    res.json({
+      success: true,
+      ...page,
+      data: page.data.map(user => ({
+        ...maskAdminAccountPii(safeUser(user), includePii),
+        ...(mayViewCrm ? { crmProfile: (() => {
+          const profile = profilesByUser.get(user.id);
+          return {
+            segment: profile?.segment ?? 'unassigned',
+            tags: profile?.tags ?? [],
+            assignedTo: profile?.assignedTo,
+            marketingConsent: profile?.marketingConsent ?? 'unknown',
+          };
+        })() } : {}),
+      })),
+    });
+  } catch (err: any) { res.status(500).json({ message: err.message }); }
+});
+
+app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:export'), requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
     const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
     }
-    const page = buildAdminAccountPage(allUsers, req.query, sellerIds);
+    const result = buildAdminAccountPage(allUsers, req.query, sellerIds, profilesByUser, true);
+    if (result.filteredTotal > 10000) {
+      return res.status(413).json({ success: false, message: 'Narrow the filters to export 10,000 accounts or fewer' });
+    }
+    const staff = await getCrmStaffOptions();
+    const staffNames = new Map(staff.map(member => [member.id, member.name]));
+    const csvCell = (value: unknown) => {
+      let text = value == null ? '' : String(value);
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const rows = [
+      ['Account ID', 'Name', 'Email', 'Phone', 'Role', 'Segment', 'Tags', 'Assigned staff', 'Marketing consent', 'Joined'],
+      ...result.data.map(account => {
+        const profile = profilesByUser.get(account.id);
+        const visible = maskAdminAccountPii(safeUser(account), includePii);
+        return [
+          visible.id,
+          visible.name,
+          visible.email,
+          visible.phoneNumber,
+          visible.staffRole ?? visible.role,
+          profile?.segment ?? 'unassigned',
+          (profile?.tags ?? []).join(', '),
+          profile?.assignedTo ? staffNames.get(profile.assignedTo) ?? 'Former staff member' : '',
+          profile?.marketingConsent ?? 'unknown',
+          visible.createdAt,
+        ];
+      }),
+    ];
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'export_crm_accounts',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { accountCount: result.filteredTotal, includePii, filters: {
+        filter: req.query.filter,
+        segment: req.query.segment,
+        tag: req.query.tag,
+        assignedTo: req.query.assignedTo,
+        joinedFrom: req.query.joinedFrom,
+        joinedTo: req.query.joinedTo,
+      } },
+    });
+    const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="buzzer-accounts-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(`\uFEFF${csv}`);
+  } catch (error) {
+    console.error('CRM account export failed:', error);
+    res.status(500).json({ success: false, message: 'Could not export CRM accounts' });
+  }
+});
+
+app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const includePii = req.query.includePii === 'true';
+    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    if (includePii && !mayViewPii) {
+      return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
+    }
+    const [existingProfile, notes, tasks, accountListings, buyerOrders, sellerOrdersForAccount, interactions, tickets, restrictions, staff] = await Promise.all([
+      crmProfiles.findOne({ userId: target.id }),
+      crmNotes.find({ userId: target.id }).sort({ createdAt: -1 }).limit(100).toArray(),
+      crmTasks.find({ userId: target.id }).sort({ dueAt: 1 }).toArray(),
+      listings.find({ userId: target.id }).toArray(),
+      sellerOrders.find({ buyerId: target.id }).toArray(),
+      sellerOrders.find({ sellerId: target.id }).toArray(),
+      listingInteractions.find({ actorId: target.id }).toArray(),
+      supportTickets.find({ userId: target.id }).toArray(),
+      userRestrictions.find({ userId: target.id }).toArray(),
+      getCrmStaffOptions(),
+    ]);
+    const profile: CrmProfile = {
+      ...defaultCrmProfile(target.id),
+      ...existingProfile,
+      segment: existingProfile?.segment ?? 'unassigned',
+      tags: existingProfile?.tags ?? [],
+      marketingConsent: existingProfile?.marketingConsent ?? 'unknown',
+    };
+    const staffNames = new Map(staff.map(member => [member.id, member.name]));
+    const notesWithAuthors = await Promise.all(notes.map(async note => ({
+      ...note,
+      createdByName: staffNames.get(note.createdBy) ?? (await users.findOne({ id: note.createdBy }))?.name ?? 'Former staff member',
+    })));
     res.json({
       success: true,
-      ...page,
-      data: page.data.map(user => maskAdminAccountPii(safeUser(user), includePii)),
+      account: maskAdminAccountPii(safeUser(target), includePii),
+      profile,
+      notes: notesWithAuthors,
+      tasks: tasks.map(task => ({
+        ...task,
+        assignedToName: staffNames.get(task.assignedTo) ?? 'Former staff member',
+      })),
+      staff,
+      summary: {
+        listings: accountListings.length,
+        buyerOrders: buyerOrders.length,
+        sellerOrders: sellerOrdersForAccount.length,
+        marketplaceInteractions: interactions.length,
+        supportTickets: tickets.length,
+        activeRestrictions: restrictions.filter(item => item.status === 'active').length,
+      },
     });
-  } catch (err: any) { res.status(500).json({ message: err.message }); }
+  } catch (error) {
+    console.error('CRM account profile lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load CRM account profile' });
+  }
+});
+
+app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const body = req.body as Record<string, unknown>;
+    const update: Partial<CrmProfile> = {};
+    if (Object.hasOwn(body, 'segment')) {
+      if (typeof body.segment !== 'string' || !CRM_SEGMENTS.includes(body.segment as CrmSegment)) {
+        return res.status(400).json({ success: false, message: 'Choose a valid customer segment' });
+      }
+      update.segment = body.segment as CrmSegment;
+    }
+    if (Object.hasOwn(body, 'tags')) {
+      const tags = normalizeCrmTags(body.tags);
+      if (!tags) return res.status(400).json({ success: false, message: 'Use up to 12 text tags, each no longer than 32 characters' });
+      update.tags = tags;
+    }
+    if (Object.hasOwn(body, 'assignedTo')) {
+      if (body.assignedTo === null || body.assignedTo === '') {
+        update.assignedTo = undefined;
+      } else if (typeof body.assignedTo === 'string') {
+        const staff = await users.findOne({ id: body.assignedTo });
+        const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+        if (!staff || !((staff.role === 'admin' && validRoles.includes(staff.staffRole as AdminStaffRole)) || staff.role === 'moderator')) {
+          return res.status(400).json({ success: false, message: 'Assign the account to an active staff member' });
+        }
+        update.assignedTo = staff.id;
+      } else {
+        return res.status(400).json({ success: false, message: 'Choose a valid account owner' });
+      }
+    }
+    if (Object.hasOwn(body, 'marketingConsent')) {
+      if (!['unknown', 'opted-in', 'opted-out'].includes(String(body.marketingConsent))) {
+        return res.status(400).json({ success: false, message: 'Choose a valid communication preference' });
+      }
+      update.marketingConsent = body.marketingConsent as CrmConsent;
+      const evidence = typeof body.consentEvidence === 'string' ? body.consentEvidence.trim().slice(0, 500) : '';
+      if (update.marketingConsent === 'opted-in' && evidence.length < 3) {
+        return res.status(400).json({ success: false, message: 'Record where documented opt-in consent was obtained' });
+      }
+      update.consentEvidence = update.marketingConsent === 'unknown' ? undefined : evidence;
+      update.consentUpdatedAt = new Date().toISOString();
+    } else if (Object.hasOwn(body, 'consentEvidence')) {
+      return res.status(400).json({ success: false, message: 'Communication preference must be updated with its consent evidence' });
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({ success: false, message: 'No valid CRM profile fields were provided' });
+    }
+    const previous = await getOrCreateCrmProfile(target.id, req.user.userId);
+    const now = new Date().toISOString();
+    const next: CrmProfile = {
+      ...previous,
+      ...update,
+      id: target.id,
+      userId: target.id,
+      updatedAt: now,
+      updatedBy: req.user.userId,
+    };
+    if (Object.hasOwn(body, 'marketingConsent') && next.marketingConsent !== 'opted-in') {
+      next.consentEvidence = update.consentEvidence;
+    }
+    const profileSet = Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined));
+    const profileUnset = {
+      ...(Object.hasOwn(body, 'assignedTo') && update.assignedTo === undefined ? { assignedTo: '' } : {}),
+      ...(Object.hasOwn(body, 'marketingConsent') && update.consentEvidence === undefined ? { consentEvidence: '' } : {}),
+    };
+    await crmProfiles.updateOne({ id: target.id }, {
+      $set: profileSet,
+      ...(Object.keys(profileUnset).length ? { $unset: profileUnset } : {}),
+    });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'update_crm_profile',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, fields: Object.keys(update) },
+    });
+    res.json({ success: true, profile: next });
+  } catch (error) {
+    console.error('CRM account profile update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update CRM account profile' });
+  }
+});
+
+app.post('/api/admin/users/:id/crm-notes', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+    if (!content || content.length > 2000) {
+      return res.status(400).json({ success: false, message: 'A note between 1 and 2,000 characters is required' });
+    }
+    const note: CrmNote = {
+      id: uid(),
+      userId: target.id,
+      content,
+      createdBy: req.user.userId,
+      createdAt: new Date().toISOString(),
+    };
+    await crmNotes.insertOne(note);
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'add_crm_note',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, noteId: note.id },
+    });
+    res.status(201).json({ success: true, note });
+  } catch (error) {
+    console.error('CRM note creation failed:', error);
+    res.status(500).json({ success: false, message: 'Could not save CRM note' });
+  }
+});
+
+app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const { userId, title, description, dueAt, assignedTo } = req.body;
+    if (typeof userId !== 'string' || typeof title !== 'string' || title.trim().length < 3 || title.trim().length > 120) {
+      return res.status(400).json({ success: false, message: 'Choose an account and provide a task title of 3 to 120 characters' });
+    }
+    if (typeof dueAt !== 'string' || !Number.isFinite(Date.parse(dueAt))) {
+      return res.status(400).json({ success: false, message: 'Provide a valid follow-up date and time' });
+    }
+    const [target, owner] = await Promise.all([
+      users.findOne({ id: userId }),
+      typeof assignedTo === 'string' ? users.findOne({ id: assignedTo }) : Promise.resolve(null),
+    ]);
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    if (!owner || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
+      return res.status(400).json({ success: false, message: 'Assign the follow-up to an active staff member' });
+    }
+    if (typeof description !== 'undefined' && (typeof description !== 'string' || description.length > 1000)) {
+      return res.status(400).json({ success: false, message: 'Task details must be 1,000 characters or fewer' });
+    }
+    const now = new Date().toISOString();
+    const task: CrmTask = {
+      id: uid(),
+      userId: target.id,
+      title: title.trim(),
+      ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}),
+      dueAt: new Date(dueAt).toISOString(),
+      assignedTo: owner.id,
+      status: 'open',
+      createdBy: req.user.userId,
+      createdAt: now,
+    };
+    await crmTasks.insertOne(task);
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'create_crm_follow_up',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: target.id, taskId: task.id, dueAt: task.dueAt, assignedTo: owner.id },
+    });
+    res.status(201).json({ success: true, task });
+  } catch (error) {
+    console.error('CRM follow-up creation failed:', error);
+    res.status(500).json({ success: false, message: 'Could not create CRM follow-up' });
+  }
+});
+
+app.patch('/api/admin/crm/tasks/:id', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const task = await crmTasks.findOne({ id: req.params.id });
+    if (!task) return res.status(404).json({ success: false, message: 'Follow-up not found' });
+    const update: Partial<CrmTask> = {};
+    if (Object.hasOwn(req.body, 'status')) {
+      if (!['open', 'completed', 'canceled'].includes(String(req.body.status))) {
+        return res.status(400).json({ success: false, message: 'Choose a valid follow-up status' });
+      }
+      update.status = req.body.status;
+      update.completedAt = update.status === 'completed' ? new Date().toISOString() : undefined;
+    }
+    if (Object.hasOwn(req.body, 'dueAt')) {
+      if (typeof req.body.dueAt !== 'string' || !Number.isFinite(Date.parse(req.body.dueAt))) {
+        return res.status(400).json({ success: false, message: 'Provide a valid follow-up date and time' });
+      }
+      update.dueAt = new Date(req.body.dueAt).toISOString();
+    }
+    if (!Object.keys(update).length) {
+      return res.status(400).json({ success: false, message: 'Provide a status or due date to update' });
+    }
+    const next = { ...task, ...update };
+    await crmTasks.updateOne({ id: task.id }, {
+      $set: Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+      ...(update.completedAt === undefined && update.status ? { $unset: { completedAt: '' } } : {}),
+    });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'update_crm_follow_up',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { targetUserId: task.userId, taskId: task.id, status: next.status },
+    });
+    res.json({ success: true, task: next });
+  } catch (error) {
+    console.error('CRM follow-up update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update CRM follow-up' });
+  }
+});
+
+app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
+  try {
+    const userIds = uniqueStringIds(req.body.userIds);
+    if (!userIds.length || userIds.length > 100) {
+      return res.status(400).json({ success: false, message: 'Select between 1 and 100 accounts for a bulk update' });
+    }
+    const body = req.body as Record<string, unknown>;
+    const segment = body.segment;
+    if (typeof segment !== 'undefined' && (typeof segment !== 'string' || !CRM_SEGMENTS.includes(segment as CrmSegment))) {
+      return res.status(400).json({ success: false, message: 'Choose a valid customer segment' });
+    }
+    const tag = typeof body.tag === 'string' ? body.tag.trim().replace(/\s+/g, ' ').toLocaleLowerCase() : '';
+    const tagAction = body.tagAction;
+    if (typeof tagAction !== 'undefined' && (!tag || tag.length > 32 || !['add', 'remove'].includes(String(tagAction)))) {
+      return res.status(400).json({ success: false, message: 'Provide a valid tag and add/remove action' });
+    }
+    const ownerId = body.assignedTo;
+    if (typeof ownerId !== 'undefined' && ownerId !== null && typeof ownerId !== 'string') {
+      return res.status(400).json({ success: false, message: 'Choose a valid staff owner' });
+    }
+    if (typeof ownerId === 'string') {
+      const owner = await users.findOne({ id: ownerId });
+      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+      if (!owner || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
+        return res.status(400).json({ success: false, message: 'Assign accounts to an active staff member' });
+      }
+    }
+    if (typeof segment === 'undefined' && typeof tagAction === 'undefined' && typeof ownerId === 'undefined') {
+      return res.status(400).json({ success: false, message: 'Choose a segment, tag, or owner change' });
+    }
+    const modifiedIds: string[] = [];
+    const failedIds: string[] = [];
+    const tagLimitIds: string[] = [];
+    const now = new Date().toISOString();
+    for (const userId of userIds) {
+      const target = await users.findOne({ id: userId });
+      if (!target) {
+        failedIds.push(userId);
+        continue;
+      }
+      const profile = await getOrCreateCrmProfile(userId, req.user.userId);
+      const update: Partial<CrmProfile> = { updatedAt: now, updatedBy: req.user.userId };
+      if (typeof segment === 'string') update.segment = segment as CrmSegment;
+      if (typeof tagAction === 'string') {
+        const tags = new Set<string>(profile.tags ?? []);
+        if (tagAction === 'add' && !tags.has(tag) && tags.size >= 12) {
+          failedIds.push(userId);
+          tagLimitIds.push(userId);
+          continue;
+        }
+        if (tagAction === 'add') tags.add(tag);
+        else tags.delete(tag);
+        update.tags = [...tags];
+      }
+      if (ownerId === null) update.assignedTo = undefined;
+      else if (typeof ownerId === 'string') update.assignedTo = ownerId;
+      await crmProfiles.updateOne({ id: profile.id }, {
+        $set: Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined)),
+        ...(update.assignedTo === undefined && ownerId === null ? { $unset: { assignedTo: '' } } : {}),
+      });
+      modifiedIds.push(userId);
+    }
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'bulk_update_crm_profiles',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { modifiedIds, failedIds, segment, tagAction, tag, assignedTo: ownerId },
+    });
+    res.status(failedIds.length ? 207 : 200).json({
+      success: failedIds.length === 0,
+      modifiedIds,
+      failedIds,
+      tagLimitIds,
+    });
+  } catch (error) {
+    console.error('CRM bulk update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update selected CRM accounts' });
+  }
+});
+
+app.post('/api/admin/crm/outreach', adminMiddleware, requirePermission('users:outreach'), async (req: any, res) => {
+  try {
+    if (!(await isFeatureEnabled('messaging'))) {
+      return res.status(403).json({ success: false, message: 'In-app messaging is currently disabled' });
+    }
+    const userIds = uniqueStringIds(req.body.userIds);
+    const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
+    if (!userIds.length || userIds.length > 100 || content.length < 1 || content.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Select 1–100 accounts and provide a message up to 2,000 characters' });
+    }
+    const campaignId = typeof req.body.campaignId === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(req.body.campaignId)
+      ? req.body.campaignId
+      : uid();
+    const sentIds: string[] = [];
+    const skippedIds: string[] = [];
+    const failedIds: string[] = [];
+    for (const userId of userIds) {
+      try {
+        const [recipient, profile] = await Promise.all([
+          users.findOne({ id: userId }),
+          crmProfiles.findOne({ userId }),
+        ]);
+        if (!recipient || recipient.deletedAt || profile?.marketingConsent !== 'opted-in' || !profile.consentEvidence?.trim()) {
+          skippedIds.push(userId);
+          continue;
+        }
+        const chatId = [req.user.userId, recipient.id].sort().join('-');
+        const messageId = `crm_${campaignId}_${recipient.id}`;
+        const existing = await messages.findOne({ id: messageId });
+        if (existing) {
+          if (existing.senderId !== req.user.userId || existing.chatId !== chatId) {
+            return res.status(409).json({ success: false, message: 'Campaign identifier conflicts with an existing message' });
+          }
+          sentIds.push(userId);
+          continue;
+        }
+        const message: Message = {
+          id: messageId,
+          chatId,
+          senderId: req.user.userId,
+          recipientId: recipient.id,
+          participantIds: [req.user.userId, recipient.id],
+          content,
+          timestamp: new Date().toISOString(),
+          status: 'sent',
+        };
+        await messages.insertOne(message);
+        socketServer?.to(chatId).emit('new-message', { ...message, roomId: chatId });
+        sentIds.push(userId);
+      } catch (error) {
+        console.error(`CRM outreach message failed for account ${userId}:`, error);
+        failedIds.push(userId);
+      }
+    }
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'send_consent_based_crm_outreach',
+      performedBy: req.user.userId,
+      timestamp: new Date(),
+      details: { campaignId, sentIds, skippedIds, failedIds, contentLength: content.length },
+    });
+    res.status(failedIds.length ? 207 : 200).json({
+      success: failedIds.length === 0,
+      sentIds,
+      skippedIds,
+      failedIds,
+      campaignId,
+    });
+  } catch (error) {
+    console.error('Consent-based CRM outreach failed:', error);
+    res.status(500).json({ success: false, message: 'Could not send CRM outreach' });
+  }
 });
 
 app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
@@ -3330,6 +4244,60 @@ app.get('/api/admin/users/:id/restrictions', adminMiddleware, requirePermission(
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
+app.get('/api/account/restrictions', authMiddleware, async (req: any, res) => {
+  try {
+    const restrictions = await userRestrictions.find({ userId: req.user.userId }).sort({ createdAt: -1 }).toArray();
+    res.json({
+      success: true,
+      restrictions: restrictions.map(restriction => {
+        const endDate = restriction.endDate ?? restriction.expiresAt;
+        const isExpired = restriction.status === 'active' && endDate && Date.parse(String(endDate)) <= Date.now();
+        return {
+          id: restriction.id,
+          type: restriction.type,
+          reason: restriction.reason,
+          status: isExpired ? 'expired' : restriction.status,
+          startDate: restriction.startDate ?? restriction.createdAt,
+          endDate,
+          appeal: restriction.appeal,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('Account restriction lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load account restrictions' });
+  }
+});
+
+app.post('/api/account/restrictions/:id/appeals', authMiddleware, async (req: any, res) => {
+  try {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+    if (reason.length < 20 || reason.length > 2000) {
+      return res.status(400).json({ success: false, message: 'An appeal explanation between 20 and 2,000 characters is required' });
+    }
+    const restriction = await userRestrictions.findOne({ id: req.params.id, userId: req.user.userId });
+    if (!restriction) return res.status(404).json({ success: false, message: 'Restriction not found' });
+    const endsAt = restriction.endDate ?? restriction.expiresAt;
+    if (restriction.status !== 'active' || (endsAt && Date.parse(String(endsAt)) <= Date.now())) {
+      return res.status(409).json({ success: false, message: 'Only active restrictions can be appealed' });
+    }
+    if (restriction.appeal) {
+      return res.status(409).json({ success: false, message: 'An appeal has already been submitted for this restriction' });
+    }
+    const appeal = {
+      id: uid(),
+      reason,
+      status: 'pending' as const,
+      submittedAt: new Date(),
+    };
+    await userRestrictions.updateOne({ id: restriction.id }, { $set: { appeal } });
+    res.status(201).json({ success: true, appeal });
+  } catch (error) {
+    console.error('Restriction appeal submission failed:', error);
+    res.status(500).json({ success: false, message: 'Could not submit the restriction appeal' });
+  }
+});
+
 app.get('/api/admin/restrictions', adminMiddleware, requirePermission('users:ban'), async (_req: any, res) => {
   try {
     const restrictions = await userRestrictions.find().sort({ createdAt: -1 }).toArray();
@@ -3352,6 +4320,44 @@ app.patch('/api/admin/restrictions/:id/lift', adminMiddleware, requirePermission
     await adminLogs.insertOne({ id: uid(), action: 'lift_restriction', performedBy: req.user.userId, timestamp: new Date(), details: { restrictionId: req.params.id, userId: restriction.userId } });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
+});
+
+app.patch('/api/admin/restrictions/:id/appeal', adminMiddleware, requirePermission('users:ban'), async (req: any, res) => {
+  try {
+    const { decision } = req.body ?? {};
+    const decisionNote = typeof req.body?.decisionNote === 'string' ? req.body.decisionNote.trim() : '';
+    if (!['granted', 'denied'].includes(decision) || decisionNote.length < 10 || decisionNote.length > 1000) {
+      return res.status(400).json({ success: false, message: 'Choose a decision and provide a 10 to 1,000 character review note' });
+    }
+    const restriction = await userRestrictions.findOne({ id: req.params.id });
+    if (!restriction) return res.status(404).json({ success: false, message: 'Restriction not found' });
+    if (restriction.appeal?.status !== 'pending') {
+      return res.status(409).json({ success: false, message: 'This restriction has no pending appeal' });
+    }
+    const reviewedAt = new Date();
+    const appeal = {
+      ...restriction.appeal,
+      status: decision as 'granted' | 'denied',
+      reviewedAt,
+      reviewedBy: req.user.userId,
+      decisionNote,
+    };
+    const restrictionUpdate = decision === 'granted'
+      ? { status: 'lifted', liftedAt: reviewedAt, liftedBy: req.user.userId, appeal }
+      : { appeal };
+    await userRestrictions.updateOne({ id: restriction.id }, { $set: restrictionUpdate });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: `restriction_appeal_${decision}`,
+      performedBy: req.user.userId,
+      timestamp: reviewedAt,
+      details: { restrictionId: restriction.id, userId: restriction.userId, decisionNote },
+    });
+    res.json({ success: true, restriction: { ...restriction, ...restrictionUpdate } });
+  } catch (error) {
+    console.error('Restriction appeal review failed:', error);
+    res.status(500).json({ success: false, message: 'Could not record the appeal decision' });
+  }
 });
 
 app.get('/api/admin/logs', adminMiddleware, requirePermission('system:audit_logs'), async (req: any, res) => {
@@ -3466,28 +4472,97 @@ app.patch('/api/users/me', authMiddleware, async (req: any, res) => {
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff:manage'), async (req: any, res) => {
   try {
-    const { email, staffRole = 'operations' } = req.body;
-    if (typeof email !== 'string' || !email.trim()) return res.status(400).json({ message: 'Email is required' });
-    const target = await users.findOne({ email: email.trim().toLowerCase() });
-    if (!target) return res.status(404).json({ message: 'User not found' });
-    if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot change your own staff access' });
-    if (!['superadmin', 'operations', 'moderator', 'support'].includes(staffRole)) return res.status(400).json({ message: 'Invalid staff role' });
-    if (staffRole === 'superadmin' && req.staffRole !== 'superadmin') return res.status(403).json({ message: 'Only a superadmin can grant superadmin access' });
-    if (target.staffRole === 'superadmin' && staffRole !== 'superadmin' &&
-        (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
-      return res.status(409).json({ message: 'The last superadmin cannot be demoted' });
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const { staffRole = 'operations' } = req.body ?? {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address' });
+    const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    if (typeof staffRole !== 'string' || !validStaffRoles.includes(staffRole as AdminStaffRole)) {
+      return res.status(400).json({ message: 'Invalid staff role' });
     }
-    await users.updateOne({ id: target.id }, { $set: { role: 'admin', staffRole } });
+    const selectedRole = staffRole as AdminStaffRole;
+    if (selectedRole === 'superadmin' && req.staffRole !== 'superadmin') {
+      return res.status(403).json({ message: 'Only a superadmin can grant superadmin access' });
+    }
+    const existingUsers = await users.find().toArray();
+    const target = existingUsers.find(user => user.email?.trim().toLowerCase() === email);
+    if (!target && (name.length < 2 || name.length > 100)) {
+      return res.status(400).json({ message: 'Enter a name between 2 and 100 characters for a new staff profile' });
+    }
+    let invitationSent = false;
+    if (target) {
+      if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot change your own staff access' });
+      if (target.deletedAt) return res.status(409).json({ message: 'Restore the account before granting staff access' });
+      if (target.staffRole === 'superadmin' && selectedRole !== 'superadmin' &&
+          (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
+        return res.status(409).json({ message: 'The last superadmin cannot be demoted' });
+      }
+      await users.updateOne({ id: target.id }, { $set: { role: 'admin', staffRole: selectedRole } });
+    } else {
+      if (!supabaseAdmin) {
+        return res.status(503).json({ message: 'Staff invitations require Supabase Auth administration to be configured' });
+      }
+      const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
+        data: { name },
+      });
+      let profileId: string;
+      if (error) {
+        const alreadyRegistered = ['email_exists', 'user_already_exists'].includes(error.code ?? '') ||
+          /already\s+(registered|exists)|user.*exists/i.test(error.message);
+        if (!alreadyRegistered) {
+          console.error('Staff invitation failed:', error);
+          return res.status(502).json({ message: 'Could not send the staff invitation. Check Supabase Auth email settings and retry.' });
+        }
+        profileId = uid();
+      } else {
+        if (!data.user) {
+          console.error('Staff invitation returned no Auth user');
+          return res.status(502).json({ message: 'The invitation provider did not return a user account' });
+        }
+        profileId = data.user.id;
+        invitationSent = true;
+      }
+      const createdAt = new Date().toISOString();
+      const staffProfile: User = {
+        id: profileId,
+        email,
+        name,
+        role: 'admin',
+        staffRole: selectedRole,
+        staffSetupPending: true,
+        createdAt,
+      };
+      await users.insertOne(staffProfile);
+    }
     await adminLogs.insertOne({
       id: uid(),
-      action: 'grant_staff_access',
+      action: target ? 'grant_staff_access' : 'invite_staff_member',
       performedBy: req.user.userId,
       timestamp: new Date(),
-      details: { targetUserId: target.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null, staffRole },
+      details: {
+        targetUserId: target?.id ?? null,
+        email,
+        previousRole: target?.role ?? null,
+        previousStaffRole: target?.staffRole ?? null,
+        staffRole: selectedRole,
+      },
     });
-    res.json({ success: true, message: `${email} is now ${staffRole}` });
+    const setupPending = !target || Boolean(target.staffSetupPending);
+    const message = target
+      ? setupPending
+        ? `Staff access is prepared for ${email}; access will link when they sign in`
+        : `${email} was granted ${selectedRole} access`
+      : invitationSent
+        ? `Staff invitation sent to ${email}`
+        : `Staff access is prepared for ${email}; access will link when they sign in`;
+    res.status(target ? 200 : 201).json({
+      success: true,
+      message,
+      invitationSent,
+      setupPending,
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -3495,7 +4570,11 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('users
 
 app.get('/api/admin/analytics', adminMiddleware, requirePermission('overview:read'), async (req: any, res) => {
   try {
-    const limit = parseInt(req.query.limit as string) || 30;
+    const requestedLimit = req.query.limit === undefined ? 30 : Number(req.query.limit);
+    if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 90) {
+      return res.status(400).json({ success: false, message: 'Analytics limit must be between 1 and 90 days' });
+    }
+    const limit = requestedLimit;
     const records = await analytics.find().sort({ date: -1 }).limit(limit).toArray();
     res.json({ success: true, analytics: records });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
@@ -3503,7 +4582,14 @@ app.get('/api/admin/analytics', adminMiddleware, requirePermission('overview:rea
 
 app.post('/api/admin/analytics/pageview', async (req, res) => {
   try {
-    const { page } = req.body;
+    const { page } = req.body ?? {};
+    if (!isAllowedAnalyticsPage(page)) {
+      return res.status(400).json({ success: false, message: 'Choose a recognized page category' });
+    }
+    const rateLimitKey = `${req.ip || req.socket.remoteAddress || 'unknown'}:pageview`;
+    if (isPublicAnalyticsRateLimited(rateLimitKey)) {
+      return res.status(429).json({ success: false, message: 'Page-view event limit reached; try again shortly' });
+    }
     const today = new Date().toISOString().split('T')[0];
     await analytics.updateOne(
       { date: today },
@@ -3516,7 +4602,14 @@ app.post('/api/admin/analytics/pageview', async (req, res) => {
 
 app.post('/api/admin/analytics/action', async (req, res) => {
   try {
-    const { action } = req.body;
+    const { action } = req.body ?? {};
+    if (!isAllowedAnalyticsAction(action)) {
+      return res.status(400).json({ success: false, message: 'Choose a recognized action category' });
+    }
+    const rateLimitKey = `${req.ip || req.socket.remoteAddress || 'unknown'}:action`;
+    if (isPublicAnalyticsRateLimited(rateLimitKey)) {
+      return res.status(429).json({ success: false, message: 'Action event limit reached; try again shortly' });
+    }
     const today = new Date().toISOString().split('T')[0];
     await analytics.updateOne(
       { date: today },
@@ -3530,44 +4623,49 @@ app.post('/api/admin/analytics/action', async (req, res) => {
 // ── Health & Database Status Endpoints ─────────────────────────
 
 app.get('/health', async (_req, res) => {
-  res.json({
-    status: 'ok',
-    database: databaseProvider === 'supabase' ? 'supabase' : 'local-development',
-    auth: supabaseAdmin ? 'supabase' : 'unconfigured',
-    sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
-  });
+  const startedAt = Date.now();
+  try {
+    await users.countDocuments();
+    const productionConfigReady = process.env.NODE_ENV !== 'production' ||
+      (databaseProvider === 'supabase' && Boolean(supabaseAdmin));
+    res.status(productionConfigReady ? 200 : 503).json({
+      status: productionConfigReady ? 'ok' : 'degraded',
+      ready: productionConfigReady,
+      database: databaseProvider === 'supabase' ? 'supabase' : 'local-development',
+      databaseStatus: 'online',
+      databaseProbeMs: Date.now() - startedAt,
+      authConfigured: Boolean(supabaseAdmin),
+      sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
+      uptimeSeconds: Math.floor(process.uptime()),
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Readiness probe failed:', error);
+    res.status(503).json({
+      status: 'degraded',
+      ready: false,
+      database: databaseProvider === 'supabase' ? 'supabase' : 'local-development',
+      databaseStatus: 'offline',
+      authConfigured: Boolean(supabaseAdmin),
+      sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
+      uptimeSeconds: Math.floor(process.uptime()),
+      checkedAt: new Date().toISOString(),
+    });
+  }
 });
 
-app.get('/api/database/status', async (_req, res) => {
+app.get('/api/database/status', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
   try {
     const userCount = await users.countDocuments();
     const listingCount = await listings.countDocuments();
-    const allUsers = await users.find({}).toArray();
     res.json({
       success: true,
       database: {
         status: databaseProvider === 'supabase' ? 'online' : 'local-development',
         storage: databaseProvider === 'supabase' ? 'Supabase Postgres' : 'Local JSON development store',
-        ...(databaseProvider === 'local' ? { filePath: 'data/buzzer_database.json' } : {}),
         totalUsers: userCount,
         totalListings: listingCount,
-        sections: {
-          marketplace: 5,
-          'real-estate': 5,
-          jobs: 5,
-          services: 5,
-          transport: 5,
-          events: 5,
-          admin: 1,
-        },
-        users: allUsers.map((u: any) => ({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          location: u.location,
-          bio: u.bio,
-        })),
+        checkedAt: new Date().toISOString(),
       },
     });
   } catch (err: any) {

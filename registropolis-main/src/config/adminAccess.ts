@@ -6,6 +6,7 @@ export type AdminPermission =
   | 'overview:read'
   | 'users:read'
   | 'users:write'
+  | 'users:crm'
   | 'users:ban'
   | 'users:pii'
   | 'listings:review'
@@ -19,6 +20,7 @@ export type AdminPermission =
   | 'system:audit_logs'
   | 'system:export'
   | 'messaging:audit'
+  | 'users:outreach'
   | 'staff:manage';
 
 export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[]> = {
@@ -26,6 +28,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'overview:read',
     'users:read',
     'users:write',
+    'users:crm',
     'users:ban',
     'users:pii',
     'listings:review',
@@ -39,11 +42,12 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'system:audit_logs',
     'system:export',
     'messaging:audit',
+    'users:outreach',
     'staff:manage',
   ],
-  operations: ['overview:read', 'users:read', 'ads:manage', 'ads:pricing', 'system:export'],
+  operations: ['overview:read', 'users:read', 'users:crm', 'users:outreach', 'ads:manage', 'ads:pricing', 'system:export'],
   moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review'],
-  support: ['overview:read', 'users:read', 'support:reply', 'support:escalate'],
+  support: ['overview:read', 'users:read', 'users:crm', 'support:reply', 'support:escalate'],
 };
 
 export type AdminTab =

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildAdminAccountPage, getAdminAccountCategory, maskAdminAccountPii } from '../adminCrmPolicy.ts';
+import { buildAdminAccountPage, getAdminAccountCategory, maskAdminAccountPii, normalizeCrmTags } from '../adminCrmPolicy.ts';
 
 const accounts = [
   { id: 'staff-1', name: 'Zoe Staff', role: 'admin', staffRole: 'operations', createdAt: '2026-03-01' },
@@ -63,4 +63,28 @@ test('PII is masked unless the request explicitly enables it', () => {
     phoneNumber: '••••••',
   });
   assert.equal(maskAdminAccountPii(account, true), account);
+});
+
+test('CRM filters can combine segments, tags, owners, and joined dates', () => {
+  const sellerIds = new Set(['seller-1']);
+  const profiles = new Map([
+    ['customer-1', { userId: 'customer-1', segment: 'vip', tags: ['repeat buyer'], assignedTo: 'staff-1' }],
+    ['seller-1', { userId: 'seller-1', segment: 'active', tags: ['priority'], assignedTo: 'staff-1' }],
+  ]);
+  const result = buildAdminAccountPage(accounts, {
+    filter: 'customers',
+    segment: 'vip',
+    tag: 'repeat buyer',
+    assignedTo: 'staff-1',
+    joinedFrom: '2026-04-01',
+    joinedTo: '2026-04-30',
+  }, sellerIds, profiles);
+
+  assert.deepEqual(result.data.map(account => account.id), ['customer-1']);
+  assert.equal(result.filteredTotal, 1);
+});
+
+test('CRM tags normalize case and spacing while rejecting oversized input', () => {
+  assert.deepEqual(normalizeCrmTags([' VIP ', 'vip', 'repeat   buyer']), ['vip', 'repeat buyer']);
+  assert.equal(normalizeCrmTags(Array.from({ length: 13 }, (_, index) => `tag${index}`)), null);
 });

@@ -172,8 +172,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const addAdmin = async (email: string, staffRole: StaffRole) => {
-    await authAPI.addAdmin(email, staffRole);
-    toast.success(`${email} is now an admin`);
+    const result = await authAPI.addAdmin(email, staffRole);
+    toast.success(
+      result.invitationSent
+        ? `Invitation sent to ${email}`
+        : result.setupPending
+          ? `Staff access prepared for ${email}; access will link when they sign in`
+          : `${email} is now an admin`,
+    );
   };
 
   const isAdmin = useMemo(

@@ -13,6 +13,7 @@ export interface AdminStaffMember {
   email?: string;
   staffRole: StaffRole;
   createdAt: string;
+  setupPending?: boolean;
 }
 
 export interface AdminLog {
@@ -60,4 +61,13 @@ export interface UserRestriction {
   endDate?: Date | string;
   createdBy: string;
   status: 'active' | 'expired' | 'lifted';
+  appeal?: {
+    id: string;
+    reason: string;
+    status: 'pending' | 'granted' | 'denied';
+    submittedAt: Date | string;
+    reviewedAt?: Date | string;
+    reviewedBy?: string;
+    decisionNote?: string;
+  };
 }
