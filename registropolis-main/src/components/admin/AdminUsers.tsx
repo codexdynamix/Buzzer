@@ -472,7 +472,9 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
     <AdminPage
       eyebrow="People & access"
       title="Account directory"
-      description="Browse customer, seller, and staff accounts in one directory."
+      description={canManageStaff
+        ? 'Browse customer, seller, and staff accounts in one directory.'
+        : 'Browse customer and seller accounts in one directory.'}
     >
 
       <AdminPanel className="p-0">
