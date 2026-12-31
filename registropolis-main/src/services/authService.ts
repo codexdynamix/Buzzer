@@ -14,6 +14,7 @@ export type AuthUser = {
   role?: string;
   staffRole?: StaffRole;
   accountViewAccess?: AccountViewAccessLevel;
+  sellerModeEnabled?: boolean;
   staffTitle?: string;
   bio?: string;
   location?: string;
@@ -130,6 +131,9 @@ export const realAuthAPI = {
 
   updateProfile: (updates: Record<string, unknown>) =>
     apiCall<{ success: boolean; user: AuthUser }>('/users/me', 'PATCH', updates),
+
+  updateSellerMode: (enabled: boolean) =>
+    apiCall<{ success: boolean; user: AuthUser }>('/users/me/seller-mode', 'PATCH', { enabled }),
 
   async changePassword(currentPassword: string, newPassword: string) {
     const client = getSupabaseClient();

@@ -21,6 +21,7 @@ export type AdminAccountRecord = {
   phoneNumber?: string;
   role?: string;
   staffRole?: string;
+  sellerModeEnabled?: boolean;
   createdAt?: string;
   deletedAt?: string;
 };
@@ -60,12 +61,20 @@ export function buildAdminAccountMatches<T extends AdminAccountRecord>(
     other: 0,
   };
 
-  for (const account of accounts) counts[getAdminAccountCategory(account, sellerIds)] += 1;
+  for (const account of accounts) {
+    const category = getAdminAccountCategory(account, sellerIds);
+    if (category !== 'customers') counts[category] += 1;
+    if (!account.deletedAt && (account.role === 'user' || account.role === 'seller')) {
+      counts.customers += 1;
+    }
+  }
 
   const matching = accounts.filter(account => {
     const category = getAdminAccountCategory(account, sellerIds);
     if (filter === 'exceptions') {
       if (!['needs-attention', 'deactivated', 'other'].includes(category)) return false;
+    } else if (filter === 'customers') {
+      if (account.deletedAt || (account.role !== 'user' && account.role !== 'seller')) return false;
     } else if (filter !== 'all' && category !== filter) {
       return false;
     }
@@ -120,8 +129,10 @@ export function getAdminAccountCategory(
   if (user.deletedAt) return 'deactivated';
   if (STAFF_ROLES.has(user.staffRole ?? '') || user.role === 'moderator') return 'staff';
   if (user.role === 'admin') return 'needs-attention';
-  if (user.role === 'seller' || sellerIds.has(user.id)) return 'sellers';
-  if (!user.role || user.role === 'user') return 'customers';
+  const isSeller = user.sellerModeEnabled === true ||
+    (user.sellerModeEnabled !== false && (user.role === 'seller' || sellerIds.has(user.id)));
+  if (isSeller) return 'sellers';
+  if (!user.role || user.role === 'user' || user.role === 'seller') return 'customers';
   return 'other';
 }
 

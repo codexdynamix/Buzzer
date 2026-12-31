@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Check, Pencil, Camera } from 'lucide-react';
 import { toast } from 'sonner';
 import { useGuestGate } from '@/context/GuestGateContext';
+import { useAuth } from '@/context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 export type ListingType = 'marketplace' | 'job' | 'service' | 'real-estate' | 'transport' | 'event';
 
@@ -464,6 +466,8 @@ const CreateListingModal: React.FC<CreateListingModalProps> = ({ type, open, onC
   const [formData, setFormData] = useState<any>({});
   const [submitting, setSubmitting] = useState(false);
   const { requireAuth } = useGuestGate();
+  const { user } = useAuth();
+  const navigate = useNavigate();
 
   const isEdit = !!editId;
   const cfg = CONFIG[type];
@@ -477,6 +481,14 @@ const CreateListingModal: React.FC<CreateListingModalProps> = ({ type, open, onC
       onClose();
     }
   }, [open, onClose, requireAuth]);
+
+  useEffect(() => {
+    if (!open || isEdit || user?.sellerModeEnabled !== false) return;
+    toast.error('Turn on seller mode in Profile & Settings before publishing a listing.', {
+      action: { label: 'Profile settings', onClick: () => navigate('/dashboard/profile') },
+    });
+    onClose();
+  }, [open, isEdit, user?.sellerModeEnabled, onClose, navigate]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };

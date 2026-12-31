@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import {
   User, Mail, Phone, MapPin, Info, Camera, Eye, EyeOff,
   Save, Edit2, X, Check, KeyRound, LogOut, Loader2, ArrowLeft,
-  ShieldCheck,
+  ShieldCheck, Store,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { realAuthAPI } from '@/services/authService';
@@ -79,6 +79,7 @@ export default function ProfilePage() {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [savingPw, setSavingPw] = useState(false);
+  const [isChangingSellerMode, setIsChangingSellerMode] = useState(false);
 
   const initials = profile.name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || '?';
 
@@ -138,6 +139,22 @@ export default function ProfilePage() {
       toast.error(err.message || 'Password change failed');
     } finally {
       setSavingPw(false);
+    }
+  };
+
+  const changeSellerMode = async () => {
+    if (isAccountView) return toast.error('Seller mode cannot be changed during read-only account view');
+    const enabled = user?.sellerModeEnabled !== true;
+    if (!enabled && !window.confirm('Pause selling? Your public listings and business pages will be hidden but preserved.')) return;
+    setIsChangingSellerMode(true);
+    try {
+      const response = await realAuthAPI.updateSellerMode(enabled);
+      updateUser(response.user);
+      toast.success(enabled ? 'Seller mode enabled' : 'Selling paused');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update seller mode');
+    } finally {
+      setIsChangingSellerMode(false);
     }
   };
 
@@ -297,6 +314,59 @@ export default function ProfilePage() {
               </div>
             </div>
           </motion.div>
+
+          {(user?.role === 'user' || user?.role === 'seller') && (
+            <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.1 }}>
+              <Section
+                title="Selling on Buzzer"
+                subtitle="Use one account to shop and sell; switching this off never removes your customer access."
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: '#F0EBE1' }}>
+                      <Store size={17} style={{ color: '#C9A96E' }} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold" style={{ color: '#0F1923' }}>
+                        {user.sellerModeEnabled ? 'Seller mode is on' : 'Seller mode is off'}
+                      </p>
+                      <p className="mt-1 max-w-2xl text-xs leading-5" style={{ color: '#6E7A8A' }}>
+                        {user.sellerModeEnabled
+                          ? 'Your public listings, storefront, and business pages are visible. Your purchases and order history stay in this same account.'
+                          : 'Turn on seller mode to publish listings and business pages. Your customer account remains active; pausing later hides your selling pages without deleting them.'}
+                      </p>
+                      {isAccountView && <p className="mt-2 text-xs font-medium text-amber-700">Changes are disabled in read-only account view.</p>}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void changeSellerMode()}
+                      disabled={isChangingSellerMode || isAccountView}
+                      className="rounded-xl px-4 py-2.5 text-sm font-bold transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                      style={{
+                        backgroundColor: user.sellerModeEnabled ? '#F5F2EC' : '#1A3353',
+                        border: user.sellerModeEnabled ? '1px solid #E8E2D8' : '1px solid #1A3353',
+                        color: user.sellerModeEnabled ? '#34475A' : '#fff',
+                      }}
+                    >
+                      {isChangingSellerMode ? 'Saving…' : user.sellerModeEnabled ? 'Pause selling' : 'Start selling'}
+                    </button>
+                    {user.sellerModeEnabled && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('/dashboard/my-listings')}
+                        className="rounded-xl px-4 py-2.5 text-sm font-semibold"
+                        style={{ border: '1px solid #E8E2D8', color: '#1A3353' }}
+                      >
+                        Seller workspace
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </Section>
+            </motion.div>
+          )}
 
           {/* ── Contact / Phone ── */}
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.12 }}>

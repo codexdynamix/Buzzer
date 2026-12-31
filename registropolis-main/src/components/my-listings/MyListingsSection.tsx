@@ -370,6 +370,23 @@ export default function MyListingsSection() {
 
   return (
     <div className="section-padding space-y-6">
+      {user?.sellerModeEnabled === false && (
+        <section className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-amber-950">Seller mode is off</p>
+            <p className="mt-1 text-xs leading-5 text-amber-900">
+              Your public listings and storefront are hidden, but preserved. You can still manage existing inquiries and orders.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard/profile')}
+            className="shrink-0 rounded-lg bg-[#1A3353] px-3 py-2 text-xs font-semibold text-white"
+          >
+            Manage seller mode
+          </button>
+        </section>
+      )}
       {/* Header */}
       <div className="section-header">
         <div>
@@ -382,11 +399,15 @@ export default function MyListingsSection() {
         <div className="relative">
           <button
             type="button"
-            onClick={() => setCategoryPickerOpen(open => !open)}
-            aria-expanded={categoryPickerOpen}
+            onClick={() => user?.sellerModeEnabled === false
+              ? navigate('/dashboard/profile')
+              : setCategoryPickerOpen(open => !open)}
+            aria-expanded={user?.sellerModeEnabled === false ? undefined : categoryPickerOpen}
             className="flex items-center gap-2 rounded-xl bg-[#1A3353] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#24466e] active:scale-95"
           >
-            <Plus size={16} /> New listing
+            {user?.sellerModeEnabled === false
+              ? <><Store size={16} /> Enable seller mode</>
+              : <><Plus size={16} /> New listing</>}
           </button>
 
           {/* In-workspace category picker */}

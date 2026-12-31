@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Ban, Building2, Clock3, ExternalLink, LoaderCircle, LogIn, Save, Shield, UserRound } from 'lucide-react';
+import { ArrowLeft, Ban, Building2, Clock3, ExternalLink, LoaderCircle, LogIn, Save, Shield, Store, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -151,6 +151,23 @@ const AdminAccountProfilePage: React.FC<{
     }
   };
 
+  const changeSellerMode = async () => {
+    if (!data || !canManageUsers || (data.account.role !== 'user' && data.account.role !== 'seller')) return;
+    const enabled = data.account.sellerModeEnabled !== true;
+    if (!enabled && !window.confirm('Pause selling for this account? Its listings, storefront, and business pages will be hidden but preserved.')) return;
+    try {
+      setIsSaving(true);
+      await adminAPI.updateSellerMode(accountId, enabled);
+      toast.success(enabled ? 'Seller mode enabled' : 'Seller mode paused');
+      await loadProfile();
+    } catch (error) {
+      console.error('Could not update seller mode:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not update seller mode');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const changeAccountStatus = async () => {
     if (!data) return;
     try {
@@ -295,7 +312,16 @@ const AdminAccountProfilePage: React.FC<{
               <h3 className="truncate text-lg font-bold text-[#243447]">{account.name || 'Unnamed account'}</h3>
               <p className="break-all text-sm text-[#66798D]">{account.email || 'Email not provided'}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="capitalize">{data.accountType}</Badge>
+                {data.accountType === 'staff'
+                  ? <Badge variant="secondary">Staff</Badge>
+                  : (
+                    <>
+                      <Badge variant="secondary">Customer</Badge>
+                      <Badge variant={account.sellerModeEnabled ? 'secondary' : 'outline'}>
+                        Seller mode {account.sellerModeEnabled ? 'on' : 'off'}
+                      </Badge>
+                    </>
+                  )}
                 <Badge variant="outline">{account.staffRole ? ROLE_LABELS[account.staffRole as StaffRole] ?? account.staffRole : account.role}</Badge>
                 <Badge variant={account.deletedAt ? 'destructive' : 'outline'}>{account.deletedAt ? 'Deactivated' : 'Active'}</Badge>
                 {account.staffSetupPending && <Badge variant="outline">Awaiting first sign-in</Badge>}
@@ -450,6 +476,20 @@ const AdminAccountProfilePage: React.FC<{
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><p className="text-sm font-medium text-[#34475A]">Account status</p><p className="text-xs text-[#778596]">{account.deletedAt ? `Deactivated ${formatDate(account.deletedAt)}` : 'This account can sign in.'}</p></div>
                   <Button type="button" size="sm" variant={account.deletedAt ? 'outline' : 'destructive'} disabled={isSelf || isSaving || (!account.deletedAt && (account.staffRole === 'superadmin' || (account.role === 'admin' && !account.staffRole)))} onClick={() => setConfirmStatusChange(true)}>{account.deletedAt ? 'Restore' : 'Deactivate'}</Button>
+                </div>
+              )}
+              {canManageUsers && (account.role === 'user' || account.role === 'seller') && (
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E8EDF2] pt-4">
+                  <div className="flex items-start gap-2">
+                    <Store className="mt-0.5 h-4 w-4 text-[#43877F]" />
+                    <div>
+                      <p className="text-sm font-medium text-[#34475A]">Seller mode</p>
+                      <p className="max-w-md text-xs text-[#778596]">The account remains a customer either way. When off, public listings and business pages are hidden but preserved.</p>
+                    </div>
+                  </div>
+                  <Button type="button" size="sm" variant={account.sellerModeEnabled ? 'outline' : 'default'} disabled={isSaving || Boolean(account.deletedAt)} onClick={() => void changeSellerMode()}>
+                    {account.sellerModeEnabled ? 'Pause selling' : 'Enable seller mode'}
+                  </Button>
                 </div>
               )}
               {canRestrictUsers && (

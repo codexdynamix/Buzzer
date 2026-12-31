@@ -9,23 +9,23 @@ const accounts = [
   { id: 'unassigned', name: 'Admin Setup', role: 'admin', createdAt: '2026-01-01' },
   { id: 'deleted', name: 'Deleted User', role: 'user', deletedAt: '2026-05-01', createdAt: '2026-05-01' },
   { id: 'seller-1', name: 'Sam Seller', role: 'user', createdAt: '2026-03-15' },
+  { id: 'dual-seller', name: 'Dee Seller', role: 'user', sellerModeEnabled: true, createdAt: '2026-03-20' },
   { id: 'legacy-role', name: 'Legacy Role', role: 'guest', createdAt: '2026-02-15' },
 ];
 
-test('account categories reconcile and include legacy moderators and deactivated users', () => {
+test('seller-capable accounts remain customers and legacy moderators are classified', () => {
   const sellerIds = new Set(['seller-1']);
   assert.equal(getAdminAccountCategory(accounts[1]), 'staff');
   assert.equal(getAdminAccountCategory(accounts[3]), 'needs-attention');
   assert.equal(getAdminAccountCategory(accounts[4]), 'deactivated');
   assert.equal(getAdminAccountCategory(accounts[5], sellerIds), 'sellers');
-  assert.equal(getAdminAccountCategory(accounts[6]), 'other');
+  assert.equal(getAdminAccountCategory(accounts[7]), 'other');
 
   const result = buildAdminAccountPage(accounts, {}, sellerIds);
-  assert.equal(Object.values(result.counts).reduce((sum, count) => sum + count, 0), result.total);
   assert.deepEqual(result.counts, {
     staff: 2,
-    sellers: 1,
-    customers: 1,
+    sellers: 2,
+    customers: 3,
     'needs-attention': 1,
     deactivated: 1,
     other: 1,
@@ -33,13 +33,22 @@ test('account categories reconcile and include legacy moderators and deactivated
 
   const sellerPage = buildAdminAccountPage(accounts, { filter: 'sellers' }, sellerIds);
   const customerPage = buildAdminAccountPage(accounts, { filter: 'customers' }, sellerIds);
-  assert.deepEqual(sellerPage.data.map(account => account.id), ['seller-1']);
-  assert.deepEqual(customerPage.data.map(account => account.id), ['customer-1']);
+  assert.deepEqual(sellerPage.data.map(account => account.id), ['dual-seller', 'seller-1']);
+  assert.deepEqual(customerPage.data.map(account => account.id), ['customer-1', 'dual-seller', 'seller-1']);
   const exceptionsPage = buildAdminAccountPage(accounts, { filter: 'exceptions' }, sellerIds);
   assert.deepEqual(
     exceptionsPage.data.map(account => account.id).sort(),
     ['deleted', 'legacy-role', 'unassigned'],
   );
+});
+
+test('explicitly disabling seller mode removes seller classification but preserves customer classification', () => {
+  const seller = { id: 'seller-1', name: 'Sam Seller', role: 'user', sellerModeEnabled: false };
+  const page = buildAdminAccountPage([seller], { filter: 'customers' }, new Set(['seller-1']));
+  assert.equal(getAdminAccountCategory(seller, new Set(['seller-1'])), 'customers');
+  assert.deepEqual(page.data.map(account => account.id), ['seller-1']);
+  assert.equal(page.counts.customers, 1);
+  assert.equal(page.counts.sellers, 0);
 });
 
 test('account paging filters and clamps the requested page', () => {

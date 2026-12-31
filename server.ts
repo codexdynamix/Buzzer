@@ -97,6 +97,7 @@ type User = {
   role: string;
   staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
   accountViewAccess?: AccountViewAccessLevel;
+  sellerModeEnabled?: boolean;
   staffTitle?: string;
   staffSetupPending?: boolean;
   createdAt: string;
@@ -1025,6 +1026,20 @@ function safeUser(u: User) {
   return safe;
 }
 
+async function getSellerModeEnabled(user: User): Promise<boolean> {
+  if (typeof user.sellerModeEnabled === 'boolean') return user.sellerModeEnabled;
+
+  const [listingCount, businessCount, orderCount, ownedReelCount, sellerReelCount] = await Promise.all([
+    listings.countDocuments({ userId: user.id }),
+    businesses.countDocuments({ ownerId: user.id }),
+    sellerOrders.countDocuments({ sellerId: user.id }),
+    reels.countDocuments({ ownerId: user.id }),
+    reels.countDocuments({ sellerId: user.id }),
+  ]);
+  return user.role === 'seller' || Boolean(user.storeName || user.storeSlug) ||
+    listingCount > 0 || businessCount > 0 || orderCount > 0 || ownedReelCount > 0 || sellerReelCount > 0;
+}
+
 async function getOrCreateAuthProfile(authUser: {
   id: string;
   email?: string;
@@ -1100,6 +1115,7 @@ async function getOrCreateAuthProfile(authUser: {
       ? metadataName.trim()
       : email?.split('@')[0] ?? 'Buzzer user',
     role: 'user',
+    sellerModeEnabled: false,
     createdAt: new Date().toISOString(),
   };
   await users.insertOne(createdProfile);
@@ -1342,12 +1358,16 @@ async function getAccountDirectoryContext() {
     reels.find().toArray(),
     crmProfiles.find().toArray(),
   ]);
-  const sellerIds = new Set([
+  const sellerActivityIds = new Set([
     ...sellerListings.map(listing => listing.userId),
     ...sellerBusinesses.map(business => business.ownerId),
     ...sellerOrdersForDirectory.map(order => order.sellerId),
     ...sellerReels.flatMap(reel => [reel.ownerId, reel.sellerId]),
   ].filter((id): id is string => typeof id === 'string' && id.length > 0));
+  const sellerIds = new Set(allUsers
+    .filter(user => user.sellerModeEnabled === true ||
+      (user.sellerModeEnabled !== false && (user.role === 'seller' || sellerActivityIds.has(user.id))))
+    .map(user => user.id));
   return {
     allUsers,
     sellerIds,
@@ -1380,10 +1400,12 @@ function requireFeature(name: string) {
 app.get('/api/auth/me', authMiddleware, async (req: any, res) => {
   try {
     if (req.impersonation) {
-      return res.json({ success: true, user: safeUser(req.effectiveUser) });
+      const sellerModeEnabled = await getSellerModeEnabled(req.effectiveUser);
+      return res.json({ success: true, user: safeUser({ ...req.effectiveUser, sellerModeEnabled }) });
     }
     const user = await getOrCreateAuthProfile(req.authUser);
-    res.json({ success: true, user: safeUser(user) });
+    const sellerModeEnabled = await getSellerModeEnabled(user);
+    res.json({ success: true, user: safeUser({ ...user, sellerModeEnabled }) });
   } catch (error) {
     console.error('Authenticated user profile lookup failed:', error);
     res.status(500).json({ message: 'Could not load the authenticated user profile' });
@@ -1481,7 +1503,9 @@ app.get('/api/stores/:slug', async (req, res) => {
     const key = String(req.params.slug ?? '').trim();
     const owner = await users.findOne({ id: key }) ??
       (await users.find().toArray()).find(user => user.storeSlug === key.toLowerCase());
-    if (!owner) return res.status(404).json({ success: false, message: 'Store not found' });
+    if (!owner || owner.sellerModeEnabled === false) {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
 
     const activeListings = await listings.find({ userId: owner.id, status: 'active' }).sort({ createdAt: -1 }).toArray();
     res.json({
@@ -1534,7 +1558,7 @@ app.get('/api/listings', async (_req, res) => {
       { id: { $in: ownerIds } },
       { projection: {
         id: 1, name: 1, profileImageUrl: 1, bio: 1, location: 1,
-        storeName: 1, storeSlug: 1, storeDescription: 1, storeLogoUrl: 1,
+        storeName: 1, storeSlug: 1, storeDescription: 1, storeLogoUrl: 1, sellerModeEnabled: 1,
       } },
     ).toArray();
     const ownerById = new Map(owners.map(owner => [owner.id, owner]));
@@ -1542,7 +1566,7 @@ app.get('/api/listings', async (_req, res) => {
       success: true,
       listings: all.flatMap(listing => {
         const owner = ownerById.get(listing.userId);
-        if (!owner) return [];
+        if (!owner || owner.sellerModeEnabled === false) return [];
         return [{
           ...listing,
           data: listingDataForOwner(listing.section, listing.data, listing.id, owner.storeName || owner.name),
@@ -1587,10 +1611,11 @@ app.post('/api/listings', authMiddleware, async (req: any, res) => {
     return res.status(403).json({ success: false, message: `New ${section} listings are currently disabled` });
   }
   const moderationEnabled = await isFeatureEnabled('content_moderation');
-  const owner = await users.findOne({ id: req.user.userId }, {
-    projection: { id: 1, name: 1, profileImageUrl: 1, bio: 1, location: 1 },
-  });
+  const owner = await users.findOne({ id: req.user.userId });
   if (!owner) return res.status(401).json({ message: 'Sign in again to publish a listing' });
+  if (!await getSellerModeEnabled(owner)) {
+    return res.status(403).json({ success: false, message: 'Seller mode is off. Turn it on in Profile & Settings to publish listings.' });
+  }
   const id = 'lst_' + uid();
   const listing: Listing = {
     id,
@@ -1749,6 +1774,10 @@ app.post('/api/orders', authMiddleware, async (req: any, res) => {
     const listing = await listings.findOne({ id: listingId });
     if (!listing) return res.status(404).json({ success: false, message: 'Listing not found' });
     if (listing.userId !== req.user.userId) return res.status(403).json({ success: false, message: 'Not your listing' });
+    const seller = await users.findOne({ id: listing.userId });
+    if (!seller || !await getSellerModeEnabled(seller)) {
+      return res.status(403).json({ success: false, message: 'Turn seller mode on before creating new orders.' });
+    }
 
     const inquiry = await listingInteractions.findOne({ listingId, actorId: buyerId, type: 'inquiry' });
     if (!inquiry) return res.status(403).json({ success: false, message: 'Orders can only be created for customers who contacted you about this listing' });
@@ -1936,6 +1965,10 @@ app.post('/api/listings/:id/interactions', authMiddleware, async (req: any, res)
 
     const listing = await listings.findOne({ id: req.params.id, status: 'active' });
     if (!listing) return res.status(404).json({ success: false, message: 'This listing is not available' });
+    const seller = await users.findOne({ id: listing.userId });
+    if (!seller || !await getSellerModeEnabled(seller)) {
+      return res.status(404).json({ success: false, message: 'This listing is not available' });
+    }
     const actorId = req.user.userId;
     if (listing.userId === actorId) {
       return res.status(403).json({ success: false, message: 'You cannot interact with your own listing' });
@@ -2047,6 +2080,10 @@ app.post('/api/jobs/:listingId/applications', authMiddleware, requireFeature('jo
   }
   const listing = await listings.findOne({ id: req.params.listingId, section: 'job', status: 'active' });
   if (!listing) return res.status(404).json({ message: 'This job is no longer accepting applications' });
+  const seller = await users.findOne({ id: listing.userId });
+  if (!seller || !await getSellerModeEnabled(seller)) {
+    return res.status(404).json({ message: 'This job is no longer accepting applications' });
+  }
   if (listing.userId === req.user.userId) {
     return res.status(400).json({ message: 'You cannot apply to your own job posting' });
   }
@@ -2883,6 +2920,19 @@ app.post('/api/support/tickets/:id/responses', adminMiddleware, requirePermissio
 
 // ── Businesses & Advertisements ────────────────────────────────
 
+async function removeDisabledSellerBusinesses(items: Business[]): Promise<Business[]> {
+  const ownerIds = [...new Set(items
+    .map(business => business.ownerId)
+    .filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (!ownerIds.length) return items;
+  const disabledOwners = await users.find(
+    { id: { $in: ownerIds }, sellerModeEnabled: false },
+    { projection: { id: 1 } },
+  ).toArray();
+  const disabledOwnerIds = new Set(disabledOwners.map(owner => owner.id));
+  return items.filter(business => !business.ownerId || !disabledOwnerIds.has(business.ownerId));
+}
+
 app.get('/api/businesses', async (req, res) => {
   try {
     const { type, category, search, sponsored } = req.query as Record<string, string>;
@@ -2894,7 +2944,7 @@ app.get('/api/businesses', async (req, res) => {
     if (sponsored === 'true') {
       query.isSponsored = true;
     }
-    let list = await businesses.find(query).toArray();
+    let list = await removeDisabledSellerBusinesses(await businesses.find(query).toArray());
     if (databaseProvider === 'supabase') {
       list = list.filter(business => !PRODUCTION_FIXTURE_BUSINESS_IDS.has(String(business.id)));
     }
@@ -2915,8 +2965,10 @@ app.get('/api/businesses', async (req, res) => {
 
 app.get('/api/advertisements', async (_req, res) => {
   try {
-    const ads = (await businesses.find({ isSponsored: true }).toArray())
-      .filter(business => databaseProvider !== 'supabase' || !PRODUCTION_FIXTURE_BUSINESS_IDS.has(String(business.id)));
+    const ads = await removeDisabledSellerBusinesses(
+      (await businesses.find({ isSponsored: true }).toArray())
+        .filter(business => databaseProvider !== 'supabase' || !PRODUCTION_FIXTURE_BUSINESS_IDS.has(String(business.id))),
+    );
     res.json({ success: true, advertisements: ads, data: ads });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });
@@ -2927,6 +2979,9 @@ app.get('/api/businesses/:id', async (req, res) => {
   try {
     const business = await businesses.findOne({ id: req.params.id });
     if (!business || (databaseProvider === 'supabase' && PRODUCTION_FIXTURE_BUSINESS_IDS.has(String(business.id)))) {
+      return res.status(404).json({ success: false, message: 'Business not found' });
+    }
+    if (business.ownerId && (await users.findOne({ id: business.ownerId }))?.sellerModeEnabled === false) {
       return res.status(404).json({ success: false, message: 'Business not found' });
     }
     res.json({ success: true, business, data: business });
@@ -2959,6 +3014,9 @@ app.post('/api/businesses/:id/track', async (req, res) => {
     if (!business || !business.isSponsored) {
       return res.status(404).json({ success: false, message: 'Sponsored business not found' });
     }
+    if (business.ownerId && (await users.findOne({ id: business.ownerId }))?.sellerModeEnabled === false) {
+      return res.status(404).json({ success: false, message: 'Sponsored business not found' });
+    }
     const metric = event === 'impression' ? 'impressions' : 'clicks';
     await businesses.updateOne(
       { id: business.id },
@@ -2978,6 +3036,9 @@ app.post('/api/businesses', authMiddleware, requireFeature('business_features'),
       return res.status(400).json({ success: false, message: 'Name, category, and description are required' });
     }
     const userDoc = await users.findOne({ id: req.user.userId });
+    if (!userDoc || !await getSellerModeEnabled(userDoc)) {
+      return res.status(403).json({ success: false, message: 'Seller mode is off. Turn it on in Profile & Settings to create a business listing.' });
+    }
     const newBiz: Business = {
       id: `biz_${Date.now()}`,
       name: name.trim(),
@@ -3808,6 +3869,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
       businesses.find({ ownerId: target.id }).toArray(),
     ]);
 
+    const sellerModeEnabled = await getSellerModeEnabled(target);
     const accountFields = {
       id: target.id,
       name: target.name,
@@ -3816,6 +3878,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
       role: target.role,
       staffRole: target.staffRole,
       accountViewAccess: target.accountViewAccess ?? 'none',
+      sellerModeEnabled,
       staffTitle: target.staffTitle,
       staffSetupPending: target.staffSetupPending,
       createdAt: target.createdAt,
@@ -3847,11 +3910,9 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
       account.storeEmail = maskAdminAccountPii({ email: target.storeEmail }, false).email;
     }
 
-    const isSeller = listingCount > 0 || ownedBusinesses.length > 0 ||
-      sellerOrdersForAccount.length > 0 || accountFields.storeName || accountFields.storeSlug;
     const accountType = target.role === 'admin' || target.role === 'moderator' || target.staffRole
       ? 'staff'
-      : isSeller ? 'seller' : 'customer';
+      : sellerModeEnabled ? 'seller' : 'customer';
     const maskBusinessContact = (value?: string) => includePii || !value ? value : '••••••';
     const businessProfiles = ownedBusinesses.map(business => ({
       id: business.id,
@@ -3928,6 +3989,43 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
   }
 });
 
+app.patch('/api/admin/users/:id/seller-mode', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
+  try {
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Choose whether seller mode should be enabled' });
+    }
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (target.role !== 'user' && target.role !== 'seller') {
+      return res.status(400).json({ success: false, message: 'Seller mode is only available for customer accounts' });
+    }
+    if (target.deletedAt) {
+      return res.status(409).json({ success: false, message: 'Restore the account before changing seller mode' });
+    }
+
+    const enabled = req.body.enabled as boolean;
+    const wasEnabled = await getSellerModeEnabled(target);
+    if (wasEnabled !== enabled || target.sellerModeEnabled !== enabled) {
+      await users.updateOne({ id: target.id }, { $set: { sellerModeEnabled: enabled } });
+      await adminLogs.insertOne({
+        id: uid(),
+        action: enabled ? 'seller_mode_enabled' : 'seller_mode_disabled',
+        performedBy: requestActorId(req),
+        timestamp: new Date(),
+        details: { targetUserId: target.id, via: 'crm', previousEnabled: wasEnabled },
+      });
+    }
+    const updated = await users.findOne({ id: target.id });
+    res.json({
+      success: true,
+      user: safeUser({ ...updated!, sellerModeEnabled: enabled }),
+    });
+  } catch (error) {
+    console.error('CRM seller mode update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update seller mode' });
+  }
+});
+
 app.post('/api/admin/users/:id/account-view', adminMiddleware, async (req: any, res) => {
   try {
     const actor = await users.findOne({ id: req.user.userId });
@@ -3986,7 +4084,7 @@ app.post('/api/admin/users/:id/account-view', adminMiddleware, async (req: any, 
       success: true,
       token: accountView.token,
       expiresAt: accountView.expiresAt,
-      user: safeUser(target),
+      user: safeUser({ ...target, sellerModeEnabled: await getSellerModeEnabled(target) }),
     });
   } catch (error) {
     console.error('Could not start account view:', error);
@@ -4787,11 +4885,46 @@ app.post('/api/admin/features/:name', adminMiddleware, requirePermission('system
 
 // ── User profile update ───────────────────────────────────────
 
+app.patch('/api/users/me/seller-mode', authMiddleware, async (req: any, res) => {
+  try {
+    if (req.impersonation) {
+      return res.status(403).json({ success: false, message: 'Seller mode cannot be changed during read-only account view' });
+    }
+    if (typeof req.body?.enabled !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Choose whether seller mode should be enabled' });
+    }
+    const user = await users.findOne({ id: req.user.userId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (user.role !== 'user' && user.role !== 'seller') {
+      return res.status(403).json({ success: false, message: 'Seller mode is only available for customer accounts' });
+    }
+
+    const enabled = req.body.enabled as boolean;
+    const wasEnabled = await getSellerModeEnabled(user);
+    if (wasEnabled !== enabled || user.sellerModeEnabled !== enabled) {
+      await users.updateOne({ id: user.id }, { $set: { sellerModeEnabled: enabled } });
+      await adminLogs.insertOne({
+        id: uid(),
+        action: enabled ? 'seller_mode_enabled' : 'seller_mode_disabled',
+        performedBy: user.id,
+        timestamp: new Date(),
+        details: { targetUserId: user.id, via: 'self-service', previousEnabled: wasEnabled },
+      });
+    }
+    const updated = await users.findOne({ id: user.id });
+    res.json({ success: true, user: safeUser({ ...updated!, sellerModeEnabled: enabled }) });
+  } catch (error) {
+    console.error('Self-service seller mode update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not update seller mode' });
+  }
+});
+
 app.get('/api/users/me', authMiddleware, async (req: any, res) => {
   try {
     const user = await users.findOne({ id: req.user.userId });
     if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json({ success: true, user: safeUser(user) });
+    const sellerModeEnabled = await getSellerModeEnabled(user);
+    res.json({ success: true, user: safeUser({ ...user, sellerModeEnabled }) });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -4846,7 +4979,8 @@ app.patch('/api/users/me', authMiddleware, async (req: any, res) => {
 
     await users.updateOne({ id: req.user.userId }, { $set: updates });
     const updated = await users.findOne({ id: req.user.userId });
-    res.json({ success: true, user: safeUser(updated!) });
+    const sellerModeEnabled = await getSellerModeEnabled(updated!);
+    res.json({ success: true, user: safeUser({ ...updated!, sellerModeEnabled }) });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 

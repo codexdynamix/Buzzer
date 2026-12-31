@@ -27,6 +27,7 @@ type User = {
   role?: string;
   staffRole?: StaffRole;
   accountViewAccess?: AccountViewAccessLevel;
+  sellerModeEnabled?: boolean;
   staffTitle?: string;
   bio?: string;
   location?: string;

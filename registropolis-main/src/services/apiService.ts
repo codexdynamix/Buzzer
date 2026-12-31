@@ -171,6 +171,7 @@ export type AdminAccountProfileData = {
     email?: string;
     phoneNumber?: string;
     role: string;
+    sellerModeEnabled?: boolean;
     staffRole?: string;
     accountViewAccess?: AccountViewAccessLevel;
     staffTitle?: string;
@@ -252,6 +253,12 @@ export const adminAPI = {
   },
   updateAccountViewAccess: (userId: string, accessLevel: AccountViewAccessLevel) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/account-view-access`, 'PATCH', { accessLevel }),
+  updateSellerMode: (userId: string, enabled: boolean) =>
+    apiRequest<{ success: boolean; user: AuthUser }>(
+      `/admin/users/${encodeURIComponent(userId)}/seller-mode`,
+      'PATCH',
+      { enabled },
+    ),
   async getAccountProfile(userId: string, includePii = false): Promise<AdminAccountProfileData> {
     const response = await apiRequest<AdminAccountProfileData>(
       `/admin/users/${encodeURIComponent(userId)}/profile${includePii ? '?includePii=true' : ''}`,
