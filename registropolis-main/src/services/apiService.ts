@@ -11,6 +11,7 @@ type ApiSuccessResponse<T> = {
   success: boolean;
   message: string;
   invitationSent?: boolean;
+  passwordSet?: boolean;
   setupPending?: boolean;
   total?: number;
   filteredTotal?: number;
@@ -357,8 +358,19 @@ export const adminAPI = {
   },
   bootstrapFirstSuperadmin: () => apiRequest('/admin/bootstrap', 'POST'),
   getStaff: () => apiRequest('/admin/staff'),
-  grantStaffAccess: (email: string, staffRole: StaffRole, name: string) =>
-    apiRequest('/admin/users/add-admin', 'POST', { email, staffRole, name }),
+  grantStaffAccess: (
+    email: string,
+    staffRole: StaffRole,
+    name: string,
+    deliveryMode: 'invite' | 'password' = 'invite',
+    password?: string,
+  ) => apiRequest('/admin/users/add-admin', 'POST', {
+    email,
+    staffRole,
+    name,
+    deliveryMode,
+    ...(password !== undefined ? { password } : {}),
+  }),
   updateStaffRole: (userId: string, staffRole: StaffRole) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/role`, 'PATCH', { role: 'admin', staffRole }),
   revokeStaffAccess: (userId: string) =>

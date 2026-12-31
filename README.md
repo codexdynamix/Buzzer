@@ -53,7 +53,9 @@ WHERE collection = 'users'
 
 The client sign-in page does not offer demo-account shortcuts. New users create their own Supabase Auth account with an email address they control and confirm it using the verification email. Staff use the separate `/admin/login` page; after the initial superadmin is set up, additional staff must be granted an appropriate role by that superadmin. Seed profiles and sample listings used during local development are example data, not login credentials or verified customer identities.
 
-Superadmins manage the staff directory from **Admin → Staff & Access**. Staff access is limited to existing registered accounts; the department is derived from the selected role, and grants, role changes, and revocations are written to the administrator audit log. Use individual accounts, assign the least-privileged role, and revoke access promptly during offboarding. Staff cannot change their own role, and only a superadmin can manage the staff directory.
+Superadmins manage the staff directory from **Admin → Staff & Access**. They can grant roles to existing accounts or provision new staff by invitation or direct password; the department is derived from the selected role, and grants, role changes, and revocations are written to the administrator audit log. Use individual accounts, assign the least-privileged role, and revoke access promptly during offboarding. Staff cannot change their own role, and only a superadmin can manage the staff directory.
+
+Superadmins can either send an invitation email or set an account password directly from **Staff & Access**. Direct password setup sends no email; it creates a confirmed Auth account or updates the password for the existing account, and the password must be shared through the company's approved secure channel. The plaintext password is not stored in Buzzer records or audit logs.
 
 The built-in departments are Executive & Governance (superadmin), Platform Operations & Partnerships (operations), Trust & Safety (moderator), and Customer Experience (support). Role permissions are enforced by the Express API, not only hidden in the interface.
 

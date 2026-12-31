@@ -14,6 +14,7 @@ import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSIN
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
 import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
 import { resolveStaffInviteRedirectTo } from './staffInviteRedirect';
+import { getStaffPasswordValidationError, provisionStaffAuthAccount } from './staffAuthProvisioning';
 import {
   buildAdminAccountPage,
   CRM_SEGMENTS,
@@ -5278,6 +5279,21 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
     const { staffRole = 'operations' } = req.body ?? {};
+    const rawDeliveryMode = req.body?.deliveryMode;
+    const deliveryMode = rawDeliveryMode === undefined ? 'invite' : rawDeliveryMode;
+    if (deliveryMode !== 'invite' && deliveryMode !== 'password') {
+      return res.status(400).json({ message: 'Choose invitation email or direct password setup' });
+    }
+    const rawPassword: unknown = req.body?.password;
+    const directPassword = deliveryMode === 'password' && typeof rawPassword === 'string'
+      ? rawPassword
+      : null;
+    if (deliveryMode === 'password') {
+      const passwordError = getStaffPasswordValidationError(directPassword);
+      if (passwordError) return res.status(400).json({ message: passwordError });
+    } else if (req.body?.password !== undefined) {
+      return res.status(400).json({ message: 'Do not include a password when sending an invitation' });
+    }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address' });
     const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
     if (typeof staffRole !== 'string' || !validStaffRoles.includes(staffRole as AdminStaffRole)) {
@@ -5293,6 +5309,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
       return res.status(400).json({ message: 'Enter a name between 2 and 100 characters for a new staff profile' });
     }
     let invitationSent = false;
+    let passwordSet = false;
     if (target) {
       if (target.id === req.user.userId) return res.status(400).json({ message: 'You cannot change your own staff access' });
       if (target.deletedAt) return res.status(409).json({ message: 'Restore the account before granting staff access' });
@@ -5300,30 +5317,78 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
           (await users.countDocuments({ role: 'admin', staffRole: 'superadmin' })) <= 1) {
         return res.status(409).json({ message: 'The last superadmin cannot be demoted' });
       }
-      await users.updateOne({ id: target.id }, { $set: { role: 'admin', staffRole: selectedRole } });
+      if (deliveryMode === 'password') {
+        if (!supabaseAdmin) {
+          return res.status(503).json({ message: 'Direct staff passwords require Supabase Auth administration to be configured' });
+        }
+        if (directPassword === null) {
+          return res.status(400).json({ message: 'Set an initial password before continuing' });
+        }
+        const { data, error } = await provisionStaffAuthAccount(supabaseAdmin.auth.admin, {
+          mode: 'password',
+          email,
+          name: target.name || name,
+          password: directPassword,
+          existingUserId: target.id,
+        });
+        if (error || !data.user) {
+          console.error('Direct staff password update failed:', {
+            code: error?.code,
+            status: error?.status,
+          });
+          return res.status(502).json({
+            success: false,
+            code: error?.code,
+            message: 'Supabase could not set this account password. No email was sent.',
+          });
+        }
+        passwordSet = true;
+      }
+      await users.updateOne({ id: target.id }, {
+        $set: {
+          role: 'admin',
+          staffRole: selectedRole,
+          ...(deliveryMode === 'password' ? { staffSetupPending: false } : {}),
+        },
+      });
     } else {
       if (!supabaseAdmin) {
-        return res.status(503).json({ message: 'Staff invitations require Supabase Auth administration to be configured' });
+        return res.status(503).json({ message: 'Staff account provisioning requires Supabase Auth administration to be configured' });
       }
-      const redirectTo = resolveStaffInviteRedirectTo({
-        configuredAppUrl: process.env.PUBLIC_APP_URL,
-        requestOrigin: req.get('origin'),
-        requestHost: req.get('host'),
-        allowedOrigins,
-        production: process.env.NODE_ENV === 'production',
-      });
-      if (!redirectTo) {
-        return res.status(503).json({
-          success: false,
-          code: 'STAFF_INVITE_REDIRECT_NOT_CONFIGURED',
-          message: 'Staff invitations need a trusted public app URL. Set PUBLIC_APP_URL or allow the Buzzer site origin in CORS_ORIGIN.',
+      let authResult: Awaited<ReturnType<typeof provisionStaffAuthAccount>>;
+      if (deliveryMode === 'password') {
+        if (directPassword === null) {
+          return res.status(400).json({ message: 'Set an initial password before continuing' });
+        }
+        authResult = await provisionStaffAuthAccount(supabaseAdmin.auth.admin, {
+          mode: 'password',
+          email,
+          name,
+          password: directPassword,
+        });
+      } else {
+        const redirectTo = resolveStaffInviteRedirectTo({
+          configuredAppUrl: process.env.PUBLIC_APP_URL,
+          requestOrigin: req.get('origin'),
+          requestHost: req.get('host'),
+          allowedOrigins,
+          production: process.env.NODE_ENV === 'production',
+        });
+        if (!redirectTo) {
+          return res.status(503).json({
+            success: false,
+            code: 'STAFF_INVITE_REDIRECT_NOT_CONFIGURED',
+            message: 'Staff invitations need a trusted public app URL. Set PUBLIC_APP_URL or allow the Buzzer site origin in CORS_ORIGIN.',
+          });
+        }
+        authResult = await provisionStaffAuthAccount(supabaseAdmin.auth.admin, {
+          mode: 'invite',
+          email,
+          name,
+          redirectTo,
         });
       }
-      const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
-        data: { name },
-        redirectTo,
-      });
-      let profileId: string;
+      const { data, error } = authResult;
       if (error) {
         const alreadyRegistered = ['email_exists', 'user_already_exists'].includes(error.code ?? '') ||
           /already\s+(registered|exists)|user.*exists/i.test(error.message);
@@ -5331,29 +5396,38 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
           return res.status(409).json({
             success: false,
             code: 'STAFF_EMAIL_ALREADY_REGISTERED',
-            message: `${email} already has a Supabase Auth account. No invitation email was sent. Ask them to sign in to Buzzer once, then grant staff access to their existing account.`,
+            message: deliveryMode === 'password'
+              ? `${email} already has a Supabase Auth account. No email was sent. Have them sign in to Buzzer once, then retry direct password setup from the staff directory.`
+              : `${email} already has a Supabase Auth account. No invitation email was sent. Ask them to sign in to Buzzer once, then grant staff access to their existing account.`,
           });
         }
         const isRateLimited = error.status === 429 || /rate.?limit/i.test(error.code ?? '');
-        console.error('Staff invitation failed:', {
+        console.error('Staff account provisioning failed:', {
           code: error.code,
           status: error.status,
-          message: error.message,
         });
         return res.status(isRateLimited ? 429 : 502).json({
           success: false,
           code: error.code,
-          message: isRateLimited
+          message: deliveryMode === 'password'
+            ? 'Supabase could not create the account with a password. No email was sent.'
+            : isRateLimited
             ? 'Supabase is temporarily limiting invitation emails. Wait before retrying.'
             : 'Supabase could not send the invitation email. Check Auth email/SMTP settings, then retry.',
         });
       }
       if (!data.user) {
-        console.error('Staff invitation returned no Auth user');
-        return res.status(502).json({ success: false, message: 'The invitation provider did not return a user account' });
+        console.error('Staff account provisioning returned no Auth user');
+        return res.status(502).json({
+          success: false,
+          message: deliveryMode === 'password'
+            ? 'Supabase did not return the created account. No email was sent.'
+            : 'The invitation provider did not return a user account',
+        });
       }
-      profileId = data.user.id;
-      invitationSent = true;
+      const profileId = data.user.id;
+      invitationSent = deliveryMode === 'invite';
+      passwordSet = deliveryMode === 'password';
       const createdAt = new Date().toISOString();
       const staffProfile: User = {
         id: profileId,
@@ -5361,14 +5435,31 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
         name,
         role: 'admin',
         staffRole: selectedRole,
-        staffSetupPending: true,
+        staffSetupPending: deliveryMode === 'invite',
         createdAt,
       };
-      await users.updateOne({ id: profileId }, { $set: staffProfile }, { upsert: true });
+      try {
+        await users.updateOne({ id: profileId }, { $set: staffProfile }, { upsert: true });
+      } catch (error) {
+        if (deliveryMode === 'password') {
+          const { error: rollbackError } = await supabaseAdmin.auth.admin.deleteUser(profileId);
+          if (rollbackError) {
+            console.error('Direct staff account rollback failed:', {
+              userId: profileId,
+              code: rollbackError.code,
+              status: rollbackError.status,
+            });
+          }
+        }
+        throw error;
+      }
     }
+    const directPasswordMode = deliveryMode === 'password';
     await adminLogs.insertOne({
       id: uid(),
-      action: target ? 'grant_staff_access' : 'invite_staff_member',
+      action: directPasswordMode
+        ? target ? 'set_staff_password' : 'create_staff_account_with_password'
+        : target ? 'grant_staff_access' : 'invite_staff_member',
       performedBy: requestActorId(req),
       timestamp: new Date(),
       details: {
@@ -5377,10 +5468,15 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
         previousRole: target?.role ?? null,
         previousStaffRole: target?.staffRole ?? null,
         staffRole: selectedRole,
+        passwordSet: directPasswordMode,
       },
     });
-    const setupPending = !target || Boolean(target.staffSetupPending);
-    const message = target
+    const setupPending = directPasswordMode ? false : !target || Boolean(target.staffSetupPending);
+    const message = directPasswordMode
+      ? target
+        ? `Password set for ${email}. No email was sent. Share the password through your approved secure channel.`
+        : `Staff account created for ${email}. No email was sent. Share the password through your approved secure channel.`
+      : target
       ? setupPending
         ? `Staff access is already pending for ${email}. No invitation email was sent; they can sign in to link their Buzzer account.`
         : `${email} was granted ${selectedRole} access. They can sign in with their existing Buzzer account; no invitation email was sent.`
@@ -5389,6 +5485,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
       success: true,
       message,
       invitationSent,
+      passwordSet,
       setupPending,
     });
   } catch (err: any) { res.status(500).json({ message: err.message }); }

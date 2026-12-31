@@ -30,6 +30,8 @@ const AdminTeam: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [newRole, setNewRole] = useState<StaffRole | ''>('');
+  const [deliveryMode, setDeliveryMode] = useState<'invite' | 'password'>('invite');
+  const [initialPassword, setInitialPassword] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -68,13 +70,22 @@ const AdminTeam: React.FC = () => {
   const grantAccess = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim() || !email.trim() || !isStaffRole(newRole)) return;
+    if (deliveryMode === 'password' && initialPassword.length < 8) return;
 
     try {
       setGrantFeedback(null);
       setIsSaving(true);
-      const result = await adminAPI.grantStaffAccess(email.trim(), newRole, name.trim());
+      const result = await adminAPI.grantStaffAccess(
+        email.trim(),
+        newRole,
+        name.trim(),
+        deliveryMode,
+        deliveryMode === 'password' ? initialPassword : undefined,
+      );
       const message = result.message || (
-        result.invitationSent
+        result.passwordSet
+          ? `Password set for ${email.trim()}; no email was sent.`
+          : result.invitationSent
           ? `Invitation email sent to ${email.trim()}.`
           : `Staff access granted to ${email.trim()}. They can sign in with their existing Buzzer account.`
       );
@@ -83,6 +94,8 @@ const AdminTeam: React.FC = () => {
       setName('');
       setEmail('');
       setNewRole('');
+      setDeliveryMode('invite');
+      setInitialPassword('');
       await loadStaff();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not grant staff access';
@@ -275,7 +288,7 @@ const AdminTeam: React.FC = () => {
             <CardHeader>
               <CardTitle className="flex items-center gap-2"><UserPlus size={17} /> Invite or add staff</CardTitle>
               <p className="text-xs leading-relaxed text-[#778596]">
-                Invite a new teammate by email or grant access to an existing Buzzer account. New staff profiles are created with their assigned role.
+                Invite a new teammate by email, create an account with a password directly, or grant access to an existing Buzzer account.
               </p>
             </CardHeader>
             <CardContent>
@@ -308,6 +321,45 @@ const AdminTeam: React.FC = () => {
                     {STAFF_ROLE_DETAILS[newRole].responsibility}
                   </p>
                 )}
+                <label className="block space-y-1.5 text-sm font-medium">
+                  <span>Account setup</span>
+                  <select
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                    value={deliveryMode}
+                    onChange={event => {
+                      const mode = event.target.value === 'password' ? 'password' : 'invite';
+                      setDeliveryMode(mode);
+                      if (mode === 'invite') setInitialPassword('');
+                      setGrantFeedback(null);
+                    }}
+                  >
+                    <option value="invite">Send an invitation email</option>
+                    <option value="password">Set password directly (no email)</option>
+                  </select>
+                </label>
+                {deliveryMode === 'password' && (
+                  <>
+                    <label className="block space-y-1.5 text-sm font-medium">
+                      <span>Initial password</span>
+                      <Input
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        maxLength={72}
+                        value={initialPassword}
+                        onChange={event => {
+                          setInitialPassword(event.target.value);
+                          setGrantFeedback(null);
+                        }}
+                        placeholder="At least 8 characters"
+                      />
+                    </label>
+                    <p className="rounded-md bg-[#FFF8E8] p-3 text-xs leading-relaxed text-[#72561E]">
+                      No email will be sent. This creates the account or replaces its existing password. Share the password only through your approved secure channel.
+                    </p>
+                  </>
+                )}
                 {grantFeedback && (
                   <p
                     className={`rounded-md border p-3 text-sm ${
@@ -321,9 +373,21 @@ const AdminTeam: React.FC = () => {
                     {grantFeedback.message}
                   </p>
                 )}
-                <Button type="submit" className="w-full" disabled={isSaving || !name.trim() || !email.trim() || !isStaffRole(newRole)}>
+                <Button
+                  type="submit"
+                  className="w-full"
+                  disabled={
+                    isSaving ||
+                    !name.trim() ||
+                    !email.trim() ||
+                    !isStaffRole(newRole) ||
+                    (deliveryMode === 'password' && initialPassword.length < 8)
+                  }
+                >
                   <ShieldCheck className="mr-2 h-4 w-4" />
-                  {isSaving ? 'Sending invitation…' : 'Invite or grant staff access'}
+                  {isSaving
+                    ? deliveryMode === 'password' ? 'Setting password…' : 'Sending invitation…'
+                    : deliveryMode === 'password' ? 'Set password without email' : 'Invite or grant staff access'}
                 </Button>
               </form>
             </CardContent>
@@ -332,7 +396,7 @@ const AdminTeam: React.FC = () => {
           <Card>
             <CardHeader><CardTitle>Access protocols</CardTitle></CardHeader>
             <CardContent className="space-y-3 text-xs leading-relaxed text-[#526273]">
-              <p><strong>Individual accounts:</strong> never share staff credentials; each person uses their own verified Buzzer account.</p>
+              <p><strong>Individual accounts:</strong> Superadmins may set initial passwords without email; share credentials only through your approved secure channel.</p>
               <p><strong>Least privilege:</strong> select the narrowest role needed. Departments and permissions are role-defined.</p>
               <p><strong>Offboarding:</strong> revoke access promptly when a teammate leaves or changes duties.</p>
               <p><strong>Accountability:</strong> grants, role changes, and revocations are written to the admin audit log.</p>
