@@ -9,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { PENDING_EMAIL_CONFIRMATION_KEY, realAuthAPI } from '@/services/authService';
 import { toast } from 'sonner';
 import { useLocalization } from '@/i18n/LocalizationContext';
+import type { StaffRole } from '@/config/adminAccess';
 
 type EmailMode = 'login' | 'signup';
 
@@ -19,7 +20,7 @@ type AuthUser = {
   profileImageUrl?: string;
   email?: string;
   role?: string;
-  staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
+  staffRole?: StaffRole;
   staffTitle?: string;
   bio?: string;
   location?: string;

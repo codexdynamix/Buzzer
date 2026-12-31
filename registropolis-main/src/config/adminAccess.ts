@@ -1,4 +1,4 @@
-export const STAFF_ROLES = ['superadmin', 'operations', 'moderator', 'support'] as const;
+export const STAFF_ROLES = ['superadmin', 'operations', 'moderator', 'support', 'it'] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export type AccountViewAccessLevel = 'none' | 'customers-sellers';
@@ -51,6 +51,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
   operations: ['overview:read', 'users:read', 'users:crm', 'ads:manage', 'ads:pricing'],
   moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'verification:review'],
   support: ['overview:read', 'users:read', 'support:reply', 'support:escalate'],
+  it: ['overview:read', 'system:health', 'system:flags', 'system:audit_logs'],
 };
 
 export type StaffOverviewMetric =
@@ -79,6 +80,7 @@ export const STAFF_OVERVIEW_METRICS: Record<StaffRole, readonly StaffOverviewMet
   operations: ['totalUsers', 'overdueFollowUps', 'sponsoredBusinesses'],
   moderator: ['totalUsers', 'activeListings', 'pendingModeration', 'pendingVerifications'],
   support: ['openTickets', 'ticketsAging24h', 'ticketsAging72h'],
+  it: [],
 };
 
 export type AdminTab =
@@ -137,6 +139,12 @@ export const STAFF_ROLE_DETAILS: Record<StaffRole, {
     badge: 'Support Specialist',
     department: 'Customer Experience',
     responsibility: 'Customer account assistance and support tickets.',
+  },
+  it: {
+    title: 'IT Systems Specialist',
+    badge: 'IT Department',
+    department: 'IT Department',
+    responsibility: 'System health monitoring, feature flags, and audit-log review.',
   },
 };
 

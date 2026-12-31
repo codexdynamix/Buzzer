@@ -16,7 +16,7 @@ import {
 test('only superadmins can manage staff access', () => {
   for (const role of STAFF_ROLES) {
     assert.equal(hasAdminPermission(role, 'staff:manage'), role === 'superadmin');
-    assert.equal(hasAdminPermission(role, 'system:health'), role === 'superadmin');
+    assert.equal(hasAdminPermission(role, 'system:health'), role === 'superadmin' || role === 'it');
   }
 });
 
@@ -53,6 +53,17 @@ test('support retains basic account lookup and ticket handling without CRM acces
   assert.equal(hasAdminPermission('support', 'users:crm'), false);
 });
 
+test('IT department receives system operations access without account or staff management', () => {
+  assert.equal(STAFF_ROLES.includes('it'), true);
+  assert.equal(hasAdminPermission('it', 'overview:read'), true);
+  assert.equal(hasAdminPermission('it', 'system:health'), true);
+  assert.equal(hasAdminPermission('it', 'system:flags'), true);
+  assert.equal(hasAdminPermission('it', 'system:audit_logs'), true);
+  assert.equal(hasAdminPermission('it', 'users:read'), false);
+  assert.equal(hasAdminPermission('it', 'staff:manage'), false);
+  assert.equal(hasAdminPermission('it', 'users:write'), false);
+});
+
 test('consent-based outreach is limited to superadmins', () => {
   assert.equal(hasAdminPermission('superadmin', 'users:outreach'), true);
   assert.equal(hasAdminPermission('operations', 'users:outreach'), false);
@@ -82,6 +93,7 @@ test('non-superadmins cannot discover staff accounts or other staff options', ()
     { id: 'customer-1', role: 'customer' },
     { id: 'ops-1', role: 'admin', staffRole: 'operations' },
     { id: 'support-1', role: 'admin', staffRole: 'support' },
+    { id: 'it-1', role: 'admin', staffRole: 'it' },
     { id: 'legacy-mod', role: 'moderator' },
   ];
   assert.deepEqual(filterVisibleAccounts('support', accounts).map(account => account.id), ['customer-1']);

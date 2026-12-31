@@ -12,6 +12,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
 import {
+  STAFF_ROLES,
   STAFF_OVERVIEW_METRICS,
   STAFF_ROLE_PERMISSIONS,
   type AdminPermission,
@@ -59,6 +60,7 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const VALID_ADMIN_STAFF_ROLES: readonly AdminStaffRole[] = STAFF_ROLES;
 
 const app = express();
 const server = http.createServer(app);
@@ -117,7 +119,7 @@ type User = {
   name: string;
   profileImageUrl?: string;
   role: string;
-  staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
+  staffRole?: AdminStaffRole;
   accountViewAccess?: AccountViewAccessLevel;
   sellerModeEnabled?: boolean;
   staffTitle?: string;
@@ -1393,7 +1395,7 @@ async function adminMiddleware(req: any, res: any, next: any) {
     const staffRole = user?.role === 'admin'
       ? user.staffRole
       : user?.role === 'moderator' ? 'moderator' : undefined;
-    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validRoles = VALID_ADMIN_STAFF_ROLES;
     if (!user || !staffRole || !validRoles.includes(staffRole)) {
       return res.status(403).json({ message: 'Admin access required' });
     }
@@ -3056,7 +3058,7 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
     const staffRole = user?.role === 'admin'
       ? user.staffRole
       : user?.role === 'moderator' ? 'moderator' : undefined;
-    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validRoles = VALID_ADMIN_STAFF_ROLES;
     const mayReadAllTickets = !!staffRole && validRoles.includes(staffRole) &&
       STAFF_ROLE_PERMISSIONS[staffRole].includes('support:reply');
     const query = mayReadAllTickets ? {} : { userId: req.user.userId };
@@ -3414,7 +3416,7 @@ app.patch('/api/businesses/:id/sponsor', authMiddleware, async (req: any, res) =
     const staffRole = user?.role === 'admin'
       ? user.staffRole
       : user?.role === 'moderator' ? 'moderator' : undefined;
-    const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validRoles = VALID_ADMIN_STAFF_ROLES;
     const mayManageAds = !!staffRole && validRoles.includes(staffRole) &&
       STAFF_ROLE_PERMISSIONS[staffRole].includes('ads:manage');
     if (biz.ownerId !== req.user.userId && !mayManageAds) {
@@ -3456,7 +3458,7 @@ app.get('/api/admin/crm/overview', adminMiddleware, requirePermission('overview:
     const role = req.staffRole as AdminStaffRole;
     const visibleMetrics = STAFF_OVERVIEW_METRICS[role];
     const includeMetric = (metric: (typeof visibleMetrics)[number]) => visibleMetrics.includes(metric);
-    const includeSystemMetrics = role === 'superadmin';
+    const includeSystemMetrics = STAFF_ROLE_PERMISSIONS[role].includes('system:health');
     const [totalUsers, activeListings, pendingModeration, pendingVerifications, openTickets, sponsoredBusinesses] = await Promise.all([
       includeMetric('totalUsers') ? users.countDocuments() : undefined,
       includeMetric('activeListings') ? listings.countDocuments({ status: 'active' }) : undefined,
@@ -3972,7 +3974,7 @@ app.get('/api/admin/db-stats', adminMiddleware, requirePermission('system:health
 
 app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), async (_req, res) => {
   try {
-    const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validStaffRoles = VALID_ADMIN_STAFF_ROLES;
     const [adminUsers, legacyModerators] = await Promise.all([
       users.find({ role: 'admin' }).sort({ createdAt: -1 }).toArray(),
       users.find({ role: 'moderator' }).sort({ createdAt: -1 }).toArray(),
@@ -5011,7 +5013,7 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
     if (target.deletedAt) return res.status(409).json({ message: 'Restore the account before changing staff access' });
 
     const { role, staffRole } = req.body;
-    const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validStaffRoles = VALID_ADMIN_STAFF_ROLES;
     let nextStaffRole: AdminStaffRole | null = null;
     if (role === 'user') {
       if (target.role === 'admin' && !target.staffRole) {
@@ -5428,7 +5430,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
       return res.status(400).json({ message: 'Do not include a password when sending an invitation' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Enter a valid email address' });
-    const validStaffRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+    const validStaffRoles = VALID_ADMIN_STAFF_ROLES;
     if (typeof staffRole !== 'string' || !validStaffRoles.includes(staffRole as AdminStaffRole)) {
       return res.status(400).json({ message: 'Invalid staff role' });
     }

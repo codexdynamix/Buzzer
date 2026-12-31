@@ -20,6 +20,7 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   operations: 'Operations & CRM',
   moderator: 'Trust Moderator',
   support: 'Support Specialist',
+  it: 'IT Department',
 };
 
 const AdminTeam: React.FC = () => {
