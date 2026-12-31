@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -106,6 +106,7 @@ const isAdminTab = (value: string | null): value is AdminTab =>
 const Admin = () => {
   const { user, signOut } = useAuth();
   const { id: accountProfileId } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const staffRole: StaffRole | null = isStaffRole(user?.staffRole) ? user.staffRole : null;
   const staffProfile = staffRole ? STAFF_ROLE_DETAILS[staffRole] : { title: 'No assigned role', badge: 'Unassigned' };
@@ -194,14 +195,22 @@ const Admin = () => {
 
   const openSearchResult = (href: string) => {
     const url = new URL(href, window.location.origin);
-    setSearchParams(Object.fromEntries(url.searchParams.entries()));
+    if (accountProfileId) {
+      navigate(`${url.pathname}${url.search}${url.hash}`);
+    } else {
+      setSearchParams(Object.fromEntries(url.searchParams.entries()));
+    }
     setGlobalSearch('');
     setSearchResults([]);
   };
 
   const selectTab = (tab: AdminTab) => {
     if (!allowedNavigation.some(item => item.id === tab)) return;
-    setSearchParams({ tab });
+    if (accountProfileId) {
+      navigate(`/admin?tab=${tab}`);
+    } else {
+      setSearchParams({ tab });
+    }
   };
 
   const canRevealPii = staffRole ? hasAdminPermission(staffRole, 'users:pii') : false;
