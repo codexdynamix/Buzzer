@@ -37,18 +37,6 @@ function Field({ label, icon: Icon, children }: { label: string; icon: any; chil
   );
 }
 
-function Section({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
-      <div className="px-5 py-4" style={{ borderBottom: '1px solid #F0EBE1' }}>
-        <p className="font-bold text-sm" style={{ color: '#0F1923' }}>{title}</p>
-        {subtitle && <p className="text-xs mt-0.5" style={{ color: '#6E7A8A' }}>{subtitle}</p>}
-      </div>
-      <div className="p-5">{children}</div>
-    </div>
-  );
-}
-
 export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, updateUser, isAccountView } = useAuth();
@@ -161,8 +149,8 @@ export default function ProfilePage() {
   const hasPassword = !!user?.email; // email users have passwords; phone-only may not
 
   return (
-    <AppLayout withSidebar maxWidth="2xl">
-      <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:py-8">
+    <AppLayout withSidebar>
+      <div className="w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
 
         {/* Header */}
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="mb-7">
@@ -177,11 +165,10 @@ export default function ProfilePage() {
           <p className="text-sm mt-1" style={{ color: '#6E7A8A' }}>{t('Manage your identity, contact details, and security')}</p>
         </motion.div>
 
-        <div className="flex flex-col gap-5">
+        <div className="w-full overflow-hidden rounded-2xl" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
           {/* ── Profile ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
-            <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
-              <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid #F0EBE1' }}>
+          <motion.section className="px-5 py-5 sm:px-8 sm:py-7" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
+              <div className="flex items-center justify-between gap-4 pb-4" style={{ borderBottom: '1px solid #F0EBE1' }}>
                 <div>
                   <p className="font-bold text-sm" style={{ color: '#0F1923' }}>{t('Profile Information')}</p>
                   <p className="text-xs mt-0.5" style={{ color: '#6E7A8A' }}>{t('Your public display name, bio, and location')}</p>
@@ -211,7 +198,7 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              <div className="p-5">
+              <div className="pt-5">
                 {isEditing ? (
                   <div className="grid gap-6 md:grid-cols-[160px_minmax(0,1fr)]">
                     <div className="flex items-center gap-4 md:flex-col md:items-start">
@@ -301,14 +288,11 @@ export default function ProfilePage() {
                   </>
                 )}
               </div>
-            </div>
-          </motion.div>
+          </motion.section>
 
           {(user?.role === 'user' || user?.role === 'seller') && (
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
-              <Section
-                title="Seller mode"
-              >
+            <motion.section className="border-t px-5 py-5 sm:px-8 sm:py-7" style={{ borderColor: '#E8E2D8' }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
+              <h2 className="mb-4 font-bold text-sm" style={{ color: '#0F1923' }}>Seller mode</h2>
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: '#F0EBE1' }}>
@@ -352,13 +336,12 @@ export default function ProfilePage() {
                     )}
                   </div>
                 </div>
-              </Section>
-            </motion.div>
+            </motion.section>
           )}
 
           {/* ── Contact / Phone ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.12 }}>
-            <Section title={t('Contact Details')}>
+          <motion.section className="border-t px-5 py-5 sm:px-8 sm:py-7" style={{ borderColor: '#E8E2D8' }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.12 }}>
+            <h2 className="mb-4 font-bold text-sm" style={{ color: '#0F1923' }}>{t('Contact Details')}</h2>
               <div className="space-y-4">
                 {/* Registered account phone (read-only) */}
                 {user?.phoneNumber && (
@@ -419,16 +402,13 @@ export default function ProfilePage() {
                   </button>
                 </div>
               </div>
-            </Section>
-          </motion.div>
+          </motion.section>
 
           {/* ── Password ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.16 }}>
-            <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
+          <motion.section className="border-t px-5 py-5 sm:px-8 sm:py-7" style={{ borderColor: '#E8E2D8' }} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.16 }}>
               <button
                 disabled={isAccountView}
-                className="w-full flex items-center justify-between px-5 py-4 transition-colors hover:bg-slate-50"
-                style={{ borderBottom: pwSection ? '1px solid #F0EBE1' : 'none' }}
+                className="w-full flex items-center justify-between gap-4 text-left transition-colors"
                 onClick={() => setPwSection(s => !s)}
               >
                 <div className="flex items-center gap-3">
@@ -456,7 +436,7 @@ export default function ProfilePage() {
               </button>
 
               {pwSection && (
-                <div className="p-5 space-y-4">
+                <div className="mt-5 max-w-3xl space-y-4">
                   {hasPassword && (
                     <div>
                       <label className="block text-xs font-semibold mb-1.5" style={{ color: '#6E7A8A' }}>{t('Current Password')}</label>
@@ -521,8 +501,7 @@ export default function ProfilePage() {
                   </button>
                 </div>
               )}
-            </div>
-          </motion.div>
+          </motion.section>
 
         </div>
       </div>
