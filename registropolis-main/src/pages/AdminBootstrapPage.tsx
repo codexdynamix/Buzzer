@@ -76,7 +76,7 @@ const AdminBootstrapPage: React.FC = () => {
           setCredentialMode('signin');
           setPassword('');
           setPasswordConfirmation('');
-          setNotice('Your login credentials were created. Confirm your email using the link we sent, then sign in here to finish administrator setup.');
+          setNotice('If these credentials are new, check your email for a confirmation message. If you already have an account, sign in here to continue administrator setup.');
           return;
         }
         if (!result.token) throw new Error('Supabase did not return an active session. Confirm your email, then sign in here.');

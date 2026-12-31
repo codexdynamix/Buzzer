@@ -65,7 +65,7 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
     setLoading(true);
     try {
       await realAuthAPI.resendSignupVerification(email);
-      toast.success('A new Buzzer verification email has been sent.');
+      toast.success('If this account needs confirmation, check your inbox shortly.');
     } catch (error: unknown) {
       toast.error(error instanceof Error ? error.message : 'Could not resend the verification email.');
     } finally {
@@ -198,10 +198,10 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
           <div className="p-6">
             <div className="flex items-center gap-2.5 mb-3">
               <CheckCircle size={20} className="text-[#1A3353]" />
-              <h3 className="font-bold text-[#0F1923]">Check your Buzzer email</h3>
+              <h3 className="font-bold text-[#0F1923]">Email confirmation</h3>
             </div>
             <p className="text-xs text-[#6E7A8A] mb-4">
-              A confirmation code was sent to {email}. Enter it to approve your account, then sign in with your credentials.
+              If this is a new account, check {email} for a confirmation code. If you already have an account, sign in instead.
             </p>
             <form onSubmit={handleVerifyEmail} className="space-y-3">
               <label htmlFor="guest-signup-verification-code" className="block text-[11px] font-bold uppercase tracking-wider text-[#6E7A8A]">
@@ -234,6 +234,20 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
               className="w-full text-center text-xs font-semibold text-[#1A3353] hover:underline mt-4 disabled:opacity-50"
             >
               Resend verification code
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+                setEmailVerificationStatus('idle');
+                setMode('signin');
+                setPassword('');
+                setPasswordConfirmation('');
+                setVerificationCode('');
+              }}
+              className="w-full text-center text-xs font-semibold text-[#1A3353] hover:underline mt-3"
+            >
+              Sign in instead
             </button>
           </div>
         ) : (

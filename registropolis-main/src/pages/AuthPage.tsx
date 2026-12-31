@@ -101,6 +101,12 @@ export default function AuthPage() {
   }, [searchParams]);
 
   const switchAuthMode = (mode: 'signin' | 'signup') => {
+    if (emailVerificationStatus === 'pending') {
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+      setEmailVerificationStatus('idle');
+      setPassword('');
+      setVerificationCode('');
+    }
     setAuthMode(mode);
     setEmailMode(mode === 'signup' ? 'signup' : 'login');
     setEmailStep('form');
@@ -135,7 +141,7 @@ export default function AuthPage() {
     setLoading(true);
     try {
       await realAuthAPI.resendSignupVerification(email);
-      toast.success(t('A new Buzzer verification email has been sent.'));
+      toast.success(t('If this account needs confirmation, check your inbox shortly.'));
     } catch (error: unknown) {
       toast.error(getErrorMessage(error, t('Could not resend the verification email.')));
     } finally {
@@ -357,13 +363,15 @@ export default function AuthPage() {
                         <CheckCircle size={21} className="text-[#1A3353]" />
                       </div>
                       <div>
-                        <h2 className="text-xl font-bold tracking-tight text-[#0F1923]">{t('Check your Buzzer email')}</h2>
-                        <p className="text-sm text-[#6E7A8A]">{t('A confirmation code was sent to')} {email}.</p>
+                        <h2 className="text-xl font-bold tracking-tight text-[#0F1923]">{t('Email confirmation')}</h2>
+                        <p className="text-sm text-[#6E7A8A]">
+                          {t('If this is a new account, check')} {email} {t('for a confirmation code. If you already have an account, sign in instead.')}
+                        </p>
                       </div>
                     </div>
 
                     <p className="text-sm text-[#6E7A8A] mb-5">
-                      {t('Enter the code to approve your account. After confirmation, sign in with the email and password you created.')}
+                      {t('Enter a confirmation code if you received one. After confirmation, sign in with your email and password.')}
                     </p>
 
                     <form onSubmit={handleEmailVerification} className="space-y-4">
@@ -399,12 +407,14 @@ export default function AuthPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
-                        setEmailVerificationStatus('idle');
-                        setAuthMode('signup');
-                        setEmailMode('signup');
-                      }}
+                      onClick={() => switchAuthMode('signin')}
+                      className="w-full text-center text-xs font-semibold text-[#1A3353] hover:underline mt-3"
+                    >
+                      {t('Sign in instead')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => switchAuthMode('signup')}
                       className="w-full text-center text-xs font-semibold text-[#6E7A8A] hover:text-[#0F1923] mt-3"
                     >
                       {t('Back to account creation')}
