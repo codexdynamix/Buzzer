@@ -17,6 +17,12 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { format } from 'date-fns';
+import {
+  CHAT_FONT_SIZE_CHANGED_EVENT,
+  CHAT_FONT_SIZE_PIXELS,
+  getChatFontSize,
+  type ChatFontSize,
+} from '@/lib/chatPreferences';
 
 interface ListingCard {
   id: string;
@@ -68,6 +74,8 @@ interface Contact {
   unread: number;
   category: string;
   avatar: string;
+  isOnline: boolean;
+  lastSeenAt?: string;
   messages: Message[];
 }
 
@@ -850,6 +858,17 @@ const MessagesSection: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const swipeTouchRef = useRef<{ startX: number; startY: number; msgId: string; el: HTMLDivElement; hapticFired: boolean } | null>(null);
   const [showStarred, setShowStarred] = useState(false);
+  const [chatFontSize, setChatFontSize] = useState<ChatFontSize>(() => getChatFontSize());
+
+  useEffect(() => {
+    const refreshFontSize = () => setChatFontSize(getChatFontSize());
+    window.addEventListener(CHAT_FONT_SIZE_CHANGED_EVENT, refreshFontSize);
+    window.addEventListener('storage', refreshFontSize);
+    return () => {
+      window.removeEventListener(CHAT_FONT_SIZE_CHANGED_EVENT, refreshFontSize);
+      window.removeEventListener('storage', refreshFontSize);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -867,7 +886,13 @@ const MessagesSection: React.FC = () => {
         if (!Array.isArray(data.contacts)) throw new Error('The server returned an invalid contact list');
         return data.contacts;
       })
-      .then((users: Array<{ id: string; name: string; profileImageUrl?: string }>) => {
+      .then((users: Array<{
+        id: string;
+        name: string;
+        profileImageUrl?: string;
+        isOnline?: boolean;
+        lastSeenAt?: string;
+      }>) => {
         if (!active) return;
         setContacts(users.map(contact => ({
           id: contact.id,
@@ -877,6 +902,8 @@ const MessagesSection: React.FC = () => {
           unread: 0,
           category: 'Marketplace',
           avatar: contact.profileImageUrl ?? '',
+          isOnline: contact.isOnline === true,
+          lastSeenAt: contact.lastSeenAt,
           messages: [],
         })));
       })
@@ -1377,6 +1404,12 @@ const MessagesSection: React.FC = () => {
                           {c.name.split(' ').map(n => n[0]).join('').slice(0,2)}
                         </AvatarFallback>
                       </Avatar>
+                      {c.isOnline && (
+                        <span
+                          className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500"
+                          aria-label="Online"
+                        />
+                      )}
                     </div>
                     <div className="flex-1 min-w-0 overflow-hidden">
                       <div className="flex items-center justify-between gap-1 mb-0.5">
@@ -1703,7 +1736,7 @@ const MessagesSection: React.FC = () => {
                                 ) : m.type === 'audio' ? (
                                   <p className="text-sm flex items-center gap-1.5" style={{ color: '#6E7A8A' }}>🎤 <span className="italic">Audio message</span></p>
                                 ) : (
-                                  <p className="text-sm leading-relaxed break-words" style={{ color: '#0F1923' }}>{m.content}</p>
+                                  <p className="text-sm leading-relaxed break-words" style={{ color: '#0F1923', fontSize: CHAT_FONT_SIZE_PIXELS[chatFontSize] }}>{m.content}</p>
                                 )}
                               </div>
                             </div>
@@ -1727,7 +1760,13 @@ const MessagesSection: React.FC = () => {
                       </AvatarFallback>
                     </Avatar>
                     <h3 className="text-xl font-bold mb-1" style={{ color: '#0F1923', letterSpacing: '-0.03em' }}>{selected.name}</h3>
-                    <p className="text-xs mb-3" style={{ color: '#6E7A8A' }}>Start of conversation with {selected.name}</p>
+                    <p className="text-xs mb-3" style={{ color: '#6E7A8A' }}>
+                      {selected.isOnline
+                        ? 'Online now'
+                        : selected.lastSeenAt
+                          ? `Last seen ${format(new Date(selected.lastSeenAt), 'MMM d, p')}`
+                          : `Start of conversation with ${selected.name}`}
+                    </p>
                     <span
                       className="text-[10px] font-semibold px-2.5 py-1 rounded-full uppercase tracking-widest"
                       style={{ backgroundColor: CAT_STYLE[selected.category]?.bg ?? '#F5F2EC', color: CAT_STYLE[selected.category]?.text ?? '#6E7A8A' }}
@@ -1954,7 +1993,7 @@ const MessagesSection: React.FC = () => {
                                 <AudioMessage url={msg.audioUrl} duration={msg.audioDuration ?? 0} isMe={isMe} />
                               )}
                               {msg.type === 'text' && (
-                                <p className="text-sm leading-relaxed break-words">
+                                <p className="text-sm leading-relaxed break-words" style={{ fontSize: CHAT_FONT_SIZE_PIXELS[chatFontSize] }}>
                                   {highlightText(msg.content, msgSearch)}
                                 </p>
                               )}
@@ -1964,7 +2003,7 @@ const MessagesSection: React.FC = () => {
                               {msg.type === 'location' && (
                                 <div className="flex items-center gap-2 py-0.5">
                                   <MapPin size={14} style={{ color: '#C9A96E' }} />
-                                  <span className="text-sm">Shared a location</span>
+                                  <span className="text-sm" style={{ fontSize: CHAT_FONT_SIZE_PIXELS[chatFontSize] }}>Shared a location</span>
                                 </div>
                               )}
                               <div className={cn('flex items-center gap-1 mt-1', isMe ? 'justify-end' : 'justify-start')}>
@@ -2081,7 +2120,7 @@ const MessagesSection: React.FC = () => {
                     <Input
                       placeholder={pendingListing ? `Add a message about "${pendingListing.title}"…` : `Message ${selected.name}…`}
                       className="flex-1 h-9 border-none bg-transparent px-0 focus-visible:ring-0 text-sm"
-                      style={{ color: '#0F1923' }}
+                      style={{ color: '#0F1923', fontSize: CHAT_FONT_SIZE_PIXELS[chatFontSize] }}
                       value={input}
                       onChange={e => setInput(e.target.value)}
                       onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}

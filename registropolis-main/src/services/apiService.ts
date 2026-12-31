@@ -5,6 +5,7 @@ import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
 import type { AuthUser } from './authService';
 import { getSupabaseClient } from '@/lib/supabase';
 import { ApiRequestError } from './apiErrors';
+import type { AccountPrivacySettings } from '@/types/privacySettings';
 
 type ApiSuccessResponse<T> = {
   success: boolean;
@@ -17,6 +18,10 @@ type ApiSuccessResponse<T> = {
   pageCount?: number;
   counts?: Record<'staff' | 'sellers' | 'customers' | 'needs-attention' | 'deactivated' | 'other', number>;
   data?: T;
+  settings?: T;
+  contacts?: T[];
+  blockedContacts?: T[];
+  blockedContact?: T;
   businesses?: T;
   advertisements?: T;
   kpis?: {
@@ -377,7 +382,49 @@ export const adminAPI = {
   },
 };
 
+export type AccountContact = {
+  id: string;
+  name: string;
+  profileImageUrl?: string;
+  bio?: string;
+  location?: string;
+  contactPhone?: string;
+  whatsapp?: boolean;
+  viber?: boolean;
+  telegram?: boolean;
+  signal?: boolean;
+  messenger?: boolean;
+  isOnline?: boolean;
+  lastSeenAt?: string;
+};
+
 export const accountPreferencesAPI = {
+  async getPrivacySettings(): Promise<AccountPrivacySettings> {
+    const response = await apiRequest<AccountPrivacySettings>('/account/privacy-settings');
+    if (!response.settings) throw new Error('The server returned invalid privacy settings');
+    return response.settings;
+  },
+  async savePrivacySettings(settings: AccountPrivacySettings): Promise<AccountPrivacySettings> {
+    const response = await apiRequest<AccountPrivacySettings>(
+      '/account/privacy-settings',
+      'PUT',
+      { settings },
+    );
+    if (!response.settings) throw new Error('The server did not return saved privacy settings');
+    return response.settings;
+  },
+  async getBlockedContacts(): Promise<AccountContact[]> {
+    const response = await apiRequest<AccountContact>('/account/blocked-contacts');
+    if (!Array.isArray(response.blockedContacts)) throw new Error('The server returned an invalid blocked contacts list');
+    return response.blockedContacts;
+  },
+  async blockContact(userId: string): Promise<AccountContact> {
+    const response = await apiRequest<AccountContact>('/account/blocked-contacts', 'POST', { userId });
+    if (!response.blockedContact) throw new Error('The server did not return the blocked contact');
+    return response.blockedContact;
+  },
+  unblockContact: (userId: string) =>
+    apiRequest(`/account/blocked-contacts/${encodeURIComponent(userId)}`, 'DELETE'),
   getMarketingConsent: () => apiRequest('/account/marketing-consent'),
   setMarketingConsent: (optedIn: boolean) =>
     apiRequest('/account/marketing-consent', 'PUT', { optedIn }),
@@ -505,7 +552,11 @@ export const jobApplicationsAPI = {
 };
 
 export const contactsAPI = {
-  getContacts: () => apiRequest('/contacts'),
+  async getContacts(): Promise<AccountContact[]> {
+    const response = await apiRequest<AccountContact>('/contacts');
+    if (!Array.isArray(response.contacts)) throw new Error('The server returned an invalid contacts list');
+    return response.contacts;
+  },
 };
 
 export const businessesAPI = {

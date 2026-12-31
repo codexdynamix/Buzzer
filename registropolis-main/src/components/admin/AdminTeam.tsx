@@ -33,6 +33,7 @@ const AdminTeam: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [grantFeedback, setGrantFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<AdminStaffMember | null>(null);
   const [profileAccount, setProfileAccount] = useState<{
     id: string;
@@ -69,22 +70,23 @@ const AdminTeam: React.FC = () => {
     if (!name.trim() || !email.trim() || !isStaffRole(newRole)) return;
 
     try {
+      setGrantFeedback(null);
       setIsSaving(true);
       const result = await adminAPI.grantStaffAccess(email.trim(), newRole, name.trim());
-      toast.success(
+      const message = result.message || (
         result.invitationSent
-          ? `Invitation sent to ${email.trim()}`
-          : result.setupPending
-            ? `Staff access prepared for ${email.trim()}; access will link when they sign in`
-            : `Staff access granted to ${email.trim()}`,
+          ? `Invitation email sent to ${email.trim()}.`
+          : `Staff access granted to ${email.trim()}. They can sign in with their existing Buzzer account.`
       );
+      setGrantFeedback({ type: 'success', message });
+      toast.success(message);
       setName('');
       setEmail('');
       setNewRole('');
       await loadStaff();
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Could not grant staff access';
-      toast.error(message);
+      setGrantFeedback({ type: 'error', message });
       console.error('Failed to grant staff access:', error);
     } finally {
       setIsSaving(false);
@@ -280,11 +282,11 @@ const AdminTeam: React.FC = () => {
               <form className="space-y-3" onSubmit={event => void grantAccess(event)}>
                 <label className="block space-y-1.5 text-sm font-medium">
                   <span>Full name</span>
-                  <Input autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="Teammate name" />
+                  <Input autoComplete="name" required minLength={2} maxLength={100} value={name} onChange={event => { setName(event.target.value); setGrantFeedback(null); }} placeholder="Teammate name" />
                 </label>
                 <label className="block space-y-1.5 text-sm font-medium">
                   <span>Account email</span>
-                  <Input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} placeholder="name@company.com" />
+                  <Input type="email" autoComplete="email" required value={email} onChange={event => { setEmail(event.target.value); setGrantFeedback(null); }} placeholder="name@company.com" />
                 </label>
                 <label className="block space-y-1.5 text-sm font-medium">
                   <span>Role and department</span>
@@ -292,7 +294,10 @@ const AdminTeam: React.FC = () => {
                     className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={newRole}
                     required
-                    onChange={event => setNewRole(isStaffRole(event.target.value) ? event.target.value : '')}
+                    onChange={event => {
+                      setNewRole(isStaffRole(event.target.value) ? event.target.value : '');
+                      setGrantFeedback(null);
+                    }}
                   >
                     <option value="">Choose a role</option>
                     {STAFF_ROLES.map(role => <option key={role} value={role}>{ROLE_LABELS[role]} · {STAFF_ROLE_DETAILS[role].department}</option>)}
@@ -303,8 +308,22 @@ const AdminTeam: React.FC = () => {
                     {STAFF_ROLE_DETAILS[newRole].responsibility}
                   </p>
                 )}
+                {grantFeedback && (
+                  <p
+                    className={`rounded-md border p-3 text-sm ${
+                      grantFeedback.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-red-200 bg-red-50 text-red-800'
+                    }`}
+                    role={grantFeedback.type === 'error' ? 'alert' : 'status'}
+                    aria-live={grantFeedback.type === 'error' ? 'assertive' : 'polite'}
+                  >
+                    {grantFeedback.message}
+                  </p>
+                )}
                 <Button type="submit" className="w-full" disabled={isSaving || !name.trim() || !email.trim() || !isStaffRole(newRole)}>
-                  <ShieldCheck className="mr-2 h-4 w-4" /> Invite or grant staff access
+                  <ShieldCheck className="mr-2 h-4 w-4" />
+                  {isSaving ? 'Sending invitation…' : 'Invite or grant staff access'}
                 </Button>
               </form>
             </CardContent>

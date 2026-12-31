@@ -35,6 +35,13 @@ import {
   createAccountViewToken,
   verifyAccountViewToken,
 } from './accountViewToken';
+import {
+  canBeAddedToGroup,
+  canViewProfileDetails,
+  DEFAULT_ACCOUNT_PRIVACY_SETTINGS,
+  parseAccountPrivacySettings,
+  type AccountPrivacySettings,
+} from './registropolis-main/src/types/privacySettings';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -42,6 +49,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const server = http.createServer(app);
 let socketServer: SocketIOServer | null = null;
+const activeSocketConnections = new Map<string, number>();
 const businessAnalyticsLimits = new Map<string, { startedAt: number; count: number }>();
 const publicAnalyticsLimits = new Map<string, { startedAt: number; count: number }>();
 
@@ -111,6 +119,9 @@ type User = {
   telegram?: boolean;
   signal?: boolean;
   messenger?: boolean;
+  privacySettings?: AccountPrivacySettings;
+  blockedUserIds?: string[];
+  lastSeenAt?: string;
   storeName?: string;
   storeSlug?: string;
   storeTagline?: string;
@@ -978,39 +989,75 @@ async function setupSocketIO() {
   });
 
   io.on('connection', (socket) => {
-    socket.on('join-room', (roomId: string) => {
-      if (typeof roomId === 'string' && isConversationForUser(roomId, socket.data.userId)) {
-        socket.join(roomId);
+    const userId = socket.data.userId as string;
+    activeSocketConnections.set(userId, (activeSocketConnections.get(userId) ?? 0) + 1);
+    socket.on('join-room', async (roomId: string) => {
+      if (typeof roomId !== 'string' || !isConversationForUser(roomId, userId)) return;
+      const peerId = getConversationPeerId(roomId, userId);
+      try {
+        if (peerId && !(await isBlockedBetween(userId, peerId))) socket.join(roomId);
+      } catch (error) {
+        console.error('Could not authorize chat room membership:', error);
       }
     });
     socket.on('leave-room', (roomId: string) => {
-      if (typeof roomId === 'string' && isConversationForUser(roomId, socket.data.userId)) {
+      if (typeof roomId === 'string' && isConversationForUser(roomId, userId)) {
         socket.leave(roomId);
       }
     });
 
-    socket.on('send-message', (data: { roomId: string; message: any }) => {
+    socket.on('send-message', async (data: { roomId: string; message: any }) => {
       if (
         typeof data?.roomId === 'string' &&
-        isConversationForUser(data.roomId, socket.data.userId) &&
+        isConversationForUser(data.roomId, userId) &&
         socket.rooms.has(data.roomId)
       ) {
-        socket.to(data.roomId).emit('new-message', { ...data.message, roomId: data.roomId });
+        const peerId = getConversationPeerId(data.roomId, userId);
+        if (!peerId) return;
+        try {
+          if (!(await isBlockedBetween(userId, peerId))) {
+            socket.to(data.roomId).emit('new-message', { ...data.message, roomId: data.roomId });
+          }
+        } catch (error) {
+          console.error('Could not authorize real-time message relay:', error);
+        }
       }
     });
 
-    socket.on('typing', (data: { roomId: string; userId: string; isTyping: boolean }) => {
+    socket.on('typing', async (data: { roomId: string; userId: string; isTyping: boolean }) => {
       if (
         typeof data?.roomId === 'string' &&
-        isConversationForUser(data.roomId, socket.data.userId) &&
+        isConversationForUser(data.roomId, userId) &&
         socket.rooms.has(data.roomId)
       ) {
-        socket.to(data.roomId).emit('user-typing', {
-          roomId: data.roomId,
-          userId: socket.data.userId,
-          isTyping: Boolean(data.isTyping),
-        });
+        const peerId = getConversationPeerId(data.roomId, userId);
+        if (!peerId) return;
+        try {
+          if (!(await isBlockedBetween(userId, peerId))) {
+            socket.to(data.roomId).emit('user-typing', {
+              roomId: data.roomId,
+              userId,
+              isTyping: Boolean(data.isTyping),
+            });
+          }
+        } catch (error) {
+          console.error('Could not authorize typing event:', error);
+        }
       }
+    });
+
+    socket.on('disconnect', () => {
+      const connectionCount = activeSocketConnections.get(userId) ?? 1;
+      if (connectionCount > 1) {
+        activeSocketConnections.set(userId, connectionCount - 1);
+        return;
+      }
+
+      activeSocketConnections.delete(userId);
+      const lastSeenAt = new Date().toISOString();
+      void users.findOne({ id: userId })
+        .then(user => user ? users.updateOne({ id: userId }, { $set: { lastSeenAt } }) : undefined)
+        .catch(error => console.error('Could not save last-seen timestamp:', error));
     });
   });
 
@@ -1023,6 +1070,9 @@ function safeUser(u: User) {
   const safe = { ...u } as User & { passwordHash?: string };
   delete safe.passwordHash;
   delete safe.authUserId;
+  delete safe.privacySettings;
+  delete safe.blockedUserIds;
+  delete safe.lastSeenAt;
   return safe;
 }
 
@@ -1137,6 +1187,54 @@ function uniqueStringIds(value: unknown): string[] {
     if (typeof id === 'string') ids.add(id);
   }
   return [...ids];
+}
+
+function getAccountPrivacySettings(user: User | null | undefined): AccountPrivacySettings {
+  return parseAccountPrivacySettings(user?.privacySettings) ?? DEFAULT_ACCOUNT_PRIVACY_SETTINGS;
+}
+
+async function isBlockedBetween(firstUserId: string, secondUserId: string): Promise<boolean> {
+  const [first, second] = await Promise.all([
+    users.findOne({ id: firstUserId }),
+    users.findOne({ id: secondUserId }),
+  ]);
+  return Boolean(
+    first?.blockedUserIds?.includes(secondUserId) ||
+    second?.blockedUserIds?.includes(firstUserId)
+  );
+}
+
+async function getDirectContactIds(userId: string): Promise<Set<string>> {
+  const [sent, received] = await Promise.all([
+    messages.find({ senderId: userId }).toArray(),
+    messages.find({ recipientId: userId }).toArray(),
+  ]);
+  const contactIds = new Set<string>();
+  for (const message of [...sent, ...received]) {
+    const peerId = getConversationPeerId(message.chatId, userId);
+    if (peerId && peerId !== userId) contactIds.add(peerId);
+    if (message.recipientId && message.recipientId !== userId) contactIds.add(message.recipientId);
+    if (message.senderId !== userId) contactIds.add(message.senderId);
+  }
+  return contactIds;
+}
+
+function publicContactProfile(user: User, showDetails: boolean) {
+  return {
+    id: user.id,
+    name: user.name,
+    ...(showDetails ? {
+      profileImageUrl: user.profileImageUrl,
+      bio: user.bio,
+      location: user.location,
+      contactPhone: user.contactPhone,
+      whatsapp: user.whatsapp,
+      viber: user.viber,
+      telegram: user.telegram,
+      signal: user.signal,
+      messenger: user.messenger,
+    } : {}),
+  };
 }
 
 function listingDataForOwner(section: string, data: Record<string, any>, id: string, ownerName: string) {
@@ -2153,6 +2251,113 @@ app.get('/api/jobs/:listingId/applications', authMiddleware, async (req: any, re
 
 // ── Contacts ──────────────────────────────────────────────────
 
+app.get('/api/account/privacy-settings', authMiddleware, async (req: any, res) => {
+  try {
+    const user = await users.findOne({ id: req.user.userId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    res.json({ success: true, settings: getAccountPrivacySettings(user) });
+  } catch (error) {
+    console.error('Privacy settings lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load privacy settings' });
+  }
+});
+
+app.put('/api/account/privacy-settings', authMiddleware, async (req: any, res) => {
+  try {
+    if (req.impersonation) {
+      return res.status(403).json({ success: false, message: 'Privacy settings cannot be changed during read-only account view' });
+    }
+    const settings = parseAccountPrivacySettings(req.body?.settings);
+    if (!settings) {
+      return res.status(400).json({ success: false, message: 'The privacy settings are invalid' });
+    }
+    const user = await users.findOne({ id: req.user.userId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    await users.updateOne({ id: user.id }, { $set: { privacySettings: settings } });
+    res.json({ success: true, settings });
+  } catch (error) {
+    console.error('Privacy settings update failed:', error);
+    res.status(500).json({ success: false, message: 'Could not save privacy settings' });
+  }
+});
+
+app.get('/api/account/blocked-contacts', authMiddleware, async (req: any, res) => {
+  try {
+    const user = await users.findOne({ id: req.user.userId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    const contactIds = await getDirectContactIds(user.id);
+    const blockedContacts = await Promise.all(uniqueStringIds(user.blockedUserIds).map(async id => {
+      const blocked = await users.findOne({ id });
+      if (!blocked || blocked.deletedAt || blocked.role === 'banned') {
+        return { id, name: 'Unavailable account' };
+      }
+      return publicContactProfile(
+        blocked,
+        canViewProfileDetails(
+          getAccountPrivacySettings(blocked).profileVisibility,
+          contactIds.has(blocked.id),
+        ),
+      );
+    }));
+    res.json({ success: true, blockedContacts });
+  } catch (error) {
+    console.error('Blocked contacts lookup failed:', error);
+    res.status(500).json({ success: false, message: 'Could not load blocked contacts' });
+  }
+});
+
+app.post('/api/account/blocked-contacts', authMiddleware, async (req: any, res) => {
+  try {
+    if (req.impersonation) {
+      return res.status(403).json({ success: false, message: 'Contacts cannot be blocked during read-only account view' });
+    }
+    const targetUserId = req.body?.userId;
+    if (typeof targetUserId !== 'string' || targetUserId.length < 1 || targetUserId.length > 128) {
+      return res.status(400).json({ success: false, message: 'Choose a valid contact to block' });
+    }
+    if (targetUserId === req.user.userId) {
+      return res.status(400).json({ success: false, message: 'You cannot block your own account' });
+    }
+    const [user, target] = await Promise.all([
+      users.findOne({ id: req.user.userId }),
+      users.findOne({ id: targetUserId }),
+    ]);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || target.deletedAt || target.role === 'banned') {
+      return res.status(404).json({ success: false, message: 'Contact not found' });
+    }
+    const blockedUserIds = uniqueStringIds(user.blockedUserIds);
+    if (!blockedUserIds.includes(target.id)) {
+      if (blockedUserIds.length >= 1000) {
+        return res.status(400).json({ success: false, message: 'Your blocked contacts list is full' });
+      }
+      blockedUserIds.push(target.id);
+      await users.updateOne({ id: user.id }, { $set: { blockedUserIds } });
+    }
+    res.status(201).json({ success: true, blockedContact: publicContactProfile(target, false) });
+  } catch (error) {
+    console.error('Contact block failed:', error);
+    res.status(500).json({ success: false, message: 'Could not block this contact' });
+  }
+});
+
+app.delete('/api/account/blocked-contacts/:userId', authMiddleware, async (req: any, res) => {
+  try {
+    if (req.impersonation) {
+      return res.status(403).json({ success: false, message: 'Contacts cannot be unblocked during read-only account view' });
+    }
+    const user = await users.findOne({ id: req.user.userId });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    const blockedUserIds = uniqueStringIds(user.blockedUserIds)
+      .filter(id => id !== req.params.userId);
+    await users.updateOne({ id: user.id }, { $set: { blockedUserIds } });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Contact unblock failed:', error);
+    res.status(500).json({ success: false, message: 'Could not unblock this contact' });
+  }
+});
+
 app.get('/api/account/marketing-consent', authMiddleware, async (req: any, res) => {
   try {
     const profile = await crmProfiles.findOne({ userId: req.user.userId });
@@ -2199,11 +2404,33 @@ app.put('/api/account/marketing-consent', authMiddleware, async (req: any, res) 
 
 app.get('/api/contacts', authMiddleware, async (req: any, res) => {
   try {
-    const all = await users.find({ id: { $ne: req.user.userId } }).toArray();
-    const activeContacts = all.filter(contact => contact.role !== 'banned' && (
+    const viewer = await users.findOne({ id: req.user.userId });
+    if (!viewer) return res.status(404).json({ success: false, message: 'User not found' });
+    const [all, directContactIds] = await Promise.all([
+      users.find({ id: { $ne: req.user.userId } }).toArray(),
+      getDirectContactIds(req.user.userId),
+    ]);
+    const activeContacts = all.filter(contact => contact.role !== 'banned' && !contact.deletedAt &&
+      !uniqueStringIds(viewer.blockedUserIds).includes(contact.id) &&
+      !uniqueStringIds(contact.blockedUserIds).includes(viewer.id) && (
       databaseProvider !== 'supabase' || !PRODUCTION_FIXTURE_USER_IDS.has(String(contact.id))
     ));
-    res.json({ success: true, contacts: activeContacts.map(safeUser) });
+    res.json({
+      success: true,
+      contacts: activeContacts.map(contact => {
+        const preferences = getAccountPrivacySettings(contact);
+        const isContact = directContactIds.has(contact.id);
+        const visible = publicContactProfile(
+          contact,
+          canViewProfileDetails(preferences.profileVisibility, isContact),
+        );
+        return {
+          ...visible,
+          isOnline: isContact && preferences.onlineStatus && (activeSocketConnections.get(contact.id) ?? 0) > 0,
+          ...(isContact && preferences.lastSeen && contact.lastSeenAt ? { lastSeenAt: contact.lastSeenAt } : {}),
+        };
+      }),
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
@@ -2226,35 +2453,53 @@ app.get('/api/messages/:chatId', authMiddleware, async (req: any, res) => {
       return res.status(403).json({ message: 'You are not a participant in this conversation' });
     }
     const otherParticipantId = getConversationPeerId(chatId, req.user.userId);
-    const recipient = otherParticipantId ? await users.findOne({ id: otherParticipantId }) : null;
-    if (!otherParticipantId || !recipient) {
+    const [recipient, viewer] = await Promise.all([
+      otherParticipantId ? users.findOne({ id: otherParticipantId }) : Promise.resolve(null),
+      users.findOne({ id: req.user.userId }),
+    ]);
+    if (!otherParticipantId || !recipient || !viewer) {
       return res.status(404).json({ message: 'Recipient account is unavailable for messaging' });
     }
+    if (await isBlockedBetween(viewer.id, recipient.id)) {
+      return res.status(403).json({ message: 'This conversation is unavailable' });
+    }
     const msgs = await messages.find({ chatId }).sort({ timestamp: 1 }).toArray();
-    res.json({ success: true, messages: msgs });
+    const hideReadReceipts = !getAccountPrivacySettings(recipient).readReceipts;
+    res.json({
+      success: true,
+      messages: hideReadReceipts
+        ? msgs.map(message => message.senderId === viewer.id && message.status === 'read'
+          ? { ...message, status: 'delivered' }
+          : message)
+        : msgs,
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
 app.post('/api/messages', authMiddleware, requireFeature('messaging'), async (req: any, res) => {
   try {
-    const { chatId, content, replyTo, recipientId } = req.body;
-    if (!chatId || !content) return res.status(400).json({ message: 'chatId and content are required' });
-    const senderId = req.user.userId;
-    let participantIds: string[] | undefined;
-    if (recipientId !== undefined) {
-      if (typeof recipientId !== 'string' || recipientId === senderId) {
-        return res.status(400).json({ message: 'A valid recipient is required' });
-      }
-      const expectedChatId = [senderId, recipientId].sort().join('-');
-      if (chatId !== expectedChatId) {
-        return res.status(400).json({ message: 'The conversation does not match its participants' });
-      }
-      const recipient = await users.findOne({ id: recipientId });
-      if (!recipient) {
-        return res.status(404).json({ message: 'Recipient account is unavailable for messaging' });
-      }
-      participantIds = [senderId, recipientId];
+    const { chatId, content, replyTo } = req.body;
+    if (typeof chatId !== 'string' || typeof content !== 'string' || !content.trim()) {
+      return res.status(400).json({ message: 'chatId and content are required' });
     }
+    const senderId = req.user.userId;
+    const recipientId = req.body.recipientId ?? getConversationPeerId(chatId, senderId);
+    let participantIds: string[] | undefined;
+    if (typeof recipientId !== 'string' || recipientId === senderId) {
+      return res.status(400).json({ message: 'A valid recipient is required' });
+    }
+    const expectedChatId = [senderId, recipientId].sort().join('-');
+    if (chatId !== expectedChatId) {
+      return res.status(400).json({ message: 'The conversation does not match its participants' });
+    }
+    const recipient = await users.findOne({ id: recipientId });
+    if (!recipient || recipient.deletedAt || recipient.role === 'banned') {
+      return res.status(404).json({ message: 'Recipient account is unavailable for messaging' });
+    }
+    if (await isBlockedBetween(senderId, recipientId)) {
+      return res.status(403).json({ message: 'This contact is unavailable for messaging' });
+    }
+    participantIds = [senderId, recipientId];
     const id = typeof req.body.id === 'string' && req.body.id.length <= 128 ? req.body.id : uid();
     const existing = await messages.findOne({ id });
     if (existing) {
@@ -2267,7 +2512,8 @@ app.post('/api/messages', authMiddleware, requireFeature('messaging'), async (re
       id,
       chatId,
       senderId,
-      ...(recipientId && { recipientId, participantIds }),
+      recipientId,
+      participantIds,
       content,
       timestamp: new Date().toISOString(),
       status: 'sent',
@@ -2284,15 +2530,24 @@ app.post('/api/messages', authMiddleware, requireFeature('messaging'), async (re
 app.patch('/api/messages/:id/status', authMiddleware, async (req: any, res) => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
-    if (!['sent', 'delivered', 'read'].includes(status)) return res.status(400).json({ message: 'Invalid status' });
+    const requestedStatus = req.body?.status;
+    if (!['sent', 'delivered', 'read'].includes(requestedStatus)) return res.status(400).json({ message: 'Invalid status' });
     const message = await messages.findOne({ id });
     if (!message) return res.status(404).json({ message: 'Message not found' });
+    const peerId = getConversationPeerId(message.chatId, req.user.userId);
+    if (peerId && await isBlockedBetween(req.user.userId, peerId)) {
+      return res.status(403).json({ message: 'This conversation is unavailable' });
+    }
+    let status = requestedStatus as 'sent' | 'delivered' | 'read';
     if (message.recipientId && status === 'sent' && message.senderId !== req.user.userId) {
       return res.status(403).json({ message: 'Only the sender can set the sent status' });
     }
     if (message.recipientId && status !== 'sent' && message.recipientId !== req.user.userId) {
       return res.status(403).json({ message: 'Only the recipient can update delivery status' });
+    }
+    if (status === 'read') {
+      const recipient = await users.findOne({ id: req.user.userId });
+      if (!getAccountPrivacySettings(recipient).readReceipts) status = 'delivered';
     }
 
     const statusRank = { sent: 0, delivered: 1, read: 2 } as const;
@@ -2313,6 +2568,15 @@ app.patch('/api/messages/:chatId/read', authMiddleware, async (req: any, res) =>
     const userId = req.user.userId;
     if (!isConversationForUser(chatId, userId)) {
       return res.status(403).json({ message: 'You are not a participant in this conversation' });
+    }
+    const peerId = getConversationPeerId(chatId, userId);
+    if (!peerId) return res.status(400).json({ message: 'Invalid conversation' });
+    if (await isBlockedBetween(userId, peerId)) {
+      return res.status(403).json({ message: 'This conversation is unavailable' });
+    }
+    const user = await users.findOne({ id: userId });
+    if (!getAccountPrivacySettings(user).readReceipts) {
+      return res.json({ success: true, updated: 0 });
     }
 
     const conversationMessages = await messages.find({ chatId }).toArray();
@@ -2344,11 +2608,35 @@ app.get('/api/groups', authMiddleware, async (req: any, res) => {
 app.post('/api/groups', authMiddleware, requireFeature('group_creation'), async (req: any, res) => {
   try {
     const { name, members: memberList, avatar } = req.body;
-    if (!name) return res.status(400).json({ message: 'name is required' });
+    if (typeof name !== 'string' || !name.trim()) return res.status(400).json({ message: 'name is required' });
+    if (memberList !== undefined && (!Array.isArray(memberList) || memberList.some(id => typeof id !== 'string'))) {
+      return res.status(400).json({ message: 'members must be a list of account IDs' });
+    }
+    const memberIds = [...new Set([req.user.userId, ...(memberList ?? [])])];
+    if (memberIds.length > 100) return res.status(400).json({ message: 'Groups can have at most 100 members' });
+    const inviteeResults = await Promise.all(memberIds
+      .filter(id => id !== req.user.userId)
+      .map(id => users.findOne({ id })));
+    const invitees = inviteeResults.filter((member): member is User =>
+      Boolean(member && !member.deletedAt && member.role !== 'banned')
+    );
+    if (invitees.length !== inviteeResults.length) {
+      return res.status(404).json({ message: 'One or more group members are unavailable' });
+    }
+    const contactIds = await getDirectContactIds(req.user.userId);
+    for (const invitee of invitees) {
+      if (await isBlockedBetween(req.user.userId, invitee.id)) {
+        return res.status(403).json({ message: 'A blocked contact cannot be added to this group' });
+      }
+      const permission = getAccountPrivacySettings(invitee).groupsPermission;
+      if (!canBeAddedToGroup(permission, contactIds.has(invitee.id))) {
+        return res.status(403).json({ message: 'A group member does not allow invitations from this account' });
+      }
+    }
     const group: Group = {
       id: uid(),
-      name,
-      members: [...new Set([req.user.userId, ...(memberList || [])])],
+      name: name.trim(),
+      members: memberIds,
       createdBy: req.user.userId,
       createdAt: new Date().toISOString(),
       ...(avatar && { avatar }),
@@ -5023,19 +5311,33 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
       if (error) {
         const alreadyRegistered = ['email_exists', 'user_already_exists'].includes(error.code ?? '') ||
           /already\s+(registered|exists)|user.*exists/i.test(error.message);
-        if (!alreadyRegistered) {
-          console.error('Staff invitation failed:', error);
-          return res.status(502).json({ message: 'Could not send the staff invitation. Check Supabase Auth email settings and retry.' });
+        if (alreadyRegistered) {
+          return res.status(409).json({
+            success: false,
+            code: 'STAFF_EMAIL_ALREADY_REGISTERED',
+            message: `${email} already has a Supabase Auth account. No invitation email was sent. Ask them to sign in to Buzzer once, then grant staff access to their existing account.`,
+          });
         }
-        profileId = uid();
-      } else {
-        if (!data.user) {
-          console.error('Staff invitation returned no Auth user');
-          return res.status(502).json({ message: 'The invitation provider did not return a user account' });
-        }
-        profileId = data.user.id;
-        invitationSent = true;
+        const isRateLimited = error.status === 429 || /rate.?limit/i.test(error.code ?? '');
+        console.error('Staff invitation failed:', {
+          code: error.code,
+          status: error.status,
+          message: error.message,
+        });
+        return res.status(isRateLimited ? 429 : 502).json({
+          success: false,
+          code: error.code,
+          message: isRateLimited
+            ? 'Supabase is temporarily limiting invitation emails. Wait before retrying.'
+            : 'Supabase could not send the invitation email. Check Auth email/SMTP settings, then retry.',
+        });
       }
+      if (!data.user) {
+        console.error('Staff invitation returned no Auth user');
+        return res.status(502).json({ success: false, message: 'The invitation provider did not return a user account' });
+      }
+      profileId = data.user.id;
+      invitationSent = true;
       const createdAt = new Date().toISOString();
       const staffProfile: User = {
         id: profileId,
@@ -5064,11 +5366,9 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
     const setupPending = !target || Boolean(target.staffSetupPending);
     const message = target
       ? setupPending
-        ? `Staff access is prepared for ${email}; access will link when they sign in`
-        : `${email} was granted ${selectedRole} access`
-      : invitationSent
-        ? `Staff invitation sent to ${email}`
-        : `Staff access is prepared for ${email}; access will link when they sign in`;
+        ? `Staff access is already pending for ${email}. No invitation email was sent; they can sign in to link their Buzzer account.`
+        : `${email} was granted ${selectedRole} access. They can sign in with their existing Buzzer account; no invitation email was sent.`
+      : `Staff invitation email sent to ${email}`;
     res.status(target ? 200 : 201).json({
       success: true,
       message,
