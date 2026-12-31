@@ -22,9 +22,9 @@ export const AdminPage = ({
   <section className={cn('grid w-full min-w-0 gap-4', className)}>
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#43877F]">{eyebrow}</p>
-        <h2 className="mt-1 text-xl font-bold tracking-tight text-[#243447] sm:text-2xl">{title}</h2>
-        {description && <p className="mt-1 max-w-3xl text-[13px] leading-5 text-[#778596]">{description}</p>}
+        <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#2F756D]">{eyebrow}</p>
+        <h2 className="mt-1 text-xl font-bold tracking-tight text-[#1E293B] sm:text-2xl text-balance">{title}</h2>
+        {description && <p className="mt-1 max-w-3xl text-[13px] leading-5 text-[#526273]">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -41,12 +41,12 @@ type AdminPanelProps = {
 };
 
 export const AdminPanel = ({ title, description, actions, className, children }: AdminPanelProps) => (
-  <section className={cn('min-w-0 overflow-hidden rounded-xl border border-[#E2E8EE] bg-white shadow-sm', className)}>
+  <section className={cn('min-w-0 overflow-hidden rounded-xl border border-[#DCE4EC] bg-white', className)}>
     {(title || description || actions) && (
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8EDF2] px-4 py-3">
         <div className="min-w-0">
-          {title && <h3 className="text-sm font-bold text-[#34475A]">{title}</h3>}
-          {description && <p className="mt-1 text-xs leading-5 text-[#778596]">{description}</p>}
+          {title && <h3 className="text-sm font-bold text-[#1E293B]">{title}</h3>}
+          {description && <p className="mt-0.5 text-xs leading-5 text-[#526273]">{description}</p>}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
@@ -63,10 +63,10 @@ type AdminMetricProps = {
 };
 
 export const AdminMetric = ({ label, value, detail, className }: AdminMetricProps) => (
-  <div className={cn('min-w-0 rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm', className)}>
-    <p className="truncate text-[11px] font-medium text-[#778596]">{label}</p>
-    <p className="mt-1 text-xl font-bold leading-tight text-[#243447]">{value}</p>
-    {detail && <p className="mt-1 text-[11px] leading-4 text-[#8995A2]">{detail}</p>}
+  <div className={cn('min-w-0 rounded-xl border border-[#DCE4EC] bg-white px-4 py-3.5', className)}>
+    <p className="truncate text-xs font-medium text-[#526273]">{label}</p>
+    <p className="mt-1 text-2xl font-bold leading-tight text-[#1E293B] tabular-nums">{value}</p>
+    {detail && <p className="mt-1 text-[11px] leading-4 text-[#5E6D7E]">{detail}</p>}
   </div>
 );
 
@@ -80,21 +80,59 @@ type AdminStateProps = {
 
 export const AdminState = ({ title, description, kind = 'empty', action, className }: AdminStateProps) => {
   const Icon = kind === 'success' ? CheckCircle2 : AlertCircle;
-  const iconClassName = kind === 'error' ? 'text-red-600' : 'text-[#43877F]';
+  const iconClassName = kind === 'error' ? 'text-red-600' : 'text-[#2F756D]';
 
   return (
-    <div className={cn('flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#DCE4EA] bg-[#FAFBFC] px-4 py-8 text-center', className)}>
+    <div className={cn('flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-8 text-center', className)}>
       <Icon aria-hidden="true" size={20} className={iconClassName} />
-      <h3 className="text-sm font-semibold text-[#34475A]">{title}</h3>
-      {description && <p className="max-w-lg text-xs leading-5 text-[#778596]">{description}</p>}
+      <h3 className="text-sm font-semibold text-[#1E293B]">{title}</h3>
+      {description && <p className="max-w-lg text-xs leading-5 text-[#526273]">{description}</p>}
       {action}
     </div>
   );
 };
 
 export const AdminLoading = ({ label }: { label: string }) => (
-  <div role="status" className="flex min-h-40 items-center justify-center gap-3 text-sm text-[#778596]">
-    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#DCE5ED] border-t-[#43877F]" />
+  <div role="status" className="flex min-h-40 items-center justify-center gap-3 text-sm text-[#526273]">
+    <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#DCE5ED] border-t-[#2F756D]" />
     {label}
+  </div>
+);
+
+export const AdminTableSkeleton = ({ rows = 6, cols = 6 }: { rows?: number; cols?: number }) => (
+  <div role="status" aria-label="Loading rows" className="overflow-hidden rounded-xl border border-[#DCE4EC] bg-white">
+    <div className="border-b border-[#E8EDF2] bg-[#F8FAFC] px-4 py-3">
+      <div className="grid gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {Array.from({ length: cols }).map((_, idx) => (
+          <div key={idx} className="h-3 w-2/3 animate-pulse rounded bg-[#E2E8F0]" />
+        ))}
+      </div>
+    </div>
+    <div className="divide-y divide-[#EDF1F5]">
+      {Array.from({ length: rows }).map((_, rowIdx) => (
+        <div key={rowIdx} className="px-4 py-3.5">
+          <div className="grid items-center gap-3" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {Array.from({ length: cols }).map((_, colIdx) => (
+              <div
+                key={colIdx}
+                className={`h-3.5 animate-pulse rounded bg-[#EDF2F7] ${colIdx === 0 ? 'w-3/5' : colIdx === 1 ? 'w-5/6' : 'w-1/2'}`}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
+export const AdminCardSkeleton = ({ count = 4 }: { count?: number }) => (
+  <div role="status" aria-label="Loading cards" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {Array.from({ length: count }).map((_, idx) => (
+      <div key={idx} className="rounded-xl border border-[#DCE4EC] bg-white p-4">
+        <div className="h-3 w-1/2 animate-pulse rounded bg-[#E2E8F0]" />
+        <div className="mt-3 h-7 w-1/3 animate-pulse rounded bg-[#EDF2F7]" />
+        <div className="mt-2 h-2.5 w-2/3 animate-pulse rounded bg-[#EDF2F7]" />
+      </div>
+    ))}
   </div>
 );

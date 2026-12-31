@@ -6,13 +6,26 @@ import type {
   AdminOrder,
   AdminStaffMember,
   ApprovalRequest,
+  AutoAssignResult,
   BiAnalyticsResponse,
+  CaseEntityType,
+  CaseHandoverItem,
+  CaseNoteItem,
   CategoryDefinition,
   CmsItem,
   GdprRequest,
+  GovernanceAuditEntry,
+  MyQueueResponse,
   NotificationTemplate,
+  OffboardingPreview,
   RiskRule,
+  SlaSweepResult,
+  StaffColleague,
+  StaffNotificationItem,
+  Subject360Summary,
+  SupportMacroItem,
   UserRestriction,
+  WorkloadStaffRow,
 } from '@/types/adminTypes';
 import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
 import type { AuthUser } from './authService';
@@ -489,7 +502,13 @@ export const adminCRMAPI = {
     apiRequest(`/admin/listing-reports?status=${encodeURIComponent(status)}`),
   reviewListingReport: (reportId: string, action: 'dismiss' | 'flag_listing', notes: string) =>
     apiRequest(`/admin/listing-reports/${encodeURIComponent(reportId)}`, 'PATCH', { action, notes }),
-  decideModeration: (decision: { listingId: string; decision: 'approve' | 'reject' | 'flag'; reason?: string }) =>
+  decideModeration: (decision: {
+    listingId: string;
+    decision: 'approve' | 'reject' | 'flag' | 'escalate';
+    reason?: string;
+    escalateDepartment?: string;
+    escalateMinTier?: 1 | 2 | 3;
+  }) =>
     apiRequest('/admin/moderation/decide', 'POST', decision),
   bulkDecideModeration: (decision: { listingIds: string[]; decision: 'approve' | 'reject' | 'flag' }) =>
     apiRequest('/admin/moderation/bulk-decide', 'POST', decision),
@@ -624,7 +643,7 @@ export const adminBackofficeAPI = {
   getDisputes: () => apiRequest<{ disputes: AdminDispute[] }>('/admin/disputes'),
   createDispute: (payload: { orderId: string; reason: AdminDispute['reason']; details: string }) =>
     apiRequest('/admin/disputes', 'POST', payload),
-  updateDispute: (id: string, payload: Partial<Pick<AdminDispute, 'status' | 'resolutionNote' | 'assignedTo'>>) =>
+  updateDispute: (id: string, payload: Partial<Pick<AdminDispute, 'status' | 'resolutionNote' | 'assignedTo'>> & { takeoverReason?: string }) =>
     apiRequest(`/admin/disputes/${encodeURIComponent(id)}`, 'PATCH', payload),
 
   // Full catalog (all statuses & verticals)
@@ -687,10 +706,10 @@ export const adminBackofficeAPI = {
 
   // Four-eyes approvals
   getApprovals: () => apiRequest<{ approvals: ApprovalRequest[] }>('/admin/approvals'),
-  requestApproval: (payload: { actionType: ApprovalRequest['actionType']; summary: string; targetId?: string }) =>
+  requestApproval: (payload: { actionType: ApprovalRequest['actionType']; summary: string; targetId?: string; payload?: Record<string, unknown> }) =>
     apiRequest('/admin/approvals', 'POST', payload),
-  decideApproval: (id: string, decision: 'approved' | 'rejected', note?: string) =>
-    apiRequest(`/admin/approvals/${encodeURIComponent(id)}/decide`, 'PATCH', { decision, note }),
+  decideApproval: (id: string, decision: 'approved' | 'rejected', note?: string, breakGlass?: boolean) =>
+    apiRequest(`/admin/approvals/${encodeURIComponent(id)}/decide`, 'PATCH', { decision, note, ...(breakGlass ? { breakGlass: true } : {}) }),
 
   // Compliance / GDPR
   getGdprRequests: () => apiRequest<{ requests: GdprRequest[] }>('/admin/compliance/requests'),
@@ -718,6 +737,207 @@ export const adminBackofficeAPI = {
     if (params.limit) query.set('limit', String(params.limit));
     return apiRequest(`/admin/logs?${query.toString()}`);
   },
+};
+
+export interface CaseDetailResponse {
+  caseInfo: {
+    entityType: CaseEntityType;
+    entityId: string;
+    title: string;
+    status: string;
+    ownerId?: string;
+    owner: StaffColleague | null;
+    isOwner: boolean;
+    lockedByOther: boolean;
+    canTakeOver: boolean;
+    isClosed: boolean;
+    escalatedToDepartment?: string;
+    escalatedMinTier?: number;
+    escalationReason?: string;
+    pendingHandoverId?: string;
+    updatedAt?: string;
+    href: string;
+  };
+  escalationTargets: Array<{ department: string; minTier: 1 | 2 | 3; label: string }>;
+  notes: CaseNoteItem[];
+  handovers: CaseHandoverItem[];
+  subject360: Subject360Summary | null;
+}
+
+export const adminCollabAPI = {
+  getDirectory: () =>
+    apiRequest('/admin/collab/directory') as Promise<{ success: boolean; message: string; colleagues?: StaffColleague[] }>,
+  updateAvailability: (status: 'online' | 'busy' | 'away' | 'off_shift', note?: string) =>
+    apiRequest('/admin/collab/availability', 'PATCH', { status, ...(note !== undefined ? { note } : {}) }),
+  getMyQueue: () =>
+    apiRequest('/admin/collab/my-queue') as Promise<ApiSuccessResponse<never> & Partial<MyQueueResponse>>,
+  getNotifications: () =>
+    apiRequest('/admin/collab/notifications') as Promise<{
+      success: boolean;
+      message: string;
+      notifications?: StaffNotificationItem[];
+      unreadCount?: number;
+    }>,
+  markNotificationRead: (id: string) =>
+    apiRequest(`/admin/collab/notifications/${encodeURIComponent(id)}/read`, 'PATCH'),
+  markAllNotificationsRead: () =>
+    apiRequest('/admin/collab/notifications/read-all', 'POST'),
+  getCaseDetail: (entityType: CaseEntityType, entityId: string) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`) as Promise<
+      { success: boolean; message: string } & Partial<CaseDetailResponse>
+    >,
+  claimCase: (entityType: CaseEntityType, entityId: string) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/claim`, 'POST'),
+  releaseCase: (entityType: CaseEntityType, entityId: string) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/release`, 'POST'),
+  takeOverCase: (entityType: CaseEntityType, entityId: string, reason: string) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/takeover`, 'POST', { reason }),
+  requestHandover: (
+    entityType: CaseEntityType,
+    entityId: string,
+    payload: { toUserId?: string; toDepartment?: string; reason: string; summary?: string },
+  ) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/handover`, 'POST', payload),
+  escalateCase: (
+    entityType: CaseEntityType,
+    entityId: string,
+    payload: { toDepartment: string; minTier: 1 | 2 | 3; toUserId?: string; reason: string; summary?: string },
+  ) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/escalate`, 'POST', payload),
+  respondToHandover: (handoverId: string, decision: 'accept' | 'decline', note?: string) =>
+    apiRequest(`/admin/collab/handovers/${encodeURIComponent(handoverId)}/respond`, 'POST', { decision, note }),
+  addCaseNote: (entityType: CaseEntityType, entityId: string, content: string) =>
+    apiRequest(`/admin/collab/cases/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}/notes`, 'POST', { content }),
+  getWorkload: () =>
+    apiRequest('/admin/collab/workload') as Promise<{ success: boolean; message: string; rows?: WorkloadStaffRow[] }>,
+  getOffboardingPreview: (userId: string) =>
+    apiRequest(`/admin/collab/offboarding/${encodeURIComponent(userId)}/preview`) as Promise<{
+      success: boolean;
+      message: string;
+      preview?: OffboardingPreview;
+    }>,
+  executeOffboarding: (userId: string, payload: { reassignToUserId?: string; revokeSessions?: boolean }) =>
+    apiRequest(`/admin/collab/offboarding/${encodeURIComponent(userId)}/execute`, 'POST', payload),
+  updateStaffTier: (userId: string, payload: { staffTier: 1 | 2 | 3; staffTitle?: string }) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/tier`, 'PATCH', payload),
+  getSubject360: (userId: string) =>
+    apiRequest(`/admin/collab/subject-360/${encodeURIComponent(userId)}`) as unknown as Promise<{
+      success: boolean;
+      message: string;
+      summary?: Subject360Summary;
+    }>,
+  getGovernanceAudit: (params: { category?: string; search?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.category && params.category !== 'all') query.set('category', params.category);
+    if (params.search?.trim()) query.set('search', params.search.trim());
+    if (params.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiRequest(`/admin/collab/audit${qs ? `?${qs}` : ''}`) as Promise<{
+      success: boolean;
+      message: string;
+      entries?: GovernanceAuditEntry[];
+    }>;
+  },
+  runSlaSweep: () =>
+    apiRequest('/admin/collab/sla-sweep', 'POST') as Promise<{
+      success: boolean;
+      message: string;
+      result?: SlaSweepResult;
+    }>,
+  autoAssignTickets: () =>
+    apiRequest('/admin/collab/tickets/auto-assign', 'POST') as Promise<{
+      success: boolean;
+      message: string;
+      result?: AutoAssignResult;
+    }>,
+  getSupportMacros: () =>
+    apiRequest('/admin/collab/canned-replies') as Promise<{
+      success: boolean;
+      message: string;
+      macros?: SupportMacroItem[];
+    }>,
+  getPublicBanner: () =>
+    apiRequest('/public/banner', 'GET', undefined, false) as Promise<{
+      success: boolean;
+      message: string;
+      banner?: {
+        message: string;
+        severity: 'info' | 'warning' | 'critical';
+        audience: 'all' | 'sellers' | 'staff';
+        readOnlyMode: boolean;
+      } | null;
+    }>,
+  getSystemConfig: () =>
+    apiRequest('/admin/system/config') as Promise<{
+      success: boolean;
+      message: string;
+      config?: import('@/types/adminTypes').PlatformSystemConfig;
+    }>,
+  updateSystemConfig: (payload: Record<string, unknown>) =>
+    apiRequest('/admin/system/config', 'PATCH', payload) as Promise<{
+      success: boolean;
+      message: string;
+      config?: import('@/types/adminTypes').PlatformSystemConfig;
+    }>,
+  testAlertWebhook: () =>
+    apiRequest('/admin/system/test-webhook', 'POST') as Promise<{
+      success: boolean;
+      message: string;
+      status?: string;
+      lastTestAt?: string;
+    }>,
+  getSystemRuntime: () =>
+    apiRequest('/admin/system/runtime') as Promise<{
+      success: boolean;
+      message: string;
+      runtime?: import('@/types/adminTypes').SystemRuntimeInfo;
+    }>,
+  createSystemSnapshot: () =>
+    apiRequest('/admin/system/snapshot', 'POST') as Promise<{
+      success: boolean;
+      message: string;
+      snapshot?: Record<string, unknown>;
+    }>,
+  updateStaffSchedule: (
+    userId: string,
+    payload: {
+      leaveStart?: string;
+      leaveEnd?: string;
+      backupStaffId?: string;
+      shiftNote?: string;
+      mfaEnrolled?: boolean;
+    },
+  ) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/schedule`, 'PATCH', payload),
+  resendStaffInvite: (userId: string) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/resend-invite`, 'POST') as Promise<{
+      success: boolean;
+      message: string;
+      inviteSentAt?: string;
+      inviteExpiresAt?: string;
+    }>,
+  cancelStaffInvite: (userId: string) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/cancel-invite`, 'POST'),
+  getStaffSessions: (userId: string) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/sessions`) as Promise<{
+      success: boolean;
+      message: string;
+      sessionInfo?: import('@/types/adminTypes').StaffSessionInfo;
+    }>,
+  getSavedViews: (module?: string) =>
+    apiRequest(`/admin/collab/saved-views${module ? `?module=${encodeURIComponent(module)}` : ''}`) as Promise<{
+      success: boolean;
+      message: string;
+      views?: import('@/types/adminTypes').SavedFilterView[];
+    }>,
+  saveView: (module: string, name: string, params: Record<string, string>) =>
+    apiRequest('/admin/collab/saved-views', 'POST', { module, name, params }) as Promise<{
+      success: boolean;
+      message: string;
+      view?: import('@/types/adminTypes').SavedFilterView;
+    }>,
+  deleteSavedView: (id: string) =>
+    apiRequest(`/admin/collab/saved-views/${encodeURIComponent(id)}`, 'DELETE'),
 };
 
 export const publicContentAPI = {

@@ -195,7 +195,7 @@ const FloatingNavHub: React.FC = () => {
           {!isCollapsed && (
             <div className="min-w-0">
               <p className="text-sm font-bold tracking-[0.16em] text-white">BUZZER</p>
-              <p className="truncate text-[10px]" style={{ color: 'rgba(250,250,247,0.48)' }}>
+              <p className="truncate text-[11px]" style={{ color: 'rgba(250,250,247,0.48)' }}>
                 {user?.name ?? t('Community')}
               </p>
             </div>
@@ -262,7 +262,7 @@ const FloatingNavHub: React.FC = () => {
                   <Icon size={17} style={{ color: isActive ? '#C9A96E' : 'currentColor' }} />
                   {isCollapsed && itemBadge && (
                     <span
-                      className={`absolute -right-2 -top-1 flex min-h-3 min-w-3 items-center justify-center rounded-full text-[8px] font-bold ${
+                      className={`absolute -right-2 -top-1 flex min-h-3 min-w-3 items-center justify-center rounded-full text-[11px] font-bold ${
                         itemBadge === 'NEW' ? 'px-1' : 'px-0.5'
                       }`}
                       style={{ background: '#C9A96E', color: '#0F1923' }}
@@ -276,7 +276,7 @@ const FloatingNavHub: React.FC = () => {
                     <span className="min-w-0 flex-1 truncate text-xs font-medium">{t(label)}</span>
                     {itemBadge && (
                       <span
-                        className="rounded-full px-1.5 py-0.5 text-[9px] font-bold"
+                        className="rounded-full px-1.5 py-0.5 text-[11px] font-bold"
                         style={{ background: '#C9A96E', color: '#0F1923' }}
                       >
                         {itemBadge}
@@ -374,7 +374,7 @@ const FloatingNavHub: React.FC = () => {
             >
               <div>
                 <span
-                  className="text-[10px] font-bold uppercase tracking-[0.25em]"
+                  className="text-[11px] font-bold uppercase tracking-[0.25em]"
                   style={{ color: '#C9A96E' }}
                 >
                   {t('Navigate')}
@@ -460,7 +460,7 @@ const FloatingNavHub: React.FC = () => {
                       />
                       {badge && (
                         <span
-                          className="absolute -top-1 -right-1 text-[9px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center"
+                          className="absolute -top-1 -right-1 text-[11px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center"
                           style={{
                             background: '#C9A96E',
                             color: '#0F1923',
@@ -473,7 +473,7 @@ const FloatingNavHub: React.FC = () => {
                     </div>
                     {/* Label */}
                     <span
-                      className="text-[10px] font-semibold text-center leading-tight"
+                      className="text-[11px] font-semibold text-center leading-tight"
                       style={{ color: isActive ? '#FAFAF7' : 'rgba(250,250,247,0.4)', letterSpacing: '0.01em' }}
                     >
                       {t(label)}
@@ -588,7 +588,7 @@ const FloatingNavHub: React.FC = () => {
           {/* Unread badge on FAB */}
           {totalUnread > 0 && (
             <span
-              className="absolute -top-1 -right-1 flex items-center justify-center rounded-full text-[9px] font-bold"
+              className="absolute -top-1 -right-1 flex items-center justify-center rounded-full text-[11px] font-bold"
               style={{
                 minWidth: 16,
                 height: 16,

@@ -226,7 +226,7 @@ export default function PublicStorePage() {
                 <a
                   href={store.website}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-[#1A3353] hover:underline"
                 >
                   <Globe size={13} /> Official Website <ExternalLink size={11} />
@@ -331,7 +331,7 @@ export default function PublicStorePage() {
                           <Store size={32} />
                         </div>
                       )}
-                      <span className="absolute top-2.5 left-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#1A3353] shadow-xs backdrop-blur-xs">
+                      <span className="absolute top-2.5 left-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-[#1A3353] shadow-xs backdrop-blur-xs">
                         {listing.section}
                       </span>
                     </div>

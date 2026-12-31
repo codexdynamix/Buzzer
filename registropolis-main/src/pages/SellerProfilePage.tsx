@@ -5,6 +5,7 @@ import { useUserListings } from '@/context/UserListingsContext';
 import { useChatContext } from '@/context/ChatContext';
 import { useSellerCompare, buildPinnedSeller } from '@/context/SellerCompareContext';
 import { listingDetailPath } from '@/lib/utils';
+import { toast } from 'sonner';
 
 export default function SellerProfilePage() {
   const { sellerName } = useParams<{ sellerName: string }>();
@@ -53,8 +54,9 @@ export default function SellerProfilePage() {
   const handleShare = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
+      toast.success('Profile link copied to clipboard');
     } catch {
-      window.prompt('Copy this profile link', window.location.href);
+      toast.error('Could not copy link automatically. Please copy the address from your browser.');
     }
   };
 

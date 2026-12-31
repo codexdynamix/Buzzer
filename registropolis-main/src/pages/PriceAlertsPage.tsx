@@ -182,7 +182,7 @@ function WatchCard({
           </p>
           {watch.hasAlert && (
             <span
-              className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full"
+              className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full"
               style={{ backgroundColor: '#FEF3C7', color: '#92400E' }}
             >
               NEW DROP
@@ -213,7 +213,7 @@ function WatchCard({
             </span>
           )}
         </div>
-        <p className="text-[10px] mt-1" style={{ color: '#B0B8C4' }}>
+        <p className="text-[11px] mt-1" style={{ color: '#B0B8C4' }}>
           Watching since {formatDistanceToNow(watch.watchedAt, { addSuffix: true })}
         </p>
       </div>

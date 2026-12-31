@@ -66,7 +66,7 @@ const NotificationItem: React.FC<{ n: AppNotification; index: number; onRead: ()
           )}
         </div>
         <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: 'rgba(250,250,247,0.5)' }}>{n.body}</p>
-        <span className="text-[10px] mt-1 block" style={{ color: 'rgba(250,250,247,0.3)' }}>
+        <span className="text-[11px] mt-1 block" style={{ color: 'rgba(250,250,247,0.3)' }}>
           {formatDistanceToNow(n.time, { addSuffix: true })}
         </span>
       </div>
@@ -133,7 +133,7 @@ const NotificationBell: React.FC<{ inline?: boolean }> = ({ inline = false }) =>
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0 }}
-              className="absolute -top-1.5 -right-1.5 text-[9px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center"
+              className="absolute -top-1.5 -right-1.5 text-[11px] font-bold h-4 min-w-[16px] px-1 rounded-full flex items-center justify-center"
               style={{
                 background: '#C9A96E',
                 color: '#0F1923',
@@ -181,7 +181,7 @@ const NotificationBell: React.FC<{ inline?: boolean }> = ({ inline = false }) =>
                 </span>
                 {unreadCount > 0 && (
                   <span
-                    className="text-[9px] font-bold px-1.5 py-0.5 rounded-full"
+                    className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
                     style={{ background: 'rgba(201,169,110,0.15)', color: '#C9A96E' }}
                   >
                     {unreadCount} {t('new')}
@@ -192,7 +192,7 @@ const NotificationBell: React.FC<{ inline?: boolean }> = ({ inline = false }) =>
                 {unreadCount > 0 && (
                   <button
                     onClick={markAllRead}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors"
                     style={{ color: 'rgba(250,250,247,0.4)' }}
                     onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#FAFAF7'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.07)'; }}
                     onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(250,250,247,0.4)'; (e.currentTarget as HTMLElement).style.background = ''; }}
@@ -205,7 +205,7 @@ const NotificationBell: React.FC<{ inline?: boolean }> = ({ inline = false }) =>
                 {notifications.length > 0 && (
                   <button
                     onClick={clearAll}
-                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors"
                     style={{ color: 'rgba(250,250,247,0.4)' }}
                     onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#f87171'; (e.currentTarget as HTMLElement).style.background = 'rgba(248,113,113,0.1)'; }}
                     onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = 'rgba(250,250,247,0.4)'; (e.currentTarget as HTMLElement).style.background = ''; }}
@@ -255,7 +255,7 @@ const NotificationBell: React.FC<{ inline?: boolean }> = ({ inline = false }) =>
                 className="px-4 py-2.5 shrink-0 text-center"
                 style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}
               >
-                <span className="text-[10px]" style={{ color: 'rgba(250,250,247,0.25)' }}>
+                <span className="text-[11px]" style={{ color: 'rgba(250,250,247,0.25)' }}>
                   {notifications.length} {t(notifications.length === 1 ? 'notification' : 'notifications')}
                 </span>
               </div>

@@ -12,6 +12,16 @@ import { toast } from 'sonner';
 import AppLayout from '@/components/layout/AppLayout';
 import { useLocalization } from '@/i18n/LocalizationContext';
 import { processProfilePhoto } from '@/lib/processProfilePhoto';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const PLATFORMS = [
   { key: 'whatsapp', label: 'WhatsApp', color: '#25D366', emoji: '💬' },
@@ -130,10 +140,9 @@ export default function ProfilePage() {
     }
   };
 
-  const changeSellerMode = async () => {
-    if (isAccountView) return toast.error('Seller mode cannot be changed during read-only account view');
-    const enabled = user?.sellerModeEnabled !== true;
-    if (!enabled && !window.confirm('Pause selling? Your public listings and business pages will be hidden but preserved.')) return;
+  const [confirmPauseSellingOpen, setConfirmPauseSellingOpen] = useState(false);
+
+  const performSellerModeChange = async (enabled: boolean) => {
     setIsChangingSellerMode(true);
     try {
       const response = await realAuthAPI.updateSellerMode(enabled);
@@ -144,6 +153,16 @@ export default function ProfilePage() {
     } finally {
       setIsChangingSellerMode(false);
     }
+  };
+
+  const changeSellerMode = async () => {
+    if (isAccountView) return toast.error('Seller mode cannot be changed during read-only account view');
+    const enabled = user?.sellerModeEnabled !== true;
+    if (!enabled) {
+      setConfirmPauseSellingOpen(true);
+      return;
+    }
+    await performSellerModeChange(true);
   };
 
   const hasPassword = !!user?.email; // email users have passwords; phone-only may not
@@ -505,6 +524,22 @@ export default function ProfilePage() {
 
         </div>
       </div>
+      <AlertDialog open={confirmPauseSellingOpen} onOpenChange={setConfirmPauseSellingOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Pause selling?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your public listings and business pages will be hidden while paused, and preserved so you can resume anytime.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep selling</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void performSellerModeChange(false)}>
+              Pause selling
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AppLayout>
   );
 }

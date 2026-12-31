@@ -16,8 +16,6 @@ const LightThemeInitializer = () => {
       // Clean up any legacy attributes
       document.documentElement.removeAttribute('data-accent-color');
       document.documentElement.removeAttribute('data-text-size');
-      
-      console.log('Light theme applied');
     } catch (error) {
       console.error("Error initializing light theme:", error);
     }

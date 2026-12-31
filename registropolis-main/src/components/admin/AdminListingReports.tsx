@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Flag, RefreshCw, XCircle } from 'lucide-react';
+import { AlertTriangle, Flag, MessageSquare, RefreshCw, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI } from '@/services/apiService';
-import { AdminPage, AdminState } from './AdminPage';
+import { AdminPage, AdminState, AdminTableSkeleton } from './AdminPage';
+import { AdminCaseDrawer } from './AdminCaseDrawer';
 import { Button } from '@/components/ui/button';
 
 type ReportStatus = 'pending' | 'reviewed' | 'dismissed';
@@ -41,6 +42,7 @@ export const AdminListingReports: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [collabReport, setCollabReport] = useState<ListingReportItem | null>(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -115,7 +117,7 @@ export const AdminListingReports: React.FC = () => {
       </div>
 
       {loading ? (
-        <AdminState title="Loading reports" description="Fetching the report queue." />
+        <AdminTableSkeleton rows={5} cols={5} />
       ) : loadError ? (
         <AdminState kind="error" title="Reports could not be loaded" description={loadError} />
       ) : items.length === 0 ? (
@@ -131,10 +133,10 @@ export const AdminListingReports: React.FC = () => {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-semibold text-[#34475A]">{item.listingTitle}</h3>
-                    <span className="rounded-md bg-[#F1F3F6] px-2 py-0.5 text-[10px] font-semibold capitalize text-[#66798D]">
+                    <span className="rounded-md bg-[#F1F3F6] px-2 py-0.5 text-[11px] font-semibold capitalize text-[#66798D]">
                       {item.section.replace('-', ' ')}
                     </span>
-                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                       item.status === 'pending' ? 'bg-amber-50 text-amber-800' :
                         item.status === 'dismissed' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-50 text-emerald-700'
                     }`}>
@@ -151,8 +153,17 @@ export const AdminListingReports: React.FC = () => {
                   {item.reviewNotes && (
                     <p className="mt-2 text-xs text-[#526070]">Review notes: {item.reviewNotes}</p>
                   )}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCollabReport(item)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#D7E2EB] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                    >
+                      <MessageSquare size={13} /> Collaborate / Claim / Escalate
+                    </button>
+                  </div>
                   {item.status === 'pending' && (
-                    <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                       <input
                         value={notes[item.id] ?? ''}
                         onChange={event => setNotes(previous => ({ ...previous, [item.id]: event.target.value }))}
@@ -185,6 +196,14 @@ export const AdminListingReports: React.FC = () => {
           ))}
         </div>
       )}
+      <AdminCaseDrawer
+        open={Boolean(collabReport)}
+        onOpenChange={open => { if (!open) setCollabReport(null); }}
+        entityType="report"
+        entityId={collabReport?.id ?? ''}
+        title={collabReport ? `Report: ${collabReport.listingTitle}` : 'Customer report'}
+        onChanged={() => void loadReports()}
+      />
     </AdminPage>
   );
 };

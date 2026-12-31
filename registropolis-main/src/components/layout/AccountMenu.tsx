@@ -128,7 +128,7 @@ const AccountMenu: React.FC = () => {
             <span className="hidden sm:inline-block max-w-[120px] md:max-w-none truncate font-medium">
               {t('Search listings...')}
             </span>
-            <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold text-muted-foreground bg-background border border-border rounded shadow-2xs">
+            <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-semibold text-muted-foreground bg-background border border-border rounded shadow-2xs">
               ⌘K
             </kbd>
           </button>
@@ -179,7 +179,7 @@ const AccountMenu: React.FC = () => {
           >
             <MessageCircle size={18} />
             {totalUnread > 0 && (
-              <span className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white shadow-2xs animate-pulse">
+              <span className="absolute top-1 right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white shadow-2xs animate-pulse">
                 {totalUnread > 99 ? '99+' : totalUnread}
               </span>
             )}

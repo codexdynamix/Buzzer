@@ -19,7 +19,7 @@ export default function ListingAuthor({ listing }: ListingAuthorProps) {
 
   const content = (
     <>
-      <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[10px] font-bold" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>
+      <span className="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full text-[11px] font-bold" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>
         {listing.owner?.profileImageUrl
           ? <img src={listing.owner.profileImageUrl} alt="" className="h-full w-full object-cover" />
           : name.charAt(0).toLocaleUpperCase()}

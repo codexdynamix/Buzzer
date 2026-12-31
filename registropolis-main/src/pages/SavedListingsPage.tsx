@@ -166,7 +166,7 @@ export default function SavedListingsPage() {
                         style={{ backgroundColor: meta.bg, border: `1px solid ${meta.color}22` }}
                       >
                         <Icon size={9} style={{ color: meta.color }} />
-                        <span className="text-[9px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
+                        <span className="text-[11px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
                       </div>
                       {/* Remove button */}
                       <button
@@ -185,8 +185,8 @@ export default function SavedListingsPage() {
                       {price && (
                         <p className="text-xs font-bold" style={{ color: '#C9A96E' }}>{price}</p>
                       )}
-                      <p className="text-[10px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
-                      <p className="text-[9px] pt-0.5" style={{ color: '#B0B8C1' }}>
+                      <p className="text-[11px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
+                      <p className="text-[11px] pt-0.5" style={{ color: '#B0B8C1' }}>
                         Saved {new Date(savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                       </p>
                     </div>

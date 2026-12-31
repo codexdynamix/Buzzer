@@ -107,7 +107,7 @@ const AdminMessages: React.FC = () => {
         >
           <form onSubmit={handleUnlock} className="flex max-w-xl flex-col gap-3 sm:flex-row">
             <div className="relative flex-1">
-              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8995A2]" />
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5E6D7E]" />
               <Input
                 value={auditReason}
                 onChange={event => setAuditReason(event.target.value)}
@@ -135,7 +135,7 @@ const AdminMessages: React.FC = () => {
             actions={
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative w-full sm:w-64">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8995A2]" />
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5E6D7E]" />
                   <Input
                     placeholder="Search content, sender, chat…"
                     value={searchQuery}
@@ -189,7 +189,7 @@ const AdminMessages: React.FC = () => {
                               {message.flaggedKeywords!.slice(0, 2).join(', ')}
                             </Badge>
                           ) : (
-                            <span className="text-xs text-[#8995A2]">Clean</span>
+                            <span className="text-xs text-[#5E6D7E]">Clean</span>
                           )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs text-[#66798D]">{new Date(message.timestamp).toLocaleString()}</TableCell>

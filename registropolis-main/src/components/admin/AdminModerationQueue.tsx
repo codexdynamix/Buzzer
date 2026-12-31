@@ -16,12 +16,16 @@ import {
   Layers,
   CheckCheck,
   History,
+  MessageSquare,
   RefreshCw
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { adminCRMAPI } from '@/services/apiService';
-import { AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { adminCollabAPI, adminCRMAPI } from '@/services/apiService';
+import { AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
+import { AdminCaseDrawer } from './AdminCaseDrawer';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 
 export interface ModerationItem {
   id: string;
@@ -35,6 +39,11 @@ export interface ModerationItem {
   riskScore: number | null;
   riskFlags: string[];
   riskSummary: string;
+  claimedBy?: string;
+  claimedByName?: string;
+  claimedByDepartment?: string;
+  escalatedToDepartment?: string;
+  escalationReason?: string;
   data: {
     image?: string;
     title?: string;
@@ -65,6 +74,11 @@ export const AdminModerationQueue: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [cannedReason, setCannedReason] = useState('Violates platform community pricing/authenticity guidelines');
+  const [escalateTarget, setEscalateTarget] = useState<ModerationItem | null>(null);
+  const [escDept, setEscDept] = useState('trust_safety');
+  const [escTier, setEscTier] = useState<'1' | '2' | '3'>('2');
+  const [escReason, setEscReason] = useState('');
+  const [collabListing, setCollabListing] = useState<ModerationItem | null>(null);
 
   const fetchQueue = useCallback(async () => {
     setIsLoading(true);
@@ -102,26 +116,65 @@ export const AdminModerationQueue: React.FC = () => {
 
   const currentItem = filteredItems[currentIndex];
 
-  const handleDecision = async (listingId: string, decision: 'approve' | 'reject' | 'flag', reason?: string) => {
+  const handleDecision = async (
+    listingId: string,
+    decision: 'approve' | 'reject' | 'flag' | 'escalate',
+    reason?: string,
+    escalateDepartment?: string,
+    escalateMinTier?: 1 | 2 | 3,
+  ) => {
     try {
-      const data = await adminCRMAPI.decideModeration({ listingId, decision, reason: reason || cannedReason });
+      const data = await adminCRMAPI.decideModeration({
+        listingId,
+        decision,
+        reason: reason || cannedReason,
+        ...(escalateDepartment ? { escalateDepartment, escalateMinTier } : {}),
+      });
       if (data.success) {
         toast.success(
-          decision === 'approve' 
-            ? 'Listing approved & published' 
-            : decision === 'reject' 
-              ? 'Listing rejected & archived' 
-              : 'Listing escalated to supervisor'
+          data.message || (
+            decision === 'approve'
+              ? 'Listing approved & published'
+              : decision === 'reject'
+                ? 'Listing rejected & archived'
+                : 'Listing escalated to authorized team'
+          ),
         );
-        // Remove from local queue
-        setItems(prev => prev.filter(i => i.id !== listingId));
-        if (currentIndex >= filteredItems.length - 1 && currentIndex > 0) {
-          setCurrentIndex(prev => prev - 1);
+        if (decision === 'approve' || decision === 'reject') {
+          setItems(prev => prev.filter(i => i.id !== listingId));
+          if (currentIndex >= filteredItems.length - 1 && currentIndex > 0) {
+            setCurrentIndex(prev => prev - 1);
+          }
+        } else {
+          void fetchQueue();
         }
       }
     } catch (err) {
-      toast.error('Failed to submit moderation decision');
+      toast.error(err instanceof Error ? err.message : 'Failed to submit moderation decision');
     }
+  };
+
+  const handleClaim = async (listingId: string) => {
+    try {
+      const res = await adminCollabAPI.claimCase('listing', listingId);
+      if (res.success) {
+        toast.success('Claimed listing for review');
+        void fetchQueue();
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not claim listing');
+    }
+  };
+
+  const submitEscalation = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!escalateTarget || escReason.trim().length < 5) {
+      toast.error('Provide a clear escalation reason (at least 5 characters)');
+      return;
+    }
+    await handleDecision(escalateTarget.id, 'escalate', escReason.trim(), escDept, Number(escTier) as 1 | 2 | 3);
+    setEscalateTarget(null);
+    setEscReason('');
   };
 
   const handleBulkApprove = async () => {
@@ -156,7 +209,7 @@ export const AdminModerationQueue: React.FC = () => {
         void handleDecision(currentItem.id, 'reject');
       } else if (key === 'f') {
         e.preventDefault();
-        void handleDecision(currentItem.id, 'flag');
+        setEscalateTarget(currentItem);
       } else if (e.key === 'ArrowRight' || key === 'j') {
         e.preventDefault();
         if (currentIndex < filteredItems.length - 1) setCurrentIndex(prev => prev + 1);
@@ -205,7 +258,7 @@ export const AdminModerationQueue: React.FC = () => {
       </AdminPanel>
 
       {isLoading ? (
-        <AdminState title="Loading moderation queue" description="Fetching listings for review." />
+        <AdminTableSkeleton rows={6} cols={5} />
       ) : filteredItems.length === 0 ? (
         <AdminState
           kind="success"
@@ -224,15 +277,35 @@ export const AdminModerationQueue: React.FC = () => {
                 <span className="rounded-md bg-[#EFF6F4] px-2.5 py-1 text-xs font-bold uppercase tracking-wider text-[#34776F]">
                   {currentItem.section}
                 </span>
-                <span className="font-mono text-[11px] text-[#8995A2]">
+                <span className="font-mono text-[11px] text-[#5E6D7E]">
                   ID: {currentItem.id}
                 </span>
-                <span className="hidden text-[11px] text-[#8995A2] sm:inline">
+                <span className="hidden text-[11px] text-[#5E6D7E] sm:inline">
                   Posted {new Date(currentItem.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              <div className="shrink-0 text-[11px] text-[#778596]">
-                Item <span className="font-bold text-[#34776F]">{currentIndex + 1}</span> of {filteredItems.length}
+              <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px] text-[#526273]">
+                {currentItem.claimedByName ? (
+                  <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800">
+                    Claimed by {currentItem.claimedByName}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleClaim(currentItem.id)}
+                    className="rounded-md border border-[#D6E8E5] bg-[#EAF4F2] px-2 py-0.5 text-[11px] font-semibold text-[#286C65] hover:bg-[#DCECE9]"
+                  >
+                    Claim
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCollabListing(currentItem)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#D7E2EB] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#334155] hover:bg-[#F8FAFC]"
+                >
+                  <MessageSquare size={11} /> Collaborate
+                </button>
+                <span>Item <span className="font-bold text-[#34776F]">{currentIndex + 1}</span> of {filteredItems.length}</span>
               </div>
             </div>
 
@@ -252,7 +325,7 @@ export const AdminModerationQueue: React.FC = () => {
                   </span>
                   <div className="flex gap-1.5 flex-wrap">
                     {currentItem.riskFlags.map((flag, idx) => (
-                      <span key={idx} className="rounded-md bg-white/80 px-2 py-0.5 font-mono text-[10px] font-bold">
+                      <span key={idx} className="rounded-md bg-white/80 px-2 py-0.5 font-mono text-[11px] font-bold">
                         {flag}
                       </span>
                     ))}
@@ -302,7 +375,7 @@ export const AdminModerationQueue: React.FC = () => {
 
             {/* Quick Actions Footer with Hotkey Legend */}
             <div className="flex flex-col items-center justify-between gap-3 border-t border-[#E8EDF2] bg-[#FAFBFC] p-4 sm:flex-row">
-              <div className="flex flex-wrap items-center gap-2 text-[10px] text-[#778596]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#526273]">
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">A</span> Approve
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">R</span> Reject
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">F</span> Escalate
@@ -319,7 +392,7 @@ export const AdminModerationQueue: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleDecision(currentItem.id, 'flag')}
+                  onClick={() => setEscalateTarget(currentItem)}
                   className="flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100"
                 >
                   <AlertTriangle size={15} /> Escalate [F]
@@ -346,29 +419,29 @@ export const AdminModerationQueue: React.FC = () => {
                   {currentItem.sellerAvatar ? (
                     <img src={currentItem.sellerAvatar} alt="" className="w-full h-full object-cover" />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center font-bold text-[#778596]">
+                    <div className="flex h-full w-full items-center justify-center font-bold text-[#526273]">
                       {currentItem.seller[0]}
                     </div>
                   )}
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-[#34475A]">{currentItem.seller}</div>
-                  <div className="text-[11px] text-[#8995A2]">Contact details hidden for moderation</div>
+                  <div className="text-[11px] text-[#5E6D7E]">Contact details hidden for moderation</div>
                 </div>
               </div>
 
               <div className="space-y-2 border-t border-[#E8EDF2] pt-3 text-xs">
-                <div className="flex justify-between text-[#778596]">
+                <div className="flex justify-between text-[#526273]">
                   <span>Account Trust Rating:</span>
                   <span className="font-semibold text-[#34475A]">
                     {currentItem.riskScore === null ? 'Not assessed' : `${currentItem.riskScore} risk score`}
                   </span>
                 </div>
-                <div className="flex justify-between text-[#778596]">
+                <div className="flex justify-between text-[#526273]">
                   <span>Active restrictions:</span>
                   <span className="font-semibold text-[#34475A]">{currentItem.activeRestrictionCount}</span>
                 </div>
-                <div className="flex justify-between text-[#778596]">
+                <div className="flex justify-between text-[#526273]">
                   <span>Community Longevity:</span>
                   <span className="font-semibold text-[#34475A]">Active Member</span>
                 </div>
@@ -388,7 +461,7 @@ export const AdminModerationQueue: React.FC = () => {
                 <option value="Duplicate image or copyright reproduction detected">Duplicate Image / Stolen Photo</option>
                 <option value="Prohibited item or regulated service category">Prohibited Item / Service Category</option>
               </select>
-              <p className="text-[11px] leading-5 text-[#778596]">
+              <p className="text-[11px] leading-5 text-[#526273]">
                 Selecting a canned reason will automatically notify the seller via in-app message with policy details.
               </p>
             </div>
@@ -403,17 +476,17 @@ export const AdminModerationQueue: React.FC = () => {
                     <div key={`${snap.editedAt}-${idx}`} className="rounded-lg border border-[#E8EDF2] bg-[#FAFBFC] p-2.5">
                       <div className="flex items-center justify-between gap-2 text-[#66798D]">
                         <span className="truncate font-semibold">{snap.editedBy}</span>
-                        <span className="shrink-0 text-[10px]">{new Date(snap.editedAt).toLocaleString()}</span>
+                        <span className="shrink-0 text-[11px]">{new Date(snap.editedAt).toLocaleString()}</span>
                       </div>
                       <div className="mt-1 space-y-0.5 text-[#425467]">
                         {snap.previousTitle !== snap.newTitle && (snap.previousTitle || snap.newTitle) && (
-                          <p>Title: <span className="line-through text-[#8995A2]">{snap.previousTitle ?? '—'}</span> → <strong>{snap.newTitle ?? '—'}</strong></p>
+                          <p>Title: <span className="line-through text-[#5E6D7E]">{snap.previousTitle ?? '—'}</span> → <strong>{snap.newTitle ?? '—'}</strong></p>
                         )}
                         {String(snap.previousPrice ?? '') !== String(snap.newPrice ?? '') && (snap.previousPrice !== undefined || snap.newPrice !== undefined) && (
-                          <p>Price: <span className="line-through text-[#8995A2]">{String(snap.previousPrice ?? '—')}</span> → <strong>{String(snap.newPrice ?? '—')}</strong></p>
+                          <p>Price: <span className="line-through text-[#5E6D7E]">{String(snap.previousPrice ?? '—')}</span> → <strong>{String(snap.newPrice ?? '—')}</strong></p>
                         )}
                         {snap.previousStatus !== snap.newStatus && (snap.previousStatus || snap.newStatus) && (
-                          <p>Status: <span className="line-through text-[#8995A2]">{snap.previousStatus ?? '—'}</span> → <strong>{snap.newStatus ?? '—'}</strong></p>
+                          <p>Status: <span className="line-through text-[#5E6D7E]">{snap.previousStatus ?? '—'}</span> → <strong>{snap.newStatus ?? '—'}</strong></p>
                         )}
                       </div>
                     </div>
@@ -441,7 +514,7 @@ export const AdminModerationQueue: React.FC = () => {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-xs text-[#526273]">
-              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wider text-[#778596]">
+              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wider text-[#526273]">
                 <tr>
                   <th className="p-3 w-8">
                     <input
@@ -487,11 +560,11 @@ export const AdminModerationQueue: React.FC = () => {
                     </td>
                     <td className="p-3">
                       <div>{item.seller}</div>
-                      <div className="text-[10px] text-[#8995A2]">Contact details hidden</div>
+                      <div className="text-[11px] text-[#5E6D7E]">Contact details hidden</div>
                     </td>
                     <td className="p-3">
                       <div className="flex items-center gap-1.5">
-                        <span className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                        <span className={`px-2 py-0.5 rounded font-bold text-[11px] ${
                           item.riskScore !== null && item.riskScore > 75 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'
                         }`}>
                           {item.riskScore === null ? 'Not scored' : `Score: ${item.riskScore}`}
@@ -499,10 +572,17 @@ export const AdminModerationQueue: React.FC = () => {
                         <span className="max-w-xs truncate text-[11px] text-[#66798D]">{item.riskSummary}</span>
                       </div>
                     </td>
-                    <td className="p-3 text-[#778596]">
+                    <td className="p-3 text-[#526273]">
                       {new Date(item.createdAt).toLocaleDateString()}
                     </td>
-                    <td className="p-3 text-right space-x-1">
+                    <td className="p-3 text-right space-x-1 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setCollabListing(item)}
+                        className="rounded-md border border-[#D7E2EB] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#334155] transition-colors hover:bg-[#F8FAFC]"
+                      >
+                        Collaborate
+                      </button>
                       <button
                         type="button"
                         onClick={() => handleDecision(item.id, 'approve')}
@@ -525,6 +605,60 @@ export const AdminModerationQueue: React.FC = () => {
           </div>
         </div>
       )}
+
+      <Dialog open={Boolean(escalateTarget)} onOpenChange={open => { if (!open) setEscalateTarget(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Escalate listing to authorized team</DialogTitle>
+            <DialogDescription>
+              Send "{escalateTarget?.data?.title || escalateTarget?.data?.name || escalateTarget?.id}" directly to a department lead or specialist queue instead of just flagging it.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={event => void submitEscalation(event)} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1 text-xs font-medium text-[#34475A]">
+                <span>Target team</span>
+                <select value={escDept} onChange={e => setEscDept(e.target.value)} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
+                  <option value="trust_safety">Trust & Safety / Fraud</option>
+                  <option value="compliance">Legal & Compliance</option>
+                  <option value="operations">Operations Lead</option>
+                  <option value="executive">Super Admin / Director</option>
+                </select>
+              </label>
+              <label className="block space-y-1 text-xs font-medium text-[#34475A]">
+                <span>Minimum tier</span>
+                <select value={escTier} onChange={e => setEscTier(e.target.value as '1' | '2' | '3')} className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
+                  <option value="1">Tier 1 · Specialist</option>
+                  <option value="2">Tier 2 · Lead</option>
+                  <option value="3">Tier 3 · Director</option>
+                </select>
+              </label>
+            </div>
+            <label className="block space-y-1 text-xs font-medium text-[#34475A]">
+              <span>Escalation reason</span>
+              <Input
+                value={escReason}
+                onChange={e => setEscReason(e.target.value)}
+                required
+                minLength={5}
+                placeholder="Explain the suspected violation or policy edge case…"
+              />
+            </label>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEscalateTarget(null)}>Cancel</Button>
+              <Button type="submit" className="bg-amber-600 text-white hover:bg-amber-700">Escalate Listing</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <AdminCaseDrawer
+        open={Boolean(collabListing)}
+        onOpenChange={open => { if (!open) setCollabListing(null); }}
+        entityType="listing"
+        entityId={collabListing?.id ?? ''}
+        title={collabListing?.data?.title || collabListing?.data?.name || 'Listing moderation case'}
+        onChanged={() => void fetchQueue()}
+      />
     </AdminPage>
   );
 };

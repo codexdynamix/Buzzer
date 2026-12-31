@@ -124,7 +124,7 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
                   <div className="flex items-center justify-between gap-2 font-semibold">
                     <span>{activePolicy.title}</span>
-                    <span className="text-[10px] opacity-75">v{activePolicy.version}</span>
+                    <span className="text-[11px] opacity-75">v{activePolicy.version}</span>
                   </div>
                   <p className="whitespace-pre-wrap leading-relaxed">{activePolicy.body}</p>
                 </div>
@@ -173,7 +173,7 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
                   <div className="flex items-center justify-between gap-2 font-semibold">
                     <span>{activePolicy.title}</span>
-                    <span className="text-[10px] opacity-75">v{activePolicy.version}</span>
+                    <span className="text-[11px] opacity-75">v{activePolicy.version}</span>
                   </div>
                   <p className="whitespace-pre-wrap leading-relaxed">{activePolicy.body}</p>
                 </div>

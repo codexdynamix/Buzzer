@@ -127,7 +127,7 @@ function PhotoUploadField({ images, onChange, max = 4 }: {
               <img src={src} alt="" className="w-full h-full object-cover" />
               {i === 0 ? (
                 <span
-                  className="absolute bottom-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded"
+                  className="absolute bottom-1 left-1 text-[11px] font-bold px-1.5 py-0.5 rounded"
                   style={{ backgroundColor: '#1A3353', color: '#FAFAF7' }}
                 >
                   Cover
@@ -136,7 +136,7 @@ function PhotoUploadField({ images, onChange, max = 4 }: {
                 <button
                   type="button"
                   onClick={() => makeCover(i)}
-                  className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+                  className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
                 >
                   Set cover
                 </button>
@@ -168,7 +168,7 @@ function PhotoUploadField({ images, onChange, max = 4 }: {
           >
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5">
               <Camera size={18} style={{ color: '#C9A96E' }} />
-              <span className="text-[10px] font-semibold" style={{ color: '#C9A96E' }}>
+              <span className="text-[11px] font-semibold" style={{ color: '#C9A96E' }}>
                 {images.length === 0 ? 'Add photo' : 'Add more'}
               </span>
             </div>

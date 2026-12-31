@@ -143,7 +143,7 @@ export default function HomeSection() {
               }}
               className="cursor-pointer rounded-2xl border border-[#DCE7E5] bg-[#F4F9F8] p-4 transition hover:border-[#43877F]"
             >
-              <span className="inline-block rounded-md bg-[#EAF4F2] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#246D65]">
+              <span className="inline-block rounded-md bg-[#EAF4F2] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[#246D65]">
                 {camp.tag || 'Sponsored Partner'}
               </span>
               <p className="mt-2 text-sm font-bold text-[#243447]">{camp.headline}</p>
@@ -191,7 +191,7 @@ export default function HomeSection() {
                 <div className="flex items-center gap-1.5 mb-1.5">
                   <span className="text-xs font-bold" style={{ color: RANK_COLORS[index] }}>#{index + 1}</span>
                   <span
-                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                    className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
                     style={{ backgroundColor: 'rgba(201,169,110,0.15)', color: '#C9A96E' }}
                   >
                     {t(SECTION_META[item.section]?.label ?? item.section)}
@@ -200,7 +200,7 @@ export default function HomeSection() {
                 <p className="text-xs font-semibold leading-snug line-clamp-2 mb-1" style={{ color: '#FAFAF7' }}>
                   {item.title}
                 </p>
-                <p className="text-[10px]" style={{ color: 'rgba(250,250,247,0.6)' }}>
+                <p className="text-[11px]" style={{ color: 'rgba(250,250,247,0.6)' }}>
                   {[formatPrice(item), item.location].filter(Boolean).join(' · ')}
                 </p>
               </button>
@@ -244,12 +244,12 @@ export default function HomeSection() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span className="truncate text-xs font-bold text-[#0F1923] dark:text-foreground">{ad.name}</span>
-                    <span className="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 shrink-0">{t('AD')}</span>
+                    <span className="text-[11px] uppercase px-1.5 py-0.5 rounded font-bold bg-amber-100 text-amber-800 shrink-0">{t('AD')}</span>
                   </div>
                   <p className="text-[11px] text-amber-700 font-medium line-clamp-1 mt-0.5">
                     {ad.adHeadline || ad.category}
                   </p>
-                  <p className="text-[10px] text-[#6E7A8A] truncate mt-1">
+                  <p className="text-[11px] text-[#6E7A8A] truncate mt-1">
                     {ad.location}
                   </p>
                 </div>
@@ -301,7 +301,7 @@ export default function HomeSection() {
                 )}
                 <div className="p-3.5 space-y-1.5">
                   <span
-                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+                    className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full"
                     style={{ backgroundColor: section.bg, color: section.text }}
                   >
                     {t(section.label)}
@@ -312,7 +312,7 @@ export default function HomeSection() {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold" style={{ color: '#C9A96E' }}>{formatPrice(item)}</span>
                     {item.location && (
-                      <span className="text-[10px] truncate" style={{ color: '#9CA3AF' }}>{item.location}</span>
+                      <span className="text-[11px] truncate" style={{ color: '#9CA3AF' }}>{item.location}</span>
                     )}
                   </div>
                 </div>

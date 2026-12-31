@@ -36,6 +36,8 @@ import ResetPasswordPage from "./pages/ResetPasswordPage";
 import BuyerOrdersPage from "./pages/BuyerOrdersPage";
 import ProfilePage from "./pages/ProfilePage";
 import SellerCompareBar from "@/components/compare/SellerCompareBar";
+import AppErrorBoundary from "@/components/common/AppErrorBoundary";
+import PlatformAnnouncementBanner from "@/components/common/PlatformAnnouncementBanner";
 import { AnimatePresence } from "framer-motion";
 import { useEffect, useLayoutEffect, useRef } from "react";
 
@@ -93,8 +95,6 @@ const AccountViewRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAccountView } = useAuth();
   return isAccountView ? <Navigate to="/" replace /> : <>{children}</>;
 };
-
-document.title = "Buzzer — Community Platform";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -194,6 +194,7 @@ const AccountViewBanner = () => {
 };
 
 const App = () => (
+  <AppErrorBoundary>
   <QueryClientProvider client={queryClient}>
     <ThemeInitializer />
     <LocalizationProvider>
@@ -215,6 +216,7 @@ const App = () => (
               <Sonner />
               <NotificationProvider>
                 <AccountViewBanner />
+                <PlatformAnnouncementBanner />
                 <AccountMenu />
                 <AnimatePresence mode="wait">
                   <Routes>
@@ -277,6 +279,7 @@ const App = () => (
     </AuthProvider>
     </LocalizationProvider>
   </QueryClientProvider>
+  </AppErrorBoundary>
 );
 
 export default App;

@@ -118,7 +118,7 @@ export default function BuyerOrdersPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="truncate text-sm font-bold text-[#243447]">{order.listingTitle}</h2>
-                          <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${statusClass[order.status]}`}>{order.status}</span>
+                          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold capitalize ${statusClass[order.status]}`}>{order.status}</span>
                         </div>
                         <p className="mt-1 text-xs text-[#66798D]">Order {order.id} · {order.sellerId === user?.id ? 'Your order' : `Seller ${order.sellerName ?? order.sellerId.slice(0, 8)}`}</p>
                         <p className="mt-1 text-sm font-semibold text-[#34475A]">{order.price.toLocaleString(undefined, { style: 'currency', currency: 'USD' })}</p>

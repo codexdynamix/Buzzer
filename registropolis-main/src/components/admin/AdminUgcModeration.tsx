@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Clock, Film, MessageSquare, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -159,7 +159,7 @@ export const AdminUgcModeration: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <AdminPanel><AdminState title="Loading UGC" description="Fetching reels, comments, and stories." /></AdminPanel>
+        <AdminPanel><AdminTableSkeleton rows={5} cols={5} /></AdminPanel>
       ) : subTab === 'reels' ? (
         <AdminPanel title="Reels" description="Remove policy-violating video posts.">
           {reels.length === 0 ? (
@@ -167,7 +167,7 @@ export const AdminUgcModeration: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Reel</th>
                     <th className="px-3 py-2.5 font-semibold">Author</th>
@@ -181,7 +181,7 @@ export const AdminUgcModeration: React.FC = () => {
                     <tr key={reel.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3">
                         <div className="max-w-md truncate font-medium text-[#243447]">{reel.caption || 'Untitled reel'}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#8995A2]">{reel.id}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#5E6D7E]">{reel.id}</div>
                       </td>
                       <td className="px-3 py-3 text-[#526273]">{reel.ownerName || reel.ownerId || 'Member'}</td>
                       <td className="px-3 py-3 text-[#66798D]">{reel.views ?? 0} views · {reel.likes ?? 0} likes</td>
@@ -211,7 +211,7 @@ export const AdminUgcModeration: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Comment</th>
                     <th className="px-3 py-2.5 font-semibold">Author</th>
@@ -225,7 +225,7 @@ export const AdminUgcModeration: React.FC = () => {
                     <tr key={comment.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3 max-w-md text-[#243447]">{comment.text}</td>
                       <td className="px-3 py-3 text-[#526273]">{comment.authorName || comment.userId}</td>
-                      <td className="px-3 py-3 font-mono text-[10px] text-[#8995A2]">{comment.reelId}</td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-[#5E6D7E]">{comment.reelId}</td>
                       <td className="px-3 py-3 text-[#66798D]">{comment.createdAt ? new Date(comment.createdAt).toLocaleString() : '—'}</td>
                       <td className="px-3 py-3 text-right">
                         <Button
@@ -252,7 +252,7 @@ export const AdminUgcModeration: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[680px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Story</th>
                     <th className="px-3 py-2.5 font-semibold">Author</th>
@@ -266,11 +266,11 @@ export const AdminUgcModeration: React.FC = () => {
                     <tr key={story.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3">
                         <div className="max-w-md truncate font-medium text-[#243447]">{story.content || 'Media story'}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#8995A2]">{story.id}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#5E6D7E]">{story.id}</div>
                       </td>
                       <td className="px-3 py-3 text-[#526273]">{story.authorName || story.userId}</td>
                       <td className="px-3 py-3">
-                        <Badge variant={story.isExpired ? 'secondary' : 'outline'} className="text-[10px]">
+                        <Badge variant={story.isExpired ? 'secondary' : 'outline'} className="text-[11px]">
                           {story.isExpired ? 'Expired' : 'Live'}
                         </Badge>
                       </td>

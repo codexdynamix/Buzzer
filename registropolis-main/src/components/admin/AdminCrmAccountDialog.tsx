@@ -245,38 +245,38 @@ const AdminCrmAccountDialog: React.FC<{
                     : <UserRound className="h-6 w-6" aria-hidden="true" />}
                 </div>
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Account name</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Account name</p>
                   <p className="mt-1 text-sm font-medium text-[#34475A]">{accountDetails?.name || account?.name || 'Not provided'}</p>
                 </div>
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Account type</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Account type</p>
                 <p className="mt-1 text-sm font-medium capitalize text-[#34475A]">
                   {accountDetails?.staffRole || accountDetails?.role || account?.role || 'User'}
                 </p>
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Email</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Email</p>
                 <p className="mt-1 break-all text-sm text-[#34475A]">{accountDetails?.email || account?.email || 'Not provided'}</p>
               </div>
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Phone</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Phone</p>
                 <p className="mt-1 text-sm text-[#34475A]">{accountDetails?.phoneNumber || accountDetails?.contactPhone || account?.phoneNumber || 'Not provided'}</p>
               </div>
               {accountDetails?.location && (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Location</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Location</p>
                   <p className="mt-1 text-sm text-[#34475A]">{accountDetails.location}</p>
                 </div>
               )}
               {accountDetails?.bio && (
                 <div className="sm:col-span-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">About</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">About</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-[#34475A]">{accountDetails.bio}</p>
                 </div>
               )}
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">Joined</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">Joined</p>
                 <p className="mt-1 text-sm text-[#34475A]">
                   {accountDetails?.createdAt || account?.createdAt
                     ? new Date(accountDetails?.createdAt || account?.createdAt || '').toLocaleDateString()
@@ -295,7 +295,7 @@ const AdminCrmAccountDialog: React.FC<{
                 ['Active restrictions', summary?.activeRestrictions ?? 0],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-lg border border-[#E8EDF2] bg-[#FAFBFC] p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#8491A0]">{label}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#8491A0]">{label}</p>
                   <p className="mt-1 text-lg font-bold text-[#34475A]">{value}</p>
                 </div>
               ))}
@@ -390,7 +390,7 @@ const AdminCrmAccountDialog: React.FC<{
                   {notes.map(note => (
                     <article key={note.id} className="rounded-md bg-[#F8FAFB] p-3">
                       <p className="whitespace-pre-wrap text-xs text-[#425467]">{note.content}</p>
-                      <p className="mt-2 text-[10px] text-[#8491A0]">{note.createdByName} · {new Date(note.createdAt).toLocaleString()}</p>
+                      <p className="mt-2 text-[11px] text-[#8491A0]">{note.createdByName} · {new Date(note.createdAt).toLocaleString()}</p>
                     </article>
                   ))}
                 </div>
@@ -426,10 +426,10 @@ const AdminCrmAccountDialog: React.FC<{
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className={`text-xs font-semibold ${task.status === 'completed' ? 'text-[#8491A0] line-through' : 'text-[#34475A]'}`}>{task.title}</p>
-                          <Badge variant="outline" className="text-[9px]">{task.status}</Badge>
+                          <Badge variant="outline" className="text-[11px]">{task.status}</Badge>
                         </div>
                         {task.description && <p className="mt-1 text-xs text-[#66798D]">{task.description}</p>}
-                        <p className="mt-1 flex items-center gap-1 text-[10px] text-[#8491A0]">
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-[#8491A0]">
                           <Clock3 className="h-3 w-3" /> Due {new Date(task.dueAt).toLocaleString()} · {task.assignedToName}
                         </p>
                       </div>
@@ -452,9 +452,9 @@ const AdminCrmAccountDialog: React.FC<{
                     <div key={event.id} className="flex items-start justify-between gap-3 border-b border-[#EDF1F5] pb-2 last:border-0">
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-[#425467]">{event.summary}</p>
-                        <p className="mt-1 text-[10px] text-[#8491A0]">{event.type} · {event.status}</p>
+                        <p className="mt-1 text-[11px] text-[#8491A0]">{event.type} · {event.status}</p>
                       </div>
-                      <time className="shrink-0 text-[10px] text-[#8491A0]">{new Date(event.timestamp).toLocaleDateString()}</time>
+                      <time className="shrink-0 text-[11px] text-[#8491A0]">{new Date(event.timestamp).toLocaleDateString()}</time>
                     </div>
                   ))}
                 </div>

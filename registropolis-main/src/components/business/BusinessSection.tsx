@@ -583,7 +583,7 @@ const BusinessSection: React.FC = () => {
                       <Sparkles className="h-3.5 w-3.5 text-amber-200" />
                       {biz.adHeadline}
                     </span>
-                    <span className="text-[10px] uppercase tracking-wider bg-black/20 px-2 py-0.5 rounded font-bold">
+                    <span className="text-[11px] uppercase tracking-wider bg-black/20 px-2 py-0.5 rounded font-bold">
                       {biz.adTag || t('Sponsored Ads')}
                     </span>
                   </div>
@@ -604,7 +604,7 @@ const BusinessSection: React.FC = () => {
                       />
                     </div>
                     {biz.isSponsored && (
-                      <div className="absolute bottom-2 left-2 bg-[#0F1923]/80 backdrop-blur-sm text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                      <div className="absolute bottom-2 left-2 bg-[#0F1923]/80 backdrop-blur-sm text-white text-[11px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
                         <Sparkles className="h-2.5 w-2.5 text-amber-400" />
                         {t('AD')}
                       </div>

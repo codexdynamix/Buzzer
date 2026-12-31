@@ -12,11 +12,13 @@ import {
   Car, 
   ShoppingBag,
   ShieldCheck,
-  Eye
+  Eye,
+  MessageSquare
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminCRMAPI } from '@/services/apiService';
-import { AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
+import { AdminCaseDrawer } from './AdminCaseDrawer';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
@@ -42,6 +44,7 @@ export const AdminVerificationDesk: React.FC = () => {
   const [selectedReq, setSelectedReq] = useState<VerificationRequest | null>(null);
   const [reviewNotes, setReviewNotes] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [collabReq, setCollabReq] = useState<VerificationRequest | null>(null);
 
   const fetchVerifications = useCallback(async () => {
     setIsLoading(true);
@@ -106,17 +109,17 @@ export const AdminVerificationDesk: React.FC = () => {
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm">
-          <p className="text-[11px] text-[#778596]">Pending review</p>
+          <p className="text-[11px] text-[#526273]">Pending review</p>
           <p className="mt-1 text-xl font-bold text-[#243447]">{pendingCount}</p>
         </div>
         <div className="rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm">
-          <p className="text-[11px] text-[#778596]">Approved</p>
+          <p className="text-[11px] text-[#526273]">Approved</p>
           <p className="mt-1 text-xl font-bold text-[#243447]">{approvedCount}</p>
         </div>
       </div>
 
       {isLoading ? (
-        <AdminState title="Loading requests" description="Fetching the verification queue." />
+        <AdminTableSkeleton rows={5} cols={4} />
       ) : requests.length === 0 ? (
         <AdminState title="No verification requests" description="Submitted verification documents will appear here." kind="success" />
       ) : (
@@ -143,10 +146,10 @@ export const AdminVerificationDesk: React.FC = () => {
                         {getVerticalIcon(request.vertical)}
                         <span className="truncate">{request.userName}</span>
                       </span>
-                      <span className={`rounded-md px-2 py-1 text-[9px] font-semibold uppercase ${statusClass}`}>{request.status}</span>
+                      <span className={`rounded-md px-2 py-1 text-[11px] font-semibold uppercase ${statusClass}`}>{request.status}</span>
                     </span>
                     <span className="mt-2 block truncate text-xs text-[#34776F]">{request.badgeTitle}</span>
-                    <span className="mt-2 flex items-center justify-between gap-2 text-[10px] text-[#8995A2]">
+                    <span className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#5E6D7E]">
                       <span className="truncate">Document {request.documentNumber}</span>
                       <span className="shrink-0">{new Date(request.submittedAt).toLocaleDateString()}</span>
                     </span>
@@ -156,37 +159,45 @@ export const AdminVerificationDesk: React.FC = () => {
             </div>
           </AdminPanel>
 
-          <AdminPanel title={selectedReq?.userName || 'Select a request'} description={selectedReq?.userEmail}>
+          <AdminPanel
+            title={selectedReq?.userName || 'Select a request'}
+            description={selectedReq?.userEmail}
+            actions={selectedReq ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setCollabReq(selectedReq)}>
+                <MessageSquare size={13} className="mr-1.5" /> Collaborate
+              </Button>
+            ) : undefined}
+          >
             {selectedReq ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EFF6F4] px-2 py-1 text-[10px] font-semibold capitalize text-[#34776F]">
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EFF6F4] px-2 py-1 text-[11px] font-semibold capitalize text-[#34776F]">
                       <BadgeCheck size={13} /> {selectedReq.vertical}
                     </span>
                     <p className="mt-2 text-sm font-semibold text-[#34475A]">{selectedReq.badgeTitle}</p>
                   </div>
-                  <p className="text-right text-[11px] text-[#778596]">
+                  <p className="text-right text-[11px] text-[#526273]">
                     Submitted<br />
                     <span className="font-medium text-[#526273]">{new Date(selectedReq.submittedAt).toLocaleString()}</span>
                   </p>
                 </div>
 
                 <div className="rounded-lg border border-[#E7ECF0] bg-[#FAFBFC] p-3 text-xs">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#778596]">Document registry</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#526273]">Document registry</p>
                   <p className="mt-1 font-mono text-[#34475A]">{selectedReq.documentNumber}</p>
                 </div>
 
                 <div>
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h4 className="flex items-center gap-1.5 text-xs font-semibold text-[#526273]"><FileText size={14} /> Submitted credential</h4>
-                    <a href={selectedReq.documentImage} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-medium text-[#34776F] hover:underline">
+                    <a href={selectedReq.documentImage} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-[#34776F] hover:underline">
                       Open full size <ExternalLink size={12} />
                     </a>
                   </div>
                   <div className="relative flex h-64 items-center justify-center overflow-hidden rounded-lg border border-[#E2E8EE] bg-[#F5F7FA]">
                     <img src={selectedReq.documentImage} alt="Submitted credential" className="h-full w-full object-contain" />
-                    <span className="absolute bottom-2 left-2 rounded bg-white/90 px-2 py-1 font-mono text-[10px] text-[#526273]">Request {selectedReq.id}</span>
+                    <span className="absolute bottom-2 left-2 rounded bg-white/90 px-2 py-1 font-mono text-[11px] text-[#526273]">Request {selectedReq.id}</span>
                   </div>
                 </div>
 
@@ -217,6 +228,14 @@ export const AdminVerificationDesk: React.FC = () => {
           </AdminPanel>
         </div>
       )}
+      <AdminCaseDrawer
+        open={Boolean(collabReq)}
+        onOpenChange={open => { if (!open) setCollabReq(null); }}
+        entityType="verification"
+        entityId={collabReq?.id ?? ''}
+        title={collabReq ? `Verification: ${collabReq.userName}` : 'Verification case'}
+        onChanged={() => void fetchVerifications()}
+      />
     </AdminPage>
   );
 };

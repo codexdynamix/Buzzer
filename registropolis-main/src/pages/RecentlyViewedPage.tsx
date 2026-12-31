@@ -155,7 +155,7 @@ function SuggestionStrip({ suggestions }: { suggestions: { section: string; list
                   style={{ backgroundColor: meta.bg, border: `1px solid ${meta.color}22` }}
                 >
                   <Icon size={8} style={{ color: meta.color }} />
-                  <span className="text-[8px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
+                  <span className="text-[11px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
                 </div>
               </div>
               <div className="p-2.5 space-y-0.5">
@@ -163,7 +163,7 @@ function SuggestionStrip({ suggestions }: { suggestions: { section: string; list
                 {price && (
                   <p className="text-[11px] font-bold" style={{ color: '#C9A96E' }}>{price}</p>
                 )}
-                <p className="text-[9px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
+                <p className="text-[11px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
               </div>
             </motion.div>
           );
@@ -317,14 +317,14 @@ export default function RecentlyViewedPage() {
                         style={{ backgroundColor: meta.bg, border: `1px solid ${meta.color}22` }}
                       >
                         <Icon size={9} style={{ color: meta.color }} />
-                        <span className="text-[9px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
+                        <span className="text-[11px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
                       </div>
                       <div
                         className="absolute top-2.5 right-2.5 flex items-center gap-1 px-2 py-0.5 rounded-full"
                         style={{ backgroundColor: 'rgba(15,25,35,0.6)', backdropFilter: 'blur(4px)' }}
                       >
                         <Clock size={8} style={{ color: '#fff' }} />
-                        <span className="text-[9px] font-semibold" style={{ color: '#fff' }}>{timeAgo(viewedAt)}</span>
+                        <span className="text-[11px] font-semibold" style={{ color: '#fff' }}>{timeAgo(viewedAt)}</span>
                       </div>
                     </div>
                     <div className="p-3 space-y-1">
@@ -332,7 +332,7 @@ export default function RecentlyViewedPage() {
                       {price && (
                         <p className="text-xs font-bold" style={{ color: '#C9A96E' }}>{price}</p>
                       )}
-                      <p className="text-[10px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
+                      <p className="text-[11px] leading-tight line-clamp-1" style={{ color: '#6E7A8A' }}>{sub}</p>
                     </div>
                   </motion.div>
                 );

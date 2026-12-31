@@ -138,7 +138,7 @@ export default function LandingCommunityShowcase() {
                     </div>
                   )}
                   <span
-                    className="absolute top-2.5 left-2.5 text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm"
+                    className="absolute top-2.5 left-2.5 text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm"
                     style={{ backgroundColor: meta.bg, color: meta.text }}
                   >
                     {meta.label}
@@ -205,7 +205,7 @@ export default function LandingCommunityShowcase() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
                     <span className="font-bold text-xs text-[#0F1923] truncate">{ad.name}</span>
-                    <span className="text-[9px] font-bold bg-amber-100 text-amber-800 px-1 rounded">AD</span>
+                    <span className="text-[11px] font-bold bg-amber-100 text-amber-800 px-1 rounded">AD</span>
                   </div>
                   <p className="text-[11px] text-[#6E7A8A] truncate">{ad.adHeadline || ad.category}</p>
                 </div>

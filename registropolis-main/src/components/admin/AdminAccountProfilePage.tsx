@@ -161,10 +161,9 @@ const AdminAccountProfilePage: React.FC<{
     }
   };
 
-  const changeSellerMode = async () => {
-    if (!data || !canManageUsers || (data.account.role !== 'user' && data.account.role !== 'seller')) return;
-    const enabled = data.account.sellerModeEnabled !== true;
-    if (!enabled && !window.confirm('Pause selling for this account? Its listings, storefront, and business pages will be hidden but preserved.')) return;
+  const [confirmPauseSelling, setConfirmPauseSelling] = useState(false);
+
+  const applySellerMode = async (enabled: boolean) => {
     try {
       setIsSaving(true);
       await adminAPI.updateSellerMode(accountId, enabled);
@@ -176,6 +175,16 @@ const AdminAccountProfilePage: React.FC<{
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const changeSellerMode = async () => {
+    if (!data || !canManageUsers || (data.account.role !== 'user' && data.account.role !== 'seller')) return;
+    const enabled = data.account.sellerModeEnabled !== true;
+    if (!enabled) {
+      setConfirmPauseSelling(true);
+      return;
+    }
+    await applySellerMode(enabled);
   };
 
   const changeAccountStatus = async () => {
@@ -267,7 +276,7 @@ const AdminAccountProfilePage: React.FC<{
   };
 
   if (isLoading) {
-    return <AdminPage eyebrow="People & access" title="Account profile"><div className="flex min-h-64 items-center justify-center gap-2 text-sm text-[#778596]"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading full account profile…</div></AdminPage>;
+    return <AdminPage eyebrow="People & access" title="Account profile"><div className="flex min-h-64 items-center justify-center gap-2 text-sm text-[#526273]"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading full account profile…</div></AdminPage>;
   }
   if (loadError || !data) {
     return (
@@ -338,7 +347,7 @@ const AdminAccountProfilePage: React.FC<{
               </div>
             </div>
           </div>
-          <div className="text-right text-xs text-[#778596]">
+          <div className="text-right text-xs text-[#526273]">
             <p>Account ID</p>
             <p className="mt-1 break-all font-mono text-[#526273]">{account.id}</p>
             <p className="mt-2">Joined {formatDate(account.createdAt)}</p>
@@ -355,7 +364,7 @@ const AdminAccountProfilePage: React.FC<{
           ['Active restrictions', summary.activeRestrictions],
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border border-[#E2E8EE] bg-white px-4 py-3 shadow-sm">
-            <p className="text-[11px] text-[#778596]">{label}</p>
+            <p className="text-[11px] text-[#526273]">{label}</p>
             <p className="mt-1 text-xl font-bold text-[#243447]">{value}</p>
           </div>
         ))}
@@ -365,7 +374,7 @@ const AdminAccountProfilePage: React.FC<{
         <div className="space-y-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-3">
-              <div><CardTitle>Personal profile</CardTitle><p className="mt-1 text-xs text-[#778596]">Contact details and public profile information.</p></div>
+              <div><CardTitle>Personal profile</CardTitle><p className="mt-1 text-xs text-[#526273]">Contact details and public profile information.</p></div>
               {canEditAccount && <Button type="button" onClick={() => void saveProfile()} disabled={!isDirty || isSaving}><Save className="mr-2 h-4 w-4" /> Save changes</Button>}
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-2">
@@ -390,7 +399,7 @@ const AdminAccountProfilePage: React.FC<{
 
           {sellerProfileAvailable && (
             <Card>
-              <CardHeader className="flex flex-row items-center gap-2"><Building2 className="h-4 w-4 text-[#43877F]" /><div><CardTitle>Seller & storefront profile</CardTitle><p className="mt-1 text-xs text-[#778596]">Store settings, storefront contact, and businesses owned by this account.</p></div></CardHeader>
+              <CardHeader className="flex flex-row items-center gap-2"><Building2 className="h-4 w-4 text-[#43877F]" /><div><CardTitle>Seller & storefront profile</CardTitle><p className="mt-1 text-xs text-[#526273]">Store settings, storefront contact, and businesses owned by this account.</p></div></CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <AccountProfileField label="Store name" value={draft.storeName ?? ''} onChange={value => updateDraft('storeName', value)} maxLength={300} disabled={!canEditAccount || isSaving} />
@@ -412,7 +421,7 @@ const AdminAccountProfilePage: React.FC<{
                           <p className="text-sm font-semibold text-[#34475A]">{business.name}</p>
                           <div className="flex gap-1.5">{business.category && <Badge variant="outline">{business.category}</Badge>}{business.verified && <Badge variant="secondary">Verified</Badge>}{business.isSponsored && <Badge variant="outline">Sponsored</Badge>}</div>
                         </div>
-                        <p className="mt-1 text-xs text-[#778596]">{[business.location, business.email, business.phone].filter(Boolean).join(' · ') || 'No additional business details'}</p>
+                        <p className="mt-1 text-xs text-[#526273]">{[business.location, business.email, business.phone].filter(Boolean).join(' · ') || 'No additional business details'}</p>
                         {business.description && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#526273]">{business.description}</p>}
                       </div>
                     ))}
@@ -423,21 +432,21 @@ const AdminAccountProfilePage: React.FC<{
           )}
 
           <Card>
-            <CardHeader><CardTitle>Recent listings</CardTitle><p className="mt-1 text-xs text-[#778596]">Latest marketplace listings owned by this account.</p></CardHeader>
+            <CardHeader><CardTitle>Recent listings</CardTitle><p className="mt-1 text-xs text-[#526273]">Latest marketplace listings owned by this account.</p></CardHeader>
             <CardContent className="space-y-2">
               {data.listings.length ? data.listings.map(listing => (
                 <div key={listing.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E8EDF2] px-3 py-2.5">
-                  <div className="min-w-0"><p className="truncate text-sm font-medium text-[#34475A]">{listing.title}</p><p className="mt-1 text-[11px] text-[#778596]">{listing.section} · {formatDate(listing.createdAt)}</p></div>
+                  <div className="min-w-0"><p className="truncate text-sm font-medium text-[#34475A]">{listing.title}</p><p className="mt-1 text-[11px] text-[#526273]">{listing.section} · {formatDate(listing.createdAt)}</p></div>
                   <Badge variant="outline" className="capitalize">{listing.status.replace(/_/g, ' ')}</Badge>
                 </div>
-              )) : <p className="text-sm text-[#778596]">No marketplace listings.</p>}
+              )) : <p className="text-sm text-[#526273]">No marketplace listings.</p>}
             </CardContent>
           </Card>
         </div>
 
         <div className="space-y-4">
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-4 w-4 text-[#43877F]" /> Administrative controls</CardTitle><p className="mt-1 text-xs text-[#778596]">Available actions follow your staff permissions.</p></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><Shield className="h-4 w-4 text-[#43877F]" /> Administrative controls</CardTitle><p className="mt-1 text-xs text-[#526273]">Available actions follow your staff permissions.</p></CardHeader>
             <CardContent className="space-y-4">
               {canManageStaff && data.accountType === 'staff' && (
                 <div className="space-y-2 border-b border-[#E8EDF2] pb-4">
@@ -451,7 +460,7 @@ const AdminAccountProfilePage: React.FC<{
                     <Button type="button" size="sm" onClick={() => void saveStaffRole()} disabled={isSelf || isSaving || Boolean(account.deletedAt) || !isStaffRole(account.staffRole) || staffRoleDraft === account.staffRole}>Save role</Button>
                     <Button type="button" size="sm" variant="outline" onClick={() => setConfirmStaffRevoke(true)} disabled={isSelf || isSaving || Boolean(account.deletedAt) || !isStaffRole(account.staffRole)}>Revoke staff access</Button>
                   </div>
-                  {!isStaffRole(account.staffRole) && <p className="text-[11px] text-[#778596]">This legacy admin account needs staff setup in Staff Accounts & Access.</p>}
+                  {!isStaffRole(account.staffRole) && <p className="text-[11px] text-[#526273]">This legacy admin account needs staff setup in Staff Accounts & Access.</p>}
                 </div>
               )}
               {canManageStaff && data.accountType === 'staff' && account.staffRole !== 'superadmin' && (
@@ -470,7 +479,7 @@ const AdminAccountProfilePage: React.FC<{
                       <option value="customers-sellers">Granted · customers and sellers</option>
                     </select>
                   </label>
-                  <p className="text-[11px] text-[#778596]">Granted staff can open customer and seller accounts in read-only mode for 15 minutes. Staff accounts remain superadmin-only.</p>
+                  <p className="text-[11px] text-[#526273]">Granted staff can open customer and seller accounts in read-only mode for 15 minutes. Staff accounts remain superadmin-only.</p>
                   <Button
                     type="button"
                     size="sm"
@@ -484,7 +493,7 @@ const AdminAccountProfilePage: React.FC<{
               )}
               {canDeactivateAccount && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div><p className="text-sm font-medium text-[#34475A]">Account status</p><p className="text-xs text-[#778596]">{account.deletedAt ? `Deactivated ${formatDate(account.deletedAt)}` : 'This account can sign in.'}</p></div>
+                  <div><p className="text-sm font-medium text-[#34475A]">Account status</p><p className="text-xs text-[#526273]">{account.deletedAt ? `Deactivated ${formatDate(account.deletedAt)}` : 'This account can sign in.'}</p></div>
                   <Button type="button" size="sm" variant={account.deletedAt ? 'outline' : 'destructive'} disabled={isSelf || isSaving || (!account.deletedAt && (account.staffRole === 'superadmin' || (account.role === 'admin' && !account.staffRole)))} onClick={() => setConfirmStatusChange(true)}>{account.deletedAt ? 'Restore' : 'Deactivate'}</Button>
                 </div>
               )}
@@ -494,7 +503,7 @@ const AdminAccountProfilePage: React.FC<{
                     <Store className="mt-0.5 h-4 w-4 text-[#43877F]" />
                     <div>
                       <p className="text-sm font-medium text-[#34475A]">Seller mode</p>
-                      <p className="max-w-md text-xs text-[#778596]">The account remains a customer either way. When off, public listings and business pages are hidden but preserved.</p>
+                      <p className="max-w-md text-xs text-[#526273]">The account remains a customer either way. When off, public listings and business pages are hidden but preserved.</p>
                     </div>
                   </div>
                   <Button type="button" size="sm" variant={account.sellerModeEnabled ? 'outline' : 'default'} disabled={isSaving || Boolean(account.deletedAt)} onClick={() => void changeSellerMode()}>
@@ -505,7 +514,7 @@ const AdminAccountProfilePage: React.FC<{
               {canRestrictUsers && (
                 <Button type="button" variant="outline" className="w-full justify-start" onClick={() => navigate(`/admin?tab=restrictions&user=${encodeURIComponent(account.id)}`)}><Ban className="mr-2 h-4 w-4" /> Manage restrictions</Button>
               )}
-              {!canEditAccount && !canDeactivateAccount && !canManageStaff && !canRestrictUsers && <p className="text-sm text-[#778596]">Your role can view this profile but cannot change account access.</p>}
+              {!canEditAccount && !canDeactivateAccount && !canManageStaff && !canRestrictUsers && <p className="text-sm text-[#526273]">Your role can view this profile but cannot change account access.</p>}
             </CardContent>
           </Card>
 
@@ -515,11 +524,11 @@ const AdminAccountProfilePage: React.FC<{
               <CardContent className="space-y-2">
                 {data.restrictions.length ? data.restrictions.map(restriction => (
                   <div key={restriction.id} className="rounded-lg border border-[#E8EDF2] p-3">
-                    <div className="flex flex-wrap justify-between gap-2"><Badge variant={restriction.status === 'active' ? 'destructive' : 'outline'} className="capitalize">{restriction.type} · {restriction.status}</Badge><span className="text-[11px] text-[#778596]">{formatDate(restriction.startDate)}</span></div>
+                    <div className="flex flex-wrap justify-between gap-2"><Badge variant={restriction.status === 'active' ? 'destructive' : 'outline'} className="capitalize">{restriction.type} · {restriction.status}</Badge><span className="text-[11px] text-[#526273]">{formatDate(restriction.startDate)}</span></div>
                     <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#526273]">{restriction.reason}</p>
-                    {restriction.endDate && <p className="mt-1 text-[11px] text-[#778596]">Ends {formatDate(restriction.endDate)}</p>}
+                    {restriction.endDate && <p className="mt-1 text-[11px] text-[#526273]">Ends {formatDate(restriction.endDate)}</p>}
                   </div>
-                )) : <p className="text-sm text-[#778596]">No restriction records.</p>}
+                )) : <p className="text-sm text-[#526273]">No restriction records.</p>}
               </CardContent>
             </Card>
           )}
@@ -530,12 +539,21 @@ const AdminAccountProfilePage: React.FC<{
               {activity.length ? activity.map(item => (
                 <div key={item.id} className="border-l-2 border-[#DCE9E6] pl-3">
                   <p className="text-xs font-semibold text-[#34475A]">{item.summary}</p>
-                  <p className="mt-1 text-[10px] text-[#778596]">{item.type.replace(/_/g, ' ')} · {formatDate(item.timestamp)}</p>
+                  <p className="mt-1 text-[11px] text-[#526273]">{item.type.replace(/_/g, ' ')} · {formatDate(item.timestamp)}</p>
                 </div>
-              )) : <p className="text-sm text-[#778596]">No recorded activity.</p>}
+              )) : <p className="text-sm text-[#526273]">No recorded activity.</p>}
             </CardContent>
           </Card>
-          {account.storeSlug && <Button type="button" variant="link" className="h-auto p-0 text-[#286C65]" onClick={() => window.open(`/shop/${encodeURIComponent(account.storeSlug || '')}`, '_blank', 'noopener,noreferrer')}><ExternalLink className="mr-2 h-3.5 w-3.5" /> Open public storefront</Button>}
+          {account.storeSlug && (
+            <a
+              href={`/shop/${encodeURIComponent(account.storeSlug || '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center text-sm font-medium text-[#286C65] hover:underline"
+            >
+              <ExternalLink className="mr-2 h-3.5 w-3.5" /> Open public storefront
+            </a>
+          )}
         </div>
       </div>
 
@@ -604,6 +622,29 @@ const AdminAccountProfilePage: React.FC<{
             <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
             <AlertDialogAction disabled={isSaving} onClick={event => { event.preventDefault(); setConfirmStaffRevoke(false); void revokeStaffRole(); }}>
               Revoke access
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={confirmPauseSelling} onOpenChange={setConfirmPauseSelling}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Pause selling for this account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Its listings, storefront, and business pages will be hidden from customers but preserved so selling can be re-enabled later.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isSaving}
+              onClick={event => {
+                event.preventDefault();
+                setConfirmPauseSelling(false);
+                void applySellerMode(false);
+              }}
+            >
+              Pause selling
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

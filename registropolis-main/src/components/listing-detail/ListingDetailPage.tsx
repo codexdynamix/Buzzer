@@ -792,7 +792,7 @@ export default function ListingDetailPage() {
                   ].map(s => (
                     <div key={s.label} className="rounded-xl p-3 text-center" style={{ backgroundColor: '#F5F2EC' }}>
                       <p className="text-xs font-bold leading-tight" style={{ color: '#0F1923' }}>{s.value}</p>
-                      <p className="text-[10px]" style={{ color: '#6E7A8A' }}>{s.label}</p>
+                      <p className="text-[11px]" style={{ color: '#6E7A8A' }}>{s.label}</p>
                     </div>
                   ))}
                 </div>
@@ -1229,7 +1229,7 @@ function SimilarListings({ section, currentId, category }: { section: string; cu
               <p className="text-xs font-bold" style={{ color: '#C9A96E' }}>
                 {getPriceLabel(item, section)}
               </p>
-              <p className="text-[10px] leading-tight truncate" style={{ color: '#6E7A8A' }}>
+              <p className="text-[11px] leading-tight truncate" style={{ color: '#6E7A8A' }}>
                 {getSubLabel(item, section)}
               </p>
             </div>
@@ -1655,7 +1655,7 @@ function SellerCard({
           {stats.map(s => (
             <div key={s.label} className="rounded-xl p-3 text-center" style={{ backgroundColor: '#F5F2EC' }}>
               <p className="text-sm font-bold" style={{ color: '#0F1923' }}>{s.value}</p>
-              <p className="text-[10px]" style={{ color: '#6E7A8A' }}>{s.label}</p>
+              <p className="text-[11px]" style={{ color: '#6E7A8A' }}>{s.label}</p>
             </div>
           ))}
         </div>

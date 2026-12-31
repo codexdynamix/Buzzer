@@ -1,13 +1,18 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, useReducedMotion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, ArrowDownRight as ArrowDownRightIcon, MessageSquare, ShoppingBag, Briefcase, Wrench, Home, Bus, Calendar, Menu, X, Star, Shield, Zap, Globe, Play, Megaphone, Sparkles, Coffee, Heart, Compass, MapPin, Search, PlusCircle } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowRight, ArrowUpRight, ArrowDownRight as ArrowDownRightIcon, MessageSquare, ShoppingBag, Briefcase, Wrench, Home, Bus, Calendar, Menu, X, Star, Shield, Zap, Globe, Play, Megaphone, Sparkles, Compass, Search, PlusCircle } from 'lucide-react';
 import './Index.css';
 import { SUPPORTED_LANGUAGES, useLocalization } from '@/i18n/LocalizationContext';
-import LandingHeroSearch from '@/components/landing/LandingHeroSearch';
+import LandingHero from '@/components/landing/LandingHero';
 import LandingCommunityShowcase from '@/components/landing/LandingCommunityShowcase';
 import GlobalSearchModal from '@/components/common/GlobalSearchModal';
 import SiteFooterModals, { type FooterModalType } from '@/components/common/SiteFooterModals';
+import heroMarketImg from '@/assets/images/hero_neighborhood_market_1798738583658.jpg';
+import heroApartmentImg from '@/assets/images/hero_apartment_living_1798738584203.jpg';
+import heroCafeImg from '@/assets/images/hero_community_cafe_1798738584575.jpg';
+import heroEveningImg from '@/assets/images/hero_evening_gathering_1798738585699.jpg';
+import testimonialElenaImg from '@/assets/images/testimonial_elena_1798738584529.jpg';
 
 function LanguagePicker({ className = '' }: { className?: string }) {
   const { language, setLanguage, t } = useLocalization();
@@ -20,11 +25,11 @@ function LanguagePicker({ className = '' }: { className?: string }) {
         const selected = SUPPORTED_LANGUAGES.find(item => item.code === event.target.value);
         if (selected) setLanguage(selected.code);
       }}
-      className={`rounded-lg border px-2 py-2 text-sm ${className}`}
-      style={{ borderColor: '#D1C9BC', color: '#4A5568', backgroundColor: '#FAFAF7' }}
+      className={`rounded-lg border px-2 py-2 text-xs font-medium cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#E5C37E] ${className}`}
+      style={{ borderColor: 'rgba(255,255,255,0.18)', color: '#E8ECF2', backgroundColor: 'rgba(255,255,255,0.06)' }}
     >
       {SUPPORTED_LANGUAGES.map(item => (
-        <option key={item.code} value={item.code}>{item.name}</option>
+        <option key={item.code} value={item.code} style={{ color: '#0F1923', backgroundColor: '#FFFFFF' }}>{item.name}</option>
       ))}
     </select>
   );
@@ -49,10 +54,10 @@ const PILLARS = [
 ];
 
 const IMAGES = [
-  'https://images.unsplash.com/photo-1519501025264-65ba15a82390?q=80&w=1200&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&w=900&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1528605248644-14dd04022da1?q=80&w=900&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1519671482749-fd09be7ccebf?q=80&w=900&auto=format&fit=crop',
+  heroMarketImg,
+  heroCafeImg,
+  heroApartmentImg,
+  heroEveningImg,
 ];
 
 const fade = (delay = 0) => ({
@@ -64,7 +69,6 @@ const fade = (delay = 0) => ({
 export default function Index() {
   const navigate = useNavigate();
   const { t } = useLocalization();
-  const reduceMotion = useReducedMotion();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [activeFooterModal, setActiveFooterModal] = React.useState<FooterModalType>(null);
@@ -88,108 +92,101 @@ export default function Index() {
     >
       {/* ── Navigation ────────────────────────────────────────── */}
       <nav
-        className="landing-nav fixed top-0 w-full z-50 border-b"
-        style={{ backgroundColor: '#FAFAF7', borderColor: '#E8E2D8' }}
+        className="landing-nav fixed top-0 w-full z-50 border-b backdrop-blur-md"
+        style={{ backgroundColor: 'rgba(11, 22, 35, 0.90)', borderColor: 'rgba(255, 255, 255, 0.10)' }}
       >
-        <div className="landing-nav-inner max-w-7xl mx-auto px-6 flex items-center justify-between" style={{ height: '68px' }}>
+        <div className="landing-nav-inner max-w-7xl mx-auto px-5 sm:px-6 flex items-center justify-between gap-4" style={{ height: '68px' }}>
           {/* Logo */}
-          <button type="button" className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')} aria-label="Buzzer home">
-            <span className="text-xl font-bold tracking-tight" style={{ color: '#0F1923', letterSpacing: '-0.04em' }}>BUZZER</span>
-            <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: '#C9A96E' }} />
+          <button type="button" className="flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0" onClick={() => navigate('/')} aria-label="Buzzer home">
+            <span className="text-xl font-bold tracking-tight" style={{ color: '#FBF9F4', letterSpacing: '-0.04em' }}>BUZZER</span>
           </button>
 
           {/* Desktop nav */}
-          <div className="hidden lg:flex items-center gap-7 text-sm font-medium" style={{ color: '#6E7A8A' }}>
-            <button onClick={() => navigate('/dashboard/home')} className="hover:text-[#0F1923] transition-colors">{t('Browse')}</button>
-            <button onClick={() => navigate('/dashboard/business?tab=ads')} className="hover:text-[#0F1923] transition-colors">{t('Advertisements')}</button>
-            <button onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-[#0F1923] transition-colors">{t('About')}</button>
+          <div className="hidden lg:flex items-center gap-7 text-sm font-medium text-white/75">
+            <button onClick={() => navigate('/dashboard/home')} className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">{t('Browse')}</button>
+            <button onClick={() => navigate('/dashboard/business?tab=ads')} className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">{t('Advertisements')}</button>
+            <button onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })} className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer">{t('About')}</button>
           </div>
 
           {/* Desktop search + auth buttons + Post Listing */}
-          <div className="hidden lg:flex items-center gap-3">
-            {/* Quick Search Trigger */}
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
             <button
               onClick={() => setSearchOpen(true)}
-              className="flex items-center gap-2 px-3 py-2 text-xs text-[#6E7A8A] bg-white border border-[#D1C9BC] rounded-lg hover:border-[#C9A96E] hover:text-[#0F1923] transition-all"
+              className="flex items-center gap-2 px-3 py-2 text-xs text-white/75 bg-white/[0.06] border border-white/15 rounded-lg hover:border-[#E5C37E]/60 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Search size={14} className="text-[#C9A96E]" />
-              <span>Search listings...</span>
-              <kbd className="font-mono text-[10px] bg-[#F0EBE1] text-[#4A5568] px-1.5 py-0.5 rounded border border-[#E8E2D8]">⌘K</kbd>
+              <Search size={14} className="text-[#E5C37E]" />
+              <span>{t('Search listings')}</span>
+              <kbd className="font-mono text-[11px] bg-white/10 text-white/80 px-1.5 py-0.5 rounded">⌘K</kbd>
             </button>
 
             <LanguagePicker />
 
             <button
               onClick={() => navigate('/dashboard/my-listings')}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg transition-all shadow-sm"
-              style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}
-              onMouseEnter={e => (e.currentTarget as HTMLElement).style.backgroundColor = '#ba965c'}
-              onMouseLeave={e => (e.currentTarget as HTMLElement).style.backgroundColor = '#C9A96E'}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#DFC07A] hover:bg-[#E9CE8E] text-[#0B1623] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <PlusCircle size={14} />
-              <span>+ Post Listing</span>
+              <span>{t('Post listing')}</span>
             </button>
 
             <button
               onClick={() => navigate('/auth?mode=signin&method=email')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border transition-all hover:border-[#1A3353] hover:text-[#1A3353]"
-              style={{ borderColor: '#D1C9BC', color: '#4A5568', backgroundColor: 'transparent' }}
+              className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-white/20 text-white/90 hover:border-white/50 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t('Sign In')}
             </button>
             <button
               onClick={() => navigate('/auth?mode=signup')}
-              className="px-4 py-2 text-xs font-semibold rounded-lg transition-all"
-              style={{ backgroundColor: '#1A3353', color: '#ffffff' }}
-              onMouseEnter={e => (e.currentTarget as HTMLElement).style.backgroundColor = '#142842'}
-              onMouseLeave={e => (e.currentTarget as HTMLElement).style.backgroundColor = '#1A3353'}
+              className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-white text-[#0B1623] hover:bg-[#F5F0E6] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {t('Sign Up')}
             </button>
           </div>
 
           {/* Compact navigation with account actions kept visible */}
-          <div className="flex lg:hidden items-center gap-1.5 sm:gap-2">
+          <div className="flex lg:hidden items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={() => setSearchOpen(true)}
-              className="hidden sm:inline-flex p-2 text-[#0F1923] rounded-lg border border-[#D1C9BC] bg-white"
+              className="hidden sm:inline-flex p-2 text-white rounded-lg border border-white/20 bg-white/[0.06]"
               aria-label="Search"
             >
               <Search size={18} />
             </button>
             <button
               onClick={() => navigate('/auth?mode=signin&method=email')}
-              className="shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-lg border"
-              style={{ borderColor: '#D1C9BC', color: '#4A5568', backgroundColor: 'transparent' }}
+              className="shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-lg border border-white/20 text-white"
             >
               {t('Sign In')}
             </button>
             <button
               onClick={() => navigate('/auth?mode=signup')}
-              className="shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-lg"
-              style={{ backgroundColor: '#1A3353', color: '#ffffff' }}
+              className="shrink-0 whitespace-nowrap px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-semibold rounded-lg bg-[#DFC07A] text-[#0B1623]"
             >
               {t('Sign Up')}
             </button>
-            <button className="landing-menu-button shrink-0" aria-label={t(menuOpen ? 'Close menu' : 'Open menu')} aria-expanded={menuOpen} onClick={() => setMenuOpen(o => !o)} style={{ color: '#0F1923' }}>
-              {menuOpen ? <X size={20} /> : <Menu size={20} />}
+            <button
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/[0.06] text-white hover:bg-white/15 transition-colors"
+              aria-label={t(menuOpen ? 'Close menu' : 'Open menu')}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(o => !o)}
+            >
+              {menuOpen ? <X size={19} /> : <Menu size={19} />}
             </button>
           </div>
         </div>
 
         {/* Mobile menu */}
         {menuOpen && (
-          <div className="lg:hidden px-6 pb-5 pt-2 flex flex-col gap-3 border-t" style={{ backgroundColor: '#FAFAF7', borderColor: '#E8E2D8' }}>
-            <button onClick={() => { setSearchOpen(true); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium sm:hidden" style={{ color: '#6E7A8A' }}>{t('Search')}</button>
-            <button onClick={() => { navigate('/dashboard/home'); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium" style={{ color: '#6E7A8A' }}>{t('Browse')}</button>
-            <button onClick={() => { navigate('/dashboard/business?tab=ads'); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium" style={{ color: '#6E7A8A' }}>{t('Advertisements')}</button>
-            <button onClick={() => { document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' }); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium" style={{ color: '#6E7A8A' }}>{t('About')}</button>
+          <div className="lg:hidden px-5 pb-5 pt-2 flex flex-col gap-3 border-t border-white/10" style={{ backgroundColor: '#0B1623' }}>
+            <button onClick={() => { setSearchOpen(true); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium text-white/85 sm:hidden">{t('Search')}</button>
+            <button onClick={() => { navigate('/dashboard/home'); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium text-white/85">{t('Browse')}</button>
+            <button onClick={() => { navigate('/dashboard/business?tab=ads'); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium text-white/85">{t('Advertisements')}</button>
+            <button onClick={() => { document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' }); setMenuOpen(false); }} className="text-left py-2 text-sm font-medium text-white/85">{t('About')}</button>
             <button
               onClick={() => { navigate('/dashboard/my-listings'); setMenuOpen(false); }}
-              className="w-full py-2.5 text-xs font-bold rounded-lg flex items-center justify-center gap-2"
-              style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}
+              className="w-full py-2.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-2 bg-[#DFC07A] text-[#0B1623]"
             >
-              <PlusCircle size={15} /> + Post a Listing
+              <PlusCircle size={15} /> {t('Post listing')}
             </button>
             <LanguagePicker className="w-full" />
           </div>
@@ -197,68 +194,7 @@ export default function Index() {
       </nav>
 
       {/* ── Hero ──────────────────────────────────────────────── */}
-      <section className="landing-hero px-6 relative" style={{ borderBottom: '1px solid #E8E2D8' }}>
-        <div className="landing-hero-inner max-w-7xl mx-auto">
-          <div className="landing-hero-copy">
-          <motion.div {...fade(0)} className="mb-6">
-            <span
-              className="landing-eyebrow inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest px-4 py-2 rounded-full"
-            >
-              <Sparkles size={14} strokeWidth={2} />
-              {t('Your city, closer')}
-            </span>
-          </motion.div>
-
-          <motion.h1
-            {...fade(0.1)}
-            className="landing-hero-title font-bold leading-[1.06] mb-6"
-          >
-            {t('Good things')}<br />{t('happen')} <span>{t('around here.')}</span>
-          </motion.h1>
-
-          <motion.p
-            {...fade(0.2)}
-            className="landing-hero-description text-lg leading-relaxed max-w-2xl mb-9"
-          >
-            {t('Find your people, your next place, and the little things that make a city feel like yours — all in one place.')}
-          </motion.p>
-
-          <motion.div {...fade(0.3)} className="landing-hero-actions flex flex-col sm:flex-row items-start gap-3">
-            <button
-              onClick={() => navigate('/dashboard/home')}
-              className="landing-button landing-button-primary flex items-center gap-3 px-7 py-4 text-base font-semibold rounded-xl transition-all"
-            >
-              {t('Explore your city')} <ArrowRight size={17} />
-            </button>
-            <button
-              onClick={() => navigate('/auth?mode=signup')}
-              className="landing-button landing-button-secondary flex items-center gap-3 px-7 py-4 text-base font-semibold rounded-xl transition-all"
-            >
-              {t('Join for free')} <ArrowUpRight size={17} />
-            </button>
-          </motion.div>
-          <div className="landing-hero-note"><span className="landing-live-dot" /> {t('A little more local. A lot more connected.')}</div>
-          </div>
-
-          <motion.div {...fade(0.18)} className="landing-visual" aria-label="Scenes from a connected neighborhood">
-            <div className="landing-visual-main">
-              <img src={IMAGES[0]} alt="City neighborhood at golden hour" />
-              <div className="landing-visual-label"><MapPin size={14} /> LIFE, AROUND THE CORNER</div>
-              <div className="landing-visual-caption"><span>More than a place.</span><strong>Your place.</strong></div>
-            </div>
-            <motion.div className="landing-visual-tile landing-visual-cafe" animate={reduceMotion ? undefined : { y: [0, -7, 0] }} transition={{ duration: 5, repeat: reduceMotion ? 0 : Infinity, ease: 'easeInOut' }}>
-              <img src={IMAGES[1]} alt="Neighbors sharing a meal at a local cafe" />
-              <span><Coffee size={14} /> FIND YOUR NEW FAVORITE</span>
-            </motion.div>
-            <motion.div className="landing-visual-tile landing-visual-people" animate={reduceMotion ? undefined : { y: [0, 7, 0] }} transition={{ duration: 6, repeat: reduceMotion ? 0 : Infinity, ease: 'easeInOut' }}>
-              <img src={IMAGES[2]} alt="Friends gathering in their community" />
-              <span><Heart size={14} /> GOOD PEOPLE, CLOSE BY</span>
-            </motion.div>
-            <div className="landing-visual-stamp"><span>YOUR</span><strong>CITY</strong><span>IS CALLING</span><ArrowUpRight size={17} /></div>
-          </motion.div>
-          <LandingHeroSearch />
-        </div>
-      </section>
+      <LandingHero />
 
       <section className="landing-discovery" aria-label="Explore Buzzer">
         <div className="landing-discovery-inner max-w-7xl mx-auto">
@@ -326,8 +262,18 @@ export default function Index() {
           <div className="landing-photo-grid">
             {IMAGES.map((src, i) => (
               <motion.div key={i} className={`landing-photo landing-photo-${i + 1}`} whileHover={{ y: -5 }} transition={{ duration: 0.25 }}>
-                <img src={src} alt={['A lively city street at sunset', 'A neighborhood cafe ready for guests', 'Friends getting together nearby', 'A community celebrating together'][i]} loading="lazy" />
-                <span>{['Meet me out there.', 'Your new usual.', 'Better, together.', 'Make a night of it.'][i]}</span>
+                <img
+                  src={src}
+                  referrerPolicy="no-referrer"
+                  alt={[
+                    'A sunlit neighborhood street hosting a weekend artisan market',
+                    'Neighbors talking over coffee at a neighborhood cafe patio',
+                    'A sunlit modern apartment living room with tall steel windows',
+                    'An evening community gathering under string lights in a courtyard',
+                  ][i]}
+                  loading="lazy"
+                />
+                <span>{['Meet me out there.', 'Your new usual.', 'Make yourself home.', 'Make a night of it.'][i]}</span>
               </motion.div>
             ))}
           </div>
@@ -409,7 +355,7 @@ export default function Index() {
           </blockquote>
           <div className="flex items-center justify-center gap-4">
             <div className="w-14 h-14 rounded-full overflow-hidden" style={{ border: '2px solid #C9A96E' }}>
-              <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=200&auto=format&fit=crop" alt="Elena R." className="w-full h-full object-cover" />
+              <img src={testimonialElenaImg} referrerPolicy="no-referrer" alt="Elena R." className="w-full h-full object-cover object-top" />
             </div>
             <div className="text-left">
               <div className="font-semibold" style={{ color: '#F5F2EC', letterSpacing: '-0.01em' }}>Elena R.</div>

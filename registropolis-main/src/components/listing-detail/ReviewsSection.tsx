@@ -53,7 +53,7 @@ function ReviewCard({ review }: { review: Review }) {
           <div>
             <p className="text-sm font-semibold" style={{ color: '#0F1923' }}>
               {review.reviewerName}
-              {isYou && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>You</span>}
+              {isYou && <span className="ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>You</span>}
             </p>
             <div className="flex items-center gap-1.5 mt-0.5">
               <div className="flex">

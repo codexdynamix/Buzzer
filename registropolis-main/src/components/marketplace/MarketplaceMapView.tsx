@@ -135,7 +135,7 @@ export const MarketplaceMapView: React.FC<MarketplaceMapViewProps> = ({
                     </div>
                     <div className="min-w-0 w-full">
                       <p className="truncate text-xs font-bold">{cluster.area}</p>
-                      <p className={`text-[10px] ${isSelected ? 'text-white/75' : 'text-[#6E7A8A]'}`}>
+                      <p className={`text-[11px] ${isSelected ? 'text-white/75' : 'text-[#6E7A8A]'}`}>
                         {cluster.items.length} {cluster.items.length === 1 ? 'listing' : 'listings'}
                         {radiusKm !== 'all' ? ` · ≤${radiusKm}km` : ''}
                       </p>

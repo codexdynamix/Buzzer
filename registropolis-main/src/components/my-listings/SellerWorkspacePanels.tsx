@@ -359,9 +359,9 @@ export function SellerStorefrontSettings() {
                 </div>
               ) : (
                 <div className="flex items-center justify-between border-b border-[#E8E2D8] bg-[#0F1923] px-5 py-2 text-white">
-                  <span className="text-[10px] font-bold">9:41</span>
+                  <span className="text-[11px] font-bold">9:41</span>
                   <div className="h-3 w-16 rounded-full bg-[#1A3353]" />
-                  <span className="text-[10px]">5G</span>
+                  <span className="text-[11px]">5G</span>
                 </div>
               )}
 
@@ -380,7 +380,7 @@ export function SellerStorefrontSettings() {
                         (form.storeName?.[0] || user?.name?.[0] || 'B').toUpperCase()
                       )}
                     </div>
-                    <span className="rounded-full bg-[#F0EBE1] px-2 py-0.5 text-[10px] font-semibold text-[#1A3353]">
+                    <span className="rounded-full bg-[#F0EBE1] px-2 py-0.5 text-[11px] font-semibold text-[#1A3353]">
                       {activeListings.length} items
                     </span>
                   </div>
@@ -470,7 +470,7 @@ export function SellerStorefrontSettings() {
             <a
               href={`/shop/${encodeURIComponent(publicSlug)}`}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1 text-xs font-bold text-[#1A3353] hover:underline"
             >
               Open public store <ExternalLink size={12} />
@@ -829,7 +829,7 @@ export function SellerAnalyticsPanel() {
                 <div className="min-h-0.5 w-1/2 rounded-t bg-[#1A3353]" style={{ height: `${(day.views / maximum) * 100}%` }} />
                 <div className="min-h-0.5 w-1/2 rounded-t bg-[#C9A96E]" style={{ height: `${(day.inquiries / maximum) * 100}%` }} />
               </div>
-              <span className="text-[9px] text-[#6E7A8A]">{new Date(`${day.date}T12:00:00`).getDate()}</span>
+              <span className="text-[11px] text-[#6E7A8A]">{new Date(`${day.date}T12:00:00`).getDate()}</span>
             </div>
           ))}
         </div>

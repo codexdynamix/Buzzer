@@ -114,14 +114,14 @@ export default function TransportSection() {
 
                 {/* Condition */}
                 {v.condition && <div className="absolute top-3 left-3">
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg border" style={{ backgroundColor:cond.bg, color:cond.text, borderColor:cond.border, backdropFilter:'blur(4px)' }}>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg border" style={{ backgroundColor:cond.bg, color:cond.text, borderColor:cond.border, backdropFilter:'blur(4px)' }}>
                     {v.condition}
                   </span>
                 </div>}
 
                 {v.electric && (
                   <div className="absolute top-3 right-10">
-                    <span className="flex items-center gap-0.5 text-[10px] font-bold px-2 py-0.5 rounded-lg" style={{ backgroundColor:'#F0FDF4', color:'#15803D', border:'1px solid #BBF7D0' }}>
+                    <span className="flex items-center gap-0.5 text-[11px] font-bold px-2 py-0.5 rounded-lg" style={{ backgroundColor:'#F0FDF4', color:'#15803D', border:'1px solid #BBF7D0' }}>
                       <Zap size={9} className="fill-current" /> EV
                     </span>
                   </div>

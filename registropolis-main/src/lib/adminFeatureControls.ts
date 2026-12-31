@@ -3,6 +3,8 @@ import { APP_FEATURES } from '@/config/features';
 export interface AdminFeatureControl {
   featureId: string;
   enabled: boolean;
+  lastModified?: string;
+  modifiedBy?: string;
 }
 
 function getAuthHeader(): Record<string, string> {
@@ -35,7 +37,29 @@ export async function getFeatureControls(featureId: string): Promise<AdminFeatur
   const data = await apiFetch('/admin/features');
   if (!Array.isArray(data.features)) throw new Error('Feature settings response is invalid');
   const flag = data.features.find((f: any) => f.name === featureId);
-  return { featureId, enabled: flag?.enabled ?? true };
+  return {
+    featureId,
+    enabled: flag?.enabled ?? true,
+    lastModified: flag?.lastModified ? String(flag.lastModified) : undefined,
+    modifiedBy: typeof flag?.modifiedBy === 'string' ? flag.modifiedBy : undefined,
+  };
+}
+
+export async function listAllFeatureControls(): Promise<Record<string, AdminFeatureControl>> {
+  const data = await apiFetch('/admin/features');
+  if (!Array.isArray(data.features)) throw new Error('Feature settings response is invalid');
+  const map: Record<string, AdminFeatureControl> = {};
+  for (const flag of data.features) {
+    if (flag?.name) {
+      map[flag.name] = {
+        featureId: flag.name,
+        enabled: flag.enabled ?? true,
+        lastModified: flag.lastModified ? String(flag.lastModified) : undefined,
+        modifiedBy: typeof flag.modifiedBy === 'string' ? flag.modifiedBy : undefined,
+      };
+    }
+  }
+  return map;
 }
 
 export async function initializeFeatureControls() {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, MapPin, ChevronDown, Sparkles, Navigation } from 'lucide-react';
+import { Search, MapPin, ChevronDown, Navigation, X, LayoutGrid } from 'lucide-react';
 import { toast } from 'sonner';
 
 const POPULAR_CITIES = [
@@ -25,7 +25,7 @@ const SECTORS = [
   { id: 'events', label: 'Events' },
 ];
 
-const TRENDING_TAGS = [
+const POPULAR_SEARCHES = [
   { label: 'MacBook Pro', sector: 'marketplace' },
   { label: 'Studio Apartment', sector: 'real-estate' },
   { label: 'Electrician', sector: 'services' },
@@ -58,13 +58,12 @@ export default function LandingHeroSearch() {
     }
     setIsDetecting(true);
     navigator.geolocation.getCurrentPosition(
-      pos => {
+      () => {
         setIsDetecting(false);
-        // Set to local neighborhood
         setSelectedCity('Near Me (Local Area)');
-        toast.success('Location set to your current area!');
+        toast.success('Location set to your current area.');
       },
-      err => {
+      () => {
         setIsDetecting(false);
         setSelectedCity('New York, NY');
         toast.info('Defaulting to New York metro area.');
@@ -73,117 +72,159 @@ export default function LandingHeroSearch() {
     );
   };
 
-  const handleTagClick = (tag: typeof TRENDING_TAGS[0]) => {
-    navigate(`/dashboard/${tag.sector}?search=${encodeURIComponent(tag.label)}`);
+  const handleQuickSearch = (item: (typeof POPULAR_SEARCHES)[number]) => {
+    navigate(`/dashboard/${item.sector}?search=${encodeURIComponent(item.label)}`);
   };
 
   return (
-    <div className="w-full max-w-3xl mt-6">
+    <div className="w-full">
       <form
         onSubmit={handleSearch}
-        className="p-2 sm:p-2.5 rounded-2xl bg-white border border-[#E8E2D8] shadow-lg shadow-[#0F1923]/5 flex flex-col md:flex-row items-stretch gap-2"
+        role="search"
+        aria-label="Search local listings"
+        className="w-full rounded-2xl bg-white border border-[#DED6C6] shadow-[0_22px_54px_rgba(11,22,35,0.16)] p-2 flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-0 transition-shadow focus-within:border-[#C9A96E] focus-within:shadow-[0_24px_60px_rgba(11,22,35,0.2)]"
       >
-        {/* Keyword Search */}
-        <div className="flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#FAFAF7] border border-[#E8E2D8]/60 focus-within:border-[#C9A96E] transition-colors">
-          <Search size={18} className="text-[#C9A96E] shrink-0" />
+        {/* Keyword Input */}
+        <div className="flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2.5 lg:py-3">
+          <Search size={18} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
+          <label htmlFor="hero-search-query" className="sr-only">
+            Search listings
+          </label>
           <input
+            id="hero-search-query"
             type="text"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Search items, jobs, services, apartments..."
-            className="w-full bg-transparent text-sm placeholder:text-[#9CA3AF] text-[#0F1923] focus:outline-none"
+            placeholder="Search items, apartments, jobs, or local services..."
+            className="w-full min-w-0 bg-transparent text-[15px] text-[#0F1923] placeholder:text-[#73808E] focus:outline-none"
           />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              aria-label="Clear search"
+              className="p-1 rounded-md text-[#6E7A8A] hover:text-[#0F1923] hover:bg-[#F3EFE6] transition-colors shrink-0"
+            >
+              <X size={15} />
+            </button>
+          )}
         </div>
 
-        {/* Sector Selector */}
-        <div className="relative min-w-[140px] flex items-center px-3 py-2 rounded-xl bg-[#FAFAF7] border border-[#E8E2D8]/60 text-xs font-semibold text-[#0F1923]">
-          <select
-            value={selectedSector}
-            onChange={e => setSelectedSector(e.target.value)}
-            className="w-full bg-transparent appearance-none pr-5 text-xs font-semibold text-[#0F1923] focus:outline-none cursor-pointer"
-          >
-            <option value="all">All Sectors</option>
-            {SECTORS.map(sec => (
-              <option key={sec.id} value={sec.id}>
-                {sec.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={14} className="text-[#6E7A8A] absolute right-3 pointer-events-none" />
+        {/* Hairline Divider */}
+        <div className="hidden lg:block w-px h-8 bg-[#EAE4D9] shrink-0" aria-hidden="true" />
+        <div className="lg:hidden h-px bg-[#EFEAE0] mx-2" aria-hidden="true" />
+
+        {/* Category + City Row on Mobile/Tablet, Inline on Desktop */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-0 lg:shrink-0">
+          {/* Category Selector */}
+          <div className="relative flex-1 sm:min-w-[175px] flex items-center gap-2.5 px-3.5 py-2.5 lg:py-3">
+            <LayoutGrid size={16} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
+            <label htmlFor="hero-search-sector" className="sr-only">
+              Category
+            </label>
+            <select
+              id="hero-search-sector"
+              value={selectedSector}
+              onChange={e => setSelectedSector(e.target.value)}
+              className="w-full bg-transparent appearance-none pr-6 text-sm font-medium text-[#0F1923] focus:outline-none cursor-pointer"
+            >
+              <option value="all">All categories</option>
+              {SECTORS.map(sec => (
+                <option key={sec.id} value={sec.id}>
+                  {sec.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              size={15}
+              className="text-[#64748B] absolute right-3.5 pointer-events-none"
+              aria-hidden="true"
+            />
+          </div>
+
+          <div className="hidden sm:block w-px h-8 bg-[#EAE4D9] shrink-0" aria-hidden="true" />
+
+          {/* City Selector + Detect Location */}
+          <div className="relative flex-1 sm:min-w-[205px] flex items-center gap-2 px-3.5 py-2.5 lg:py-3">
+            <MapPin size={16} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
+            <label htmlFor="hero-search-city" className="sr-only">
+              City
+            </label>
+            <select
+              id="hero-search-city"
+              value={selectedCity}
+              onChange={e => setSelectedCity(e.target.value)}
+              className="w-full bg-transparent appearance-none pr-6 text-sm font-medium text-[#0F1923] focus:outline-none cursor-pointer"
+            >
+              {POPULAR_CITIES.map(city => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+              {selectedCity === 'Near Me (Local Area)' && (
+                <option value="Near Me (Local Area)">Near Me (Local Area)</option>
+              )}
+            </select>
+            <ChevronDown
+              size={15}
+              className="text-[#64748B] absolute right-11 pointer-events-none"
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              onClick={handleDetectLocation}
+              disabled={isDetecting}
+              title="Use current location"
+              aria-label="Use current location"
+              className="p-1.5 rounded-lg text-[#52606D] hover:text-[#1A3353] hover:bg-[#F3EFE6] transition-colors shrink-0 disabled:opacity-50"
+            >
+              <Navigation size={15} className={isDetecting ? 'animate-spin' : ''} />
+            </button>
+          </div>
         </div>
 
-        {/* City Selector */}
-        <div className="relative min-w-[150px] flex items-center px-3 py-2 rounded-xl bg-[#FAFAF7] border border-[#E8E2D8]/60 text-xs font-semibold text-[#0F1923]">
-          <MapPin size={14} className="text-[#C9A96E] mr-1.5 shrink-0" />
-          <select
-            value={selectedCity}
-            onChange={e => setSelectedCity(e.target.value)}
-            className="w-full bg-transparent appearance-none pr-5 text-xs font-semibold text-[#0F1923] focus:outline-none cursor-pointer"
-          >
-            {POPULAR_CITIES.map(city => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-            {selectedCity === 'Near Me (Local Area)' && (
-              <option value="Near Me (Local Area)">Near Me (Local Area)</option>
-            )}
-          </select>
-          <ChevronDown size={14} className="text-[#6E7A8A] absolute right-3 pointer-events-none" />
-        </div>
-
-        {/* Search Action Button */}
+        {/* Submit Button */}
         <button
           type="submit"
-          className="px-6 py-3 rounded-xl bg-[#1A3353] hover:bg-[#142842] text-white text-xs font-bold tracking-wide transition-all shrink-0 flex items-center justify-center gap-2 shadow-sm"
+          className="lg:ml-2 px-7 py-3.5 rounded-xl bg-[#1A3353] hover:bg-[#12263F] text-white text-sm font-semibold transition-colors shrink-0 flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer min-h-[46px]"
         >
-          <Search size={14} />
+          <Search size={16} aria-hidden="true" />
           <span>Search</span>
         </button>
       </form>
 
-      {/* Trending pills + Location detect shortcut */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[#6E7A8A] font-semibold text-[11px] flex items-center gap-1">
-            <Sparkles size={12} className="text-[#C9A96E]" /> Popular:
-          </span>
-          {TRENDING_TAGS.map(tag => (
-            <button
-              key={tag.label}
-              type="button"
-              onClick={() => handleTagClick(tag)}
-              className="px-2.5 py-1 rounded-full bg-white/80 hover:bg-white border border-[#E8E2D8] hover:border-[#C9A96E] text-[11px] font-medium text-[#4A5568] transition-colors"
-            >
-              {tag.label}
-            </button>
+      {/* Quiet Unboxed Quick Searches & Trust Row */}
+      <div className="mt-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 px-1 text-[13px] text-[#52606D]">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="font-medium text-[#6B5A3B]">Popular:</span>
+          {POPULAR_SEARCHES.map((item, idx) => (
+            <React.Fragment key={item.label}>
+              {idx > 0 && (
+                <span aria-hidden="true" className="text-[#C8BFB0]">
+                  ·
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleQuickSearch(item)}
+                className="text-[#2D3B48] hover:text-[#8F6A2E] underline-offset-4 hover:underline transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {item.label}
+              </button>
+            </React.Fragment>
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={handleDetectLocation}
-          disabled={isDetecting}
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1A3353] hover:text-[#C9A96E] transition-colors cursor-pointer"
-        >
-          <Navigation size={11} className={isDetecting ? 'animate-spin' : ''} />
-          <span>{isDetecting ? 'Detecting...' : 'Use current city'}</span>
-        </button>
-      </div>
-
-      {/* Live Community Proof Ticker */}
-      <div className="mt-4 pt-3 border-t border-[#E8E2D8]/80 flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] text-[#6E7A8A]">
-        <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-[#0F1923]">Explore local community listings</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="text-[#C9A96E]">★</span>
-          <span>Zero Commission P2P</span>
-        </div>
-        <div className="flex items-center gap-1">
-          <span className="text-[#C9A96E]">✓</span>
-          <span>Message sellers directly</span>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#647180] shrink-0">
+          <span>Free to browse</span>
+          <span aria-hidden="true" className="text-[#C8BFB0]">
+            ·
+          </span>
+          <span>Direct messaging</span>
+          <span aria-hidden="true" className="text-[#C8BFB0]">
+            ·
+          </span>
+          <span>Zero commission</span>
         </div>
       </div>
     </div>

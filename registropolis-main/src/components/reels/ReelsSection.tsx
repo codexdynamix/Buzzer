@@ -168,7 +168,7 @@ function CommentsPanel({
             <div className="flex-1 min-w-0">
               <div className="flex items-baseline gap-2">
                 <span className="text-xs font-bold" style={{ color: '#fff' }}>{c.user}</span>
-                <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{formatTimeAgo(c.createdAt)}</span>
+                <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{formatTimeAgo(c.createdAt)}</span>
               </div>
               <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'rgba(255,255,255,0.8)' }}>{c.text}</p>
             </div>
@@ -177,7 +177,7 @@ function CommentsPanel({
               className="flex flex-col items-center gap-0.5 shrink-0"
             >
               <Heart size={13} fill={c.likedByMe ? '#EF4444' : 'none'} style={{ color: c.likedByMe ? '#EF4444' : 'rgba(255,255,255,0.4)' }} />
-              {c.likes > 0 && <span className="text-[9px]" style={{ color: 'rgba(255,255,255,0.4)' }}>{c.likes}</span>}
+              {c.likes > 0 && <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.4)' }}>{c.likes}</span>}
             </button>
           </div>
         ))}
@@ -185,7 +185,7 @@ function CommentsPanel({
 
       {/* Input */}
       <div className="shrink-0 flex items-center gap-3 px-4 py-3" style={{ borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-        <div className="h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0" style={{ background: 'linear-gradient(135deg,#C9A96E,#a8834e)', color: '#0F1923' }}>
+        <div className="h-7 w-7 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0" style={{ background: 'linear-gradient(135deg,#C9A96E,#a8834e)', color: '#0F1923' }}>
           Me
         </div>
         <input
@@ -222,12 +222,12 @@ function ShareSheet({ reel, onClose }: { reel: Reel; onClose: () => void }) {
   };
 
   const shareOptions = [
-    { label: 'WhatsApp', emoji: '💬', color: '#25D366', action: () => window.open(`https://wa.me/?text=${encodeURIComponent(`Check out this deal on Buzzer: ${reel.productTitle} for $${reel.price} — ${link}`)}`, '_blank') },
+    { label: 'WhatsApp', emoji: '💬', color: '#25D366', action: () => window.open(`https://wa.me/?text=${encodeURIComponent(`Check out this deal on Buzzer: ${reel.productTitle} for $${reel.price} — ${link}`)}`, '_blank', 'noopener,noreferrer') },
     { label: 'Copy Link', emoji: copied ? '✅' : '🔗', color: '#C9A96E', action: copyLink },
-    { label: 'Instagram', emoji: '📸', color: '#E1306C', action: () => navigator.clipboard.writeText(link) },
-    { label: 'Facebook', emoji: '👍', color: '#1877F2', action: () => window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, '_blank') },
-    { label: 'Twitter/X', emoji: '🐦', color: '#1DA1F2', action: () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${reel.productTitle} on Buzzer — $${reel.price}`)}&url=${encodeURIComponent(link)}`, '_blank') },
-    { label: 'More', emoji: '⋯', color: '#6E7A8A', action: () => { if (navigator.share) navigator.share({ title: reel.productTitle, url: link }); } },
+    { label: 'Instagram', emoji: '📸', color: '#E1306C', action: copyLink },
+    { label: 'Facebook', emoji: '👍', color: '#1877F2', action: () => window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, '_blank', 'noopener,noreferrer') },
+    { label: 'Twitter/X', emoji: '🐦', color: '#1DA1F2', action: () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`${reel.productTitle} on Buzzer — $${reel.price}`)}&url=${encodeURIComponent(link)}`, '_blank', 'noopener,noreferrer') },
+    { label: 'More', emoji: '⋯', color: '#6E7A8A', action: () => { if (navigator.share) void navigator.share({ title: reel.productTitle, url: link }).catch(() => {}); else copyLink(); } },
   ];
 
   return (
@@ -253,15 +253,15 @@ function ShareSheet({ reel, onClose }: { reel: Reel; onClose: () => void }) {
             style={{ backgroundColor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.06)' }}
           >
             <span className="text-2xl">{opt.emoji}</span>
-            <span className="text-[10px] font-semibold" style={{ color: 'rgba(255,255,255,0.6)' }}>{opt.label}</span>
+            <span className="text-[11px] font-semibold" style={{ color: 'rgba(255,255,255,0.6)' }}>{opt.label}</span>
           </button>
         ))}
       </div>
       {/* Link preview */}
       <div className="mx-5 mb-5 flex items-center gap-2 px-3 py-2 rounded-xl" style={{ backgroundColor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}>
         <Link size={12} style={{ color: '#C9A96E', flexShrink: 0 }} />
-        <span className="text-[10px] flex-1 truncate" style={{ color: 'rgba(255,255,255,0.5)' }}>{link}</span>
-        <button onClick={copyLink} className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full transition-all" style={{ backgroundColor: copied ? '#C9A96E' : 'rgba(201,169,110,0.2)', color: copied ? '#0F1923' : '#C9A96E' }}>
+        <span className="text-[11px] flex-1 truncate" style={{ color: 'rgba(255,255,255,0.5)' }}>{link}</span>
+        <button onClick={copyLink} className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full transition-all" style={{ backgroundColor: copied ? '#C9A96E' : 'rgba(201,169,110,0.2)', color: copied ? '#0F1923' : '#C9A96E' }}>
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
@@ -429,7 +429,7 @@ function CreateReelModal({
         <div className="flex items-center justify-between px-5 pt-5 pb-4 shrink-0" style={{ borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
           <div>
             <p className="font-bold text-sm" style={{ color: '#fff' }}>Create Reel</p>
-            <p className="text-[10px] mt-0.5" style={{ color: 'rgba(255,255,255,0.35)' }}>Step {stepIdx + 1} of {steps.length}</p>
+            <p className="text-[11px] mt-0.5" style={{ color: 'rgba(255,255,255,0.35)' }}>Step {stepIdx + 1} of {steps.length}</p>
           </div>
           <button onClick={onClose} className="h-8 w-8 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.5)' }}>
             <X size={14} />
@@ -510,7 +510,7 @@ function CreateReelModal({
                   <video src={uploadedPhotos[0]} className="h-12 w-16 object-cover rounded-lg" />
                   <div className="flex-1">
                     <p className="text-xs font-semibold" style={{ color: '#fff' }}>Video selected ✓</p>
-                    <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>Ready to continue</p>
+                    <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>Ready to continue</p>
                   </div>
                   <button onClick={() => clearMedia()}><Trash2 size={14} style={{ color: 'rgba(255,255,255,0.4)' }} /></button>
                 </div>
@@ -539,13 +539,13 @@ function CreateReelModal({
                     >
                       <X size={10} style={{ color: '#fff' }} />
                     </button>
-                    <div className="absolute bottom-1 left-1 text-[9px] font-bold px-1 rounded" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#fff' }}>{i + 1}</div>
+                    <div className="absolute bottom-1 left-1 text-[11px] font-bold px-1 rounded" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#fff' }}>{i + 1}</div>
                   </div>
                 ))}
                 {uploadedPhotos.length < 5 && (
                   <label className="flex flex-col items-center justify-center rounded-xl cursor-pointer" style={{ aspectRatio: '3/4', border: '2px dashed rgba(201,169,110,0.35)', backgroundColor: 'rgba(201,169,110,0.05)' }}>
                     <Plus size={20} style={{ color: '#C9A96E' }} />
-                    <span className="text-[10px] mt-1" style={{ color: '#C9A96E' }}>Add photo</span>
+                    <span className="text-[11px] mt-1" style={{ color: '#C9A96E' }}>Add photo</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={addPhotos} />
                   </label>
                 )}
@@ -554,7 +554,7 @@ function CreateReelModal({
               {/* Animation preview */}
               {uploadedPhotos.length >= 2 && (
                 <div>
-                  <p className="text-[10px] font-semibold mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>PREVIEW</p>
+                  <p className="text-[11px] font-semibold mb-2" style={{ color: 'rgba(255,255,255,0.4)' }}>PREVIEW</p>
                   <div className="relative rounded-2xl overflow-hidden mx-auto" style={{ height: 200, width: 112 }}>
                     {uploadedPhotos.map((src, i) => (
                       <div key={i} className="absolute inset-0" style={{ opacity: i === animPhotoIdx ? 1 : 0, transition: 'opacity 0.8s ease-in-out' }}>
@@ -594,7 +594,7 @@ function CreateReelModal({
                       </button>
                       <div className="flex-1">
                         <p className="text-xs font-bold" style={{ color: '#fff' }}>{track.emoji} {track.name}</p>
-                        <p className="text-[10px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{track.artist}</p>
+                        <p className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>{track.artist}</p>
                         {isPreviewing && (
                           <div className="flex gap-0.5 mt-1">
                             {[...Array(8)].map((_, i) => (
@@ -605,7 +605,7 @@ function CreateReelModal({
                       </div>
                       <button
                         onClick={() => selectTrack(track)}
-                        className="h-7 px-3 rounded-full text-[10px] font-bold transition-all"
+                        className="h-7 px-3 rounded-full text-[11px] font-bold transition-all"
                         style={{ backgroundColor: isSelected ? '#C9A96E' : 'rgba(255,255,255,0.1)', color: isSelected ? '#0F1923' : 'rgba(255,255,255,0.6)' }}
                       >
                         {isSelected ? 'Selected ✓' : 'Use'}
@@ -634,7 +634,7 @@ function CreateReelModal({
                 { label: 'Original Price (optional)', value: originalPrice, setValue: setOriginalPrice, placeholder: 'e.g. 7000', type: 'number' },
               ].map(field => (
                 <div key={field.label}>
-                  <label className="block text-[10px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{field.label}</label>
+                  <label className="block text-[11px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>{field.label}</label>
                   <input
                     type={field.type ?? 'text'}
                     value={field.value}
@@ -646,7 +646,7 @@ function CreateReelModal({
                 </div>
               ))}
               <div>
-                <label className="block text-[10px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Category</label>
+                <label className="block text-[11px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Category</label>
                 <div className="flex flex-wrap gap-2">
                   {REEL_CATEGORY_OPTIONS.map(cat => (
                     <button
@@ -661,7 +661,7 @@ function CreateReelModal({
                 </div>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Description</label>
+                <label className="block text-[11px] font-semibold mb-1.5" style={{ color: 'rgba(255,255,255,0.4)' }}>Description</label>
                 <textarea
                   value={description}
                   onChange={e => setDescription(e.target.value)}
@@ -695,7 +695,7 @@ function CreateReelModal({
                 {selectedMusic && (
                   <div className="absolute top-3 right-3 flex items-center gap-1 px-2 py-1 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
                     <Music size={10} style={{ color: '#C9A96E' }} />
-                    <span className="text-[9px]" style={{ color: '#fff' }}>{selectedMusic.name}</span>
+                    <span className="text-[11px]" style={{ color: '#fff' }}>{selectedMusic.name}</span>
                   </div>
                 )}
               </div>
@@ -862,11 +862,11 @@ function ReelCard({
 
       {/* Top left: timer + music */}
       <div className="absolute top-4 left-4 z-20 flex items-center gap-2">
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#fff', backdropFilter: 'blur(4px)' }}>
+        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#fff', backdropFilter: 'blur(4px)' }}>
           {Math.max(0, REEL_DURATION - Math.floor(progress / 100 * REEL_DURATION))}s
         </span>
         {reel.musicTrackId && (
-          <span className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#C9A96E', backdropFilter: 'blur(4px)' }}>
+          <span className="flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.5)', color: '#C9A96E', backdropFilter: 'blur(4px)' }}>
             <Music size={9} /> {MUSIC_TRACKS.find(t => t.id === reel.musicTrackId)?.name}
           </span>
         )}
@@ -879,14 +879,14 @@ function ReelCard({
         </button>
         <div className="flex items-center gap-1 px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)' }}>
           <Eye size={10} style={{ color: 'rgba(255,255,255,0.7)' }} />
-          <span className="text-[10px] font-semibold" style={{ color: 'rgba(255,255,255,0.7)' }}>{formatCount(viewCount)}</span>
+          <span className="text-[11px] font-semibold" style={{ color: 'rgba(255,255,255,0.7)' }}>{formatCount(viewCount)}</span>
         </div>
       </div>
 
       {/* Category + discount */}
       <div className="absolute top-14 left-4 z-20 flex items-center gap-2">
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}>{reel.category}</span>
-        {discount > 0 && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#EF4444', color: '#fff' }}>−{discount}%</span>}
+        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}>{reel.category}</span>
+        {discount > 0 && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#EF4444', color: '#fff' }}>−{discount}%</span>}
       </div>
 
       {/* Bottom gradient */}

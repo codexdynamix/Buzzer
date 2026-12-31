@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminCardSkeleton, AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 
 const CHART_COLORS = ['#43877F', '#243447', '#D99B26', '#C95A49', '#6488A5', '#7B9E89'];
 
@@ -148,7 +148,10 @@ const AdminUserActivity: React.FC = () => {
   if (isLoading) {
     return (
       <AdminPage eyebrow="Administration" title="Audit & BI analytics">
-        <AdminState title="Loading analytics" description="Fetching audit records and business intelligence charts." />
+        <div className="space-y-4">
+          <AdminCardSkeleton count={4} />
+          <AdminTableSkeleton rows={6} cols={5} />
+        </div>
       </AdminPage>
     );
   }

@@ -47,7 +47,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ isCollapsed, onItemClick,
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-slate-800 truncate leading-tight">{user.name}</p>
-                  <p className="text-[10px] text-slate-400 capitalize mt-0.5">View profile</p>
+                  <p className="text-[11px] text-slate-400 capitalize mt-0.5">View profile</p>
                 </div>
                 <button
                   onClick={e => { e.stopPropagation(); signOut(); }}
@@ -66,7 +66,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ isCollapsed, onItemClick,
               title="My profile"
             >
               <div className={cn(
-                'w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold overflow-hidden',
+                'w-6 h-6 rounded-full flex items-center justify-center text-white text-[11px] font-bold overflow-hidden',
                 user.role === 'admin'
                   ? 'bg-gradient-to-br from-amber-400 to-orange-500'
                   : 'bg-gradient-to-br from-indigo-400 to-violet-500'
@@ -81,7 +81,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ isCollapsed, onItemClick,
       ) : (
         <div className={cn('space-y-1 mt-1', !isCollapsed && 'px-1')}>
           {!isCollapsed && (
-            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-2 mb-2">
+            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider px-2 mb-2">
               Sign In
             </p>
           )}

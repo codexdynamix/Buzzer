@@ -140,7 +140,7 @@ export default function ShareModal({ url, title, onClose }: ShareModalProps) {
               >
                 {opt.icon}
               </div>
-              <span className="text-[10px] font-medium text-center" style={{ color: '#6E7A8A' }}>{opt.label}</span>
+              <span className="text-[11px] font-medium text-center" style={{ color: '#6E7A8A' }}>{opt.label}</span>
             </a>
           ))}
         </div>
@@ -159,7 +159,7 @@ export default function ShareModal({ url, title, onClose }: ShareModalProps) {
               <p className="text-xs font-semibold" style={{ color: copied ? '#15803D' : '#0F1923' }}>
                 {copied ? 'Link copied!' : 'Copy link'}
               </p>
-              <p className="text-[10px] truncate" style={{ color: '#B0B8C4' }}>{url}</p>
+              <p className="text-[11px] truncate" style={{ color: '#B0B8C4' }}>{url}</p>
             </div>
             <span className="text-xs font-medium px-2.5 py-1 rounded-lg" style={{ backgroundColor: copied ? '#F0FDF4' : '#F0EBE1', color: copied ? '#15803D' : '#1A3353' }}>
               {copied ? '✓' : 'Copy'}

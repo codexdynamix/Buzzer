@@ -3,7 +3,7 @@ import { Download, History, RefreshCw, Search, Star, Trash2 } from 'lucide-react
 import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
 import { downloadCsv } from '@/lib/csvExport';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -187,7 +187,7 @@ export const AdminAllListings: React.FC<{ canDeleteListings?: boolean }> = ({ ca
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative w-full sm:w-56">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8995A2]" />
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E6D7E]" />
               <Input
                 value={search}
                 onChange={event => setSearch(event.target.value)}
@@ -226,13 +226,13 @@ export const AdminAllListings: React.FC<{ canDeleteListings?: boolean }> = ({ ca
         }
       >
         {isLoading ? (
-          <AdminState title="Loading catalog" description="Fetching listings across all verticals." />
+          <AdminTableSkeleton rows={6} cols={6} />
         ) : listings.length === 0 ? (
           <AdminState title="No listings match" description="Try clearing the search query or changing status and vertical filters." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-xs">
-              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">Listing</th>
                   <th className="px-3 py-2.5 font-semibold">Vertical</th>
@@ -253,15 +253,15 @@ export const AdminAllListings: React.FC<{ canDeleteListings?: boolean }> = ({ ca
                         <div className="flex items-center gap-2">
                           <span className="font-semibold text-[#243447]">{title}</span>
                           {isFeatured && (
-                            <Badge variant="secondary" className="bg-[#EAF4F2] text-[10px] text-[#246D65]">
+                            <Badge variant="secondary" className="bg-[#EAF4F2] text-[11px] text-[#246D65]">
                               Featured
                             </Badge>
                           )}
                         </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#8995A2]">{listing.id}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#5E6D7E]">{listing.id}</div>
                       </td>
                       <td className="px-3 py-3">
-                        <Badge variant="outline" className="text-[10px]">{listing.section}</Badge>
+                        <Badge variant="outline" className="text-[11px]">{listing.section}</Badge>
                       </td>
                       <td className="px-3 py-3 text-[#526273]">{listing.sellerName || listing.userId}</td>
                       <td className="px-3 py-3">
@@ -308,7 +308,7 @@ export const AdminAllListings: React.FC<{ canDeleteListings?: boolean }> = ({ ca
                             aria-label={`View edit history for ${title}`}
                           >
                             <History size={14} />
-                            {historyCount > 0 && <span className="ml-1 text-[10px]">{historyCount}</span>}
+                            {historyCount > 0 && <span className="ml-1 text-[11px]">{historyCount}</span>}
                           </Button>
                           {canDeleteListings && (
                             <Button
@@ -347,23 +347,23 @@ export const AdminAllListings: React.FC<{ canDeleteListings?: boolean }> = ({ ca
                 <div key={`${snap.editedAt}-${idx}`} className="rounded-lg border border-[#E2E8EE] bg-[#FAFBFC] p-3 text-xs">
                   <div className="flex items-center justify-between text-[#526273]">
                     <span className="font-semibold">{snap.editedBy}</span>
-                    <span className="text-[11px] text-[#8995A2]">{new Date(snap.editedAt).toLocaleString()}</span>
+                    <span className="text-[11px] text-[#5E6D7E]">{new Date(snap.editedAt).toLocaleString()}</span>
                   </div>
                   <div className="mt-2 space-y-1 text-[#425467]">
                     {snap.previousStatus !== snap.newStatus && (
-                      <p>Status: <span className="line-through text-[#8995A2]">{snap.previousStatus ?? '—'}</span> → <strong>{snap.newStatus ?? '—'}</strong></p>
+                      <p>Status: <span className="line-through text-[#5E6D7E]">{snap.previousStatus ?? '—'}</span> → <strong>{snap.newStatus ?? '—'}</strong></p>
                     )}
                     {snap.previousTitle !== snap.newTitle && (snap.previousTitle || snap.newTitle) && (
-                      <p>Title: <span className="line-through text-[#8995A2]">{snap.previousTitle ?? '—'}</span> → <strong>{snap.newTitle ?? '—'}</strong></p>
+                      <p>Title: <span className="line-through text-[#5E6D7E]">{snap.previousTitle ?? '—'}</span> → <strong>{snap.newTitle ?? '—'}</strong></p>
                     )}
                     {String(snap.previousPrice ?? '') !== String(snap.newPrice ?? '') && (snap.previousPrice !== undefined || snap.newPrice !== undefined) && (
-                      <p>Price: <span className="line-through text-[#8995A2]">{String(snap.previousPrice ?? '—')}</span> → <strong>{String(snap.newPrice ?? '—')}</strong></p>
+                      <p>Price: <span className="line-through text-[#5E6D7E]">{String(snap.previousPrice ?? '—')}</span> → <strong>{String(snap.newPrice ?? '—')}</strong></p>
                     )}
                   </div>
                 </div>
               ))
             ) : (
-              <p className="py-6 text-center text-xs text-[#778596]">No edit snapshots recorded for this listing yet.</p>
+              <p className="py-6 text-center text-xs text-[#526273]">No edit snapshots recorded for this listing yet.</p>
             )}
           </div>
         </DialogContent>

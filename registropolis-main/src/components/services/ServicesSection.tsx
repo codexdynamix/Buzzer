@@ -133,7 +133,7 @@ export default function ServicesSection() {
 
               <div className="flex flex-wrap gap-1">
                 {(svc.tags ?? []).map((t: string) => (
-                  <span key={t} className="text-[10px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:'#F5F2EC', color:'#1A3353', border:'1px solid #E8E2D8' }}>
+                  <span key={t} className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:'#F5F2EC', color:'#1A3353', border:'1px solid #E8E2D8' }}>
                     {t}
                   </span>
                 ))}

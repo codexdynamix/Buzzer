@@ -3,7 +3,7 @@ import { FolderTree, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
 import type { CategoryAttribute, CategoryDefinition } from '@/types/adminTypes';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -195,7 +195,7 @@ export const AdminCatalogManager: React.FC = () => {
 
       <AdminPanel title="Category taxonomy" description="Edit attributes and prohibited keywords that automatically score new listings.">
         {isLoading ? (
-          <AdminState title="Loading categories" description="Fetching taxonomy and attribute schemas." />
+          <AdminTableSkeleton rows={5} cols={5} />
         ) : filtered.length === 0 ? (
           <AdminState
             title="No categories found"
@@ -210,10 +210,10 @@ export const AdminCatalogManager: React.FC = () => {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-sm font-bold text-[#243447]">{category.name}</h3>
-                      <Badge variant="outline" className="text-[10px]">{category.vertical}</Badge>
-                      {!category.enabled && <Badge variant="secondary" className="text-[10px]">Disabled</Badge>}
+                      <Badge variant="outline" className="text-[11px]">{category.vertical}</Badge>
+                      {!category.enabled && <Badge variant="secondary" className="text-[11px]">Disabled</Badge>}
                     </div>
-                    <p className="mt-1 text-xs text-[#778596]">{category.description || category.slug}</p>
+                    <p className="mt-1 text-xs text-[#526273]">{category.description || category.slug}</p>
                   </div>
                   <div className="flex items-center gap-1">
                     <Button type="button" size="sm" variant="outline" onClick={() => openEdit(category)}>Edit</Button>
@@ -230,18 +230,18 @@ export const AdminCatalogManager: React.FC = () => {
                   <div className="flex flex-wrap gap-1">
                     <span className="mr-1 font-semibold text-[#526273]">Attributes:</span>
                     {category.attributes?.length ? category.attributes.map(attr => (
-                      <Badge key={attr.key} variant="secondary" className="text-[10px]">
+                      <Badge key={attr.key} variant="secondary" className="text-[11px]">
                         {attr.label}{attr.required ? '*' : ''} ({attr.type})
                       </Badge>
-                    )) : <span className="text-[#8995A2]">None</span>}
+                    )) : <span className="text-[#5E6D7E]">None</span>}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     <span className="mr-1 font-semibold text-[#526273]">Prohibited keywords:</span>
                     {category.prohibitedKeywords?.length ? category.prohibitedKeywords.map(kw => (
-                      <span key={kw} className="rounded bg-[#FCECE9] px-1.5 py-0.5 text-[10px] font-medium text-[#A14635]">
+                      <span key={kw} className="rounded bg-[#FCECE9] px-1.5 py-0.5 text-[11px] font-medium text-[#A14635]">
                         {kw}
                       </span>
-                    )) : <span className="text-[#8995A2]">None</span>}
+                    )) : <span className="text-[#5E6D7E]">None</span>}
                   </div>
                 </div>
               </article>
@@ -311,7 +311,7 @@ export const AdminCatalogManager: React.FC = () => {
                 </Button>
               </div>
               {formAttributes.length === 0 ? (
-                <p className="text-xs text-[#8995A2]">No structured fields configured.</p>
+                <p className="text-xs text-[#5E6D7E]">No structured fields configured.</p>
               ) : (
                 <div className="space-y-2">
                   {formAttributes.map((attr, idx) => (

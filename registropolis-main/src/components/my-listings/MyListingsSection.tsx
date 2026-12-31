@@ -63,7 +63,7 @@ function MarketplaceCard({ data }: { data: any }) {
         </p>
         <div className="flex items-center gap-2 mt-1">
           {data.condition && (
-            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#F5F2EC] text-[#6E7A8A]">
+            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-[#F5F2EC] text-[#6E7A8A]">
               {data.condition}
             </span>
           )}
@@ -89,7 +89,7 @@ function JobCard({ data }: { data: any }) {
         <div className="flex items-center gap-2 mt-1">
           <span className="text-[11px] font-semibold text-[#15803D]">{data.salary}</span>
           {data.remote && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold">
+            <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold">
               Remote
             </span>
           )}
@@ -116,7 +116,7 @@ function ServiceCard({ data }: { data: any }) {
         <p className="text-xs mt-0.5 text-[#6E7A8A] truncate">{data.name}</p>
         <div className="flex items-center gap-2 mt-1">
           <span className="text-[11px] font-semibold text-[#7C3AED]">{data.rate}</span>
-          <span className="flex items-center gap-1 text-[10px]" style={{ color: data.available ? '#15803D' : '#6E7A8A' }}>
+          <span className="flex items-center gap-1 text-[11px]" style={{ color: data.available ? '#15803D' : '#6E7A8A' }}>
             <span
               className="w-1.5 h-1.5 rounded-full inline-block"
               style={{ backgroundColor: data.available ? '#15803D' : '#9CA3AF' }}
@@ -174,7 +174,7 @@ function TransportCard({ data }: { data: any }) {
         <div className="flex items-center gap-2 mt-1">
           <span className="text-[11px] font-bold text-[#0F766E]">${Number(data.price || 0).toLocaleString()}</span>
           {data.electric && (
-            <span className="flex items-center gap-0.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md">
+            <span className="flex items-center gap-0.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md">
               <Zap size={9} /> EV
             </span>
           )}
@@ -757,7 +757,7 @@ export default function MyListingsSection() {
                           )}
                         </button>
                         <span
-                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold"
                           style={{ backgroundColor: accentBg, color: accent }}
                         >
                           <Icon size={11} /> {label}
@@ -766,7 +766,7 @@ export default function MyListingsSection() {
 
                       {/* Status Pill */}
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
                           listing.status === 'active'
                             ? 'bg-emerald-50 text-emerald-700'
                             : listing.status === 'paused'

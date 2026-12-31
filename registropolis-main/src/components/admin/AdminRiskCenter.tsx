@@ -255,7 +255,7 @@ export const AdminRiskCenter: React.FC = () => {
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {cluster.accounts.map(acc => (
-                        <Badge key={acc.id} variant="secondary" className="text-[10px]">{acc.name}</Badge>
+                        <Badge key={acc.id} variant="secondary" className="text-[11px]">{acc.name}</Badge>
                       ))}
                     </div>
                   </div>
@@ -276,10 +276,10 @@ export const AdminRiskCenter: React.FC = () => {
                       <span className="shrink-0 font-bold text-[#A14635]">{item.riskScore}/100</span>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
-                      <Badge variant="outline" className="text-[10px]">{item.section}</Badge>
-                      <Badge variant="secondary" className="text-[10px]">{item.status}</Badge>
+                      <Badge variant="outline" className="text-[11px]">{item.section}</Badge>
+                      <Badge variant="secondary" className="text-[11px]">{item.status}</Badge>
                       {item.riskFlags.map(flag => (
-                        <span key={flag} className="rounded bg-[#FFF3D7] px-1.5 py-0.5 text-[10px] text-[#806221]">{flag}</span>
+                        <span key={flag} className="rounded bg-[#FFF3D7] px-1.5 py-0.5 text-[11px] text-[#806221]">{flag}</span>
                       ))}
                     </div>
                   </div>
@@ -296,7 +296,7 @@ export const AdminRiskCenter: React.FC = () => {
                 {signals.duplicateTitles.map(dup => (
                   <div key={dup.title} className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8EE] bg-[#FAFBFC] p-3 text-xs">
                     <span className="truncate font-medium text-[#243447]">{dup.title}</span>
-                    <Badge variant="outline" className="shrink-0 text-[10px]">{dup.count} listings</Badge>
+                    <Badge variant="outline" className="shrink-0 text-[11px]">{dup.count} listings</Badge>
                   </div>
                 ))}
               </div>
@@ -314,7 +314,7 @@ export const AdminRiskCenter: React.FC = () => {
                       <span className="inline-flex items-center gap-1 font-semibold">
                         <AlertTriangle size={12} /> Chat {alert.chatId}
                       </span>
-                      <span className="text-[10px]">{new Date(alert.timestamp).toLocaleString()}</span>
+                      <span className="text-[11px]">{new Date(alert.timestamp).toLocaleString()}</span>
                     </div>
                     <p className="mt-1 text-[#425467]">{alert.snippet}</p>
                   </div>
@@ -342,7 +342,7 @@ export const AdminRiskCenter: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[740px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Rule</th>
                     <th className="px-3 py-2.5 font-semibold">Type</th>
@@ -356,10 +356,10 @@ export const AdminRiskCenter: React.FC = () => {
                   {rules.map(rule => (
                     <tr key={rule.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3 font-semibold text-[#243447]">{rule.name}</td>
-                      <td className="px-3 py-3"><Badge variant="outline" className="text-[10px]">{rule.type}</Badge></td>
+                      <td className="px-3 py-3"><Badge variant="outline" className="text-[11px]">{rule.type}</Badge></td>
                       <td className="max-w-xs truncate px-3 py-3 font-mono text-[11px] text-[#526273]">{rule.pattern}</td>
                       <td className="px-3 py-3">
-                        <span className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold ${SEVERITY_STYLE[rule.severity]}`}>
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEVERITY_STYLE[rule.severity]}`}>
                           {rule.severity}
                         </span>
                       </td>

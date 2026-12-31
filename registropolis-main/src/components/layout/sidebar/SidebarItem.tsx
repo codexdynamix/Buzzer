@@ -47,7 +47,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
         <div className={cn('relative flex-shrink-0', isCollapsed ? 'mx-auto' : '')}>
           {icon}
           {badge && isCollapsed && (
-            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[9px] text-white font-bold">
+            <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-red-500 text-[11px] text-white font-bold">
               {parseInt(badge) > 9 ? '9+' : badge}
             </span>
           )}
@@ -57,7 +57,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
           <>
             <span className="flex-1 truncate">{title}</span>
             {isNew && (
-              <span className="text-[10px] font-semibold bg-primary text-white px-1.5 py-0.5 rounded-full leading-none">
+              <span className="text-[11px] font-semibold bg-primary text-white px-1.5 py-0.5 rounded-full leading-none">
                 New
               </span>
             )}

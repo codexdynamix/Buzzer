@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { adminAPI } from '@/services/apiService';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 
 interface AdminGroup {
   id: string;
@@ -68,7 +68,7 @@ const AdminGroups: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => 
         actions={
           <div className="flex items-center gap-2">
             <div className="relative w-64">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8995A2]" />
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5E6D7E]" />
               <Input
                 placeholder="Search groups…"
                 value={searchQuery}
@@ -85,7 +85,11 @@ const AdminGroups: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => 
         {loadError ? (
           <AdminState kind="error" title="Groups could not be loaded" description="Please try refreshing the list." />
         ) : filteredGroups.length === 0 ? (
-          <AdminState title={loading ? 'Loading groups…' : 'No groups found'} description={loading ? 'Fetching group directory.' : 'No groups match your search.'} />
+          loading ? (
+            <AdminTableSkeleton rows={5} cols={4} />
+          ) : (
+            <AdminState title="No groups found" description="No groups match your search." />
+          )
         ) : (
           <div className="overflow-x-auto">
             <Table>

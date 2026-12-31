@@ -123,7 +123,7 @@ const ListingCardMessage = ({ listing }: { listing: ListingCard }) => (
     <div className="p-3">
       <div className="flex items-center gap-1 mb-1">
         <Tag size={10} style={{ color: '#C9A96E' }} />
-        <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: '#C9A96E' }}>
+        <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: '#C9A96E' }}>
           {listing.category}
         </span>
       </div>
@@ -144,7 +144,7 @@ const PendingListingAttachment = ({ listing, onRemove }: { listing: ListingCard;
         <img src={listing.image} alt="" className="w-10 h-10 rounded-lg object-cover shrink-0" style={{ border: '1px solid #E8D9BC' }} />
       )}
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#C9A96E' }}>Listing attached</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#C9A96E' }}>Listing attached</p>
         <p className="text-xs font-semibold truncate" style={{ color: '#0F1923' }}>{listing.title}</p>
         <p className="text-xs font-bold" style={{ color: '#1A3353' }}>{listing.price}</p>
       </div>
@@ -246,7 +246,7 @@ const OfferCardMessage = ({
         </div>
         {showCountdown && (
           <span
-            className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shrink-0"
+            className="text-[11px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-1 shrink-0"
             style={{
               backgroundColor: timeLeft < 3_600_000 ? 'rgba(220,38,38,0.3)' : 'rgba(255,255,255,0.15)',
               color: timeLeft < 3_600_000 ? '#FCA5A5' : 'rgba(255,255,255,0.8)',
@@ -276,7 +276,7 @@ const OfferCardMessage = ({
       {/* Price comparison */}
       <div className="px-4 pb-3 flex items-center gap-3">
         <div className="flex-1">
-          <p className="text-[10px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#6E7A8A' }}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#6E7A8A' }}>
             Asking
           </p>
           <p className="text-sm line-through" style={{ color: '#6E7A8A' }}>
@@ -285,7 +285,7 @@ const OfferCardMessage = ({
         </div>
         <div className="text-lg font-bold" style={{ color: isExpired ? '#9CA3AF' : offer.isCounter ? '#7C3AED' : '#C9A96E' }}>→</div>
         <div className="flex-1 text-right">
-          <p className="text-[10px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#6E7A8A' }}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide mb-0.5" style={{ color: '#6E7A8A' }}>
             {offer.isCounter ? 'Counter' : 'Offer'}
           </p>
           <p className="text-xl font-bold" style={{ color: isExpired ? '#9CA3AF' : offer.isCounter ? '#6D28D9' : '#0F1923' }}>
@@ -297,7 +297,7 @@ const OfferCardMessage = ({
       {pct > 0 && !isExpired && (
         <div className="px-4 pb-3">
           <span
-            className="text-[10px] font-bold px-2 py-0.5 rounded-full"
+            className="text-[11px] font-bold px-2 py-0.5 rounded-full"
             style={{
               backgroundColor: offer.isCounter ? '#EDE9FE' : '#F0EBE1',
               color: offer.isCounter ? '#6D28D9' : '#1A3353',
@@ -686,7 +686,7 @@ const AudioMessage = ({ url, duration, isMe }: { url: string; duration: number; 
         })}
       </div>
 
-      <span className="text-[10px] shrink-0 tabular-nums" style={{ color: isMe ? 'rgba(255,255,255,0.6)' : '#6E7A8A' }}>
+      <span className="text-[11px] shrink-0 tabular-nums" style={{ color: isMe ? 'rgba(255,255,255,0.6)' : '#6E7A8A' }}>
         {fmt(playing ? current : total)}
       </span>
     </div>
@@ -806,7 +806,7 @@ const ForwardModal = ({
               </Avatar>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-sm truncate" style={{ color: '#0F1923' }}>{c.name}</p>
-                <span className="text-[10px] font-medium uppercase tracking-wide" style={{ color: '#6E7A8A' }}>{c.category}</span>
+                <span className="text-[11px] font-medium uppercase tracking-wide" style={{ color: '#6E7A8A' }}>{c.category}</span>
               </div>
               <Forward size={14} style={{ color: '#C9A96E', flexShrink: 0 }} />
             </button>
@@ -1494,14 +1494,14 @@ const MessagesSection: React.FC = () => {
                         <div className="flex items-center gap-1 shrink-0 ml-1">
                           <span className="text-[11px] whitespace-nowrap" style={{ color: '#6E7A8A' }}>{c.time}</span>
                           {c.unread > 0 && (
-                            <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center" style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}>
+                            <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[11px] font-bold flex items-center justify-center" style={{ backgroundColor: '#C9A96E', color: '#0F1923' }}>
                               {c.unread}
                             </span>
                           )}
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, overflow: 'hidden' }}>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 uppercase tracking-wide" style={{ backgroundColor: catStyle.bg, color: catStyle.text }}>
+                        <span className="text-[11px] px-1.5 py-0.5 rounded font-medium shrink-0 uppercase tracking-wide" style={{ backgroundColor: catStyle.bg, color: catStyle.text }}>
                           {c.category}
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0, flex: '1 1 0' }}>
@@ -1780,7 +1780,7 @@ const MessagesSection: React.FC = () => {
                                   <span className="text-xs font-semibold" style={{ color: '#0F1923' }}>{isMe ? 'You' : selected.name}</span>
                                 </div>
                                 <div className="flex items-center gap-2">
-                                  <span className="text-[10px]" style={{ color: '#6E7A8A' }}>{format(m.timestamp, 'MMM d, HH:mm')}</span>
+                                  <span className="text-[11px]" style={{ color: '#6E7A8A' }}>{format(m.timestamp, 'MMM d, HH:mm')}</span>
                                   <button
                                     onClick={() => handleStar(selected.id, m.id)}
                                     className="h-5 w-5 rounded flex items-center justify-center transition-colors"
@@ -1832,7 +1832,7 @@ const MessagesSection: React.FC = () => {
                           : `Start of conversation with ${selected.name}`}
                     </p>
                     <span
-                      className="text-[10px] font-semibold px-2.5 py-1 rounded-full uppercase tracking-widest"
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-full uppercase tracking-widest"
                       style={{ backgroundColor: CAT_STYLE[selected.category]?.bg ?? '#F5F2EC', color: CAT_STYLE[selected.category]?.text ?? '#6E7A8A' }}
                     >
                       {selected.category}
@@ -1948,7 +1948,7 @@ const MessagesSection: React.FC = () => {
                             onMouseLeave={() => setHoveredMsgId(null)}
                           >
                             <div className={cn(isMe ? 'items-end' : 'items-start')} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <p className="text-[10px] px-1" style={{ color: '#6E7A8A' }}>
+                              <p className="text-[11px] px-1" style={{ color: '#6E7A8A' }}>
                                 {msg.offerData.isCounter
                                   ? (isMe ? `${selected.name} sent a counter-offer` : 'You sent a counter-offer')
                                   : (isMe ? 'You made an offer' : `${selected.name} made an offer`)}
@@ -1961,7 +1961,7 @@ const MessagesSection: React.FC = () => {
                                 onCounter={() => { setCounteringMsgId(msg.id); setShowCounterModal(true); }}
                                 onExpire={() => handleOfferResponse(msg.id, 'expired')}
                               />
-                              <span className="text-[10px] px-1" style={{ color: '#6E7A8A' }}>
+                              <span className="text-[11px] px-1" style={{ color: '#6E7A8A' }}>
                                 {format(msg.timestamp, 'HH:mm')}
                               </span>
                             </div>
@@ -1979,11 +1979,11 @@ const MessagesSection: React.FC = () => {
                               <EmojiPicker isMe={isMe} onPick={emoji => handleReaction(selected.id, msg.id, emoji)} onForward={() => { setForwardingMsg(msg); setHoveredMsgId(null); }} onStar={() => handleStar(selected.id, msg.id)} isStarred={msg.starred} />
                             )}
                             <div className={cn(isMe ? 'items-end' : 'items-start')} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              <p className="text-[10px] px-1" style={{ color: '#6E7A8A' }}>
+                              <p className="text-[11px] px-1" style={{ color: '#6E7A8A' }}>
                                 {isMe ? 'You shared a listing' : `${selected.name} shared a listing`}
                               </p>
                               <ListingCardMessage listing={msg.listing} />
-                              <span className="text-[10px] px-1" style={{ color: '#6E7A8A' }}>
+                              <span className="text-[11px] px-1" style={{ color: '#6E7A8A' }}>
                                 {format(msg.timestamp, 'HH:mm')}
                               </span>
                             </div>
@@ -2045,7 +2045,7 @@ const MessagesSection: React.FC = () => {
                                     borderLeft: `3px solid ${isMe ? 'rgba(255,255,255,0.45)' : '#C9A96E'}`,
                                   }}
                                 >
-                                  <p className="text-[10px] font-semibold mb-0.5" style={{ color: isMe ? 'rgba(255,255,255,0.7)' : '#C9A96E' }}>
+                                  <p className="text-[11px] font-semibold mb-0.5" style={{ color: isMe ? 'rgba(255,255,255,0.7)' : '#C9A96E' }}>
                                     {msg.quotedMsg.sender === 'me' ? 'You' : selected.name}
                                   </p>
                                   <p className="text-[11px] leading-snug line-clamp-2" style={{ color: isMe ? 'rgba(255,255,255,0.6)' : '#6E7A8A' }}>
@@ -2056,7 +2056,7 @@ const MessagesSection: React.FC = () => {
                             {msg.isForwarded && (
                                 <div className="flex items-center gap-1 mb-1" style={{ opacity: 0.65 }}>
                                   <Forward size={10} style={{ color: isMe ? 'rgba(255,255,255,0.75)' : '#6E7A8A' }} />
-                                  <span className="text-[10px] italic" style={{ color: isMe ? 'rgba(255,255,255,0.75)' : '#6E7A8A' }}>Forwarded</span>
+                                  <span className="text-[11px] italic" style={{ color: isMe ? 'rgba(255,255,255,0.75)' : '#6E7A8A' }}>Forwarded</span>
                                 </div>
                               )}
                             {msg.starred && (
@@ -2080,7 +2080,7 @@ const MessagesSection: React.FC = () => {
                                 </div>
                               )}
                               <div className={cn('flex items-center gap-1 mt-1', isMe ? 'justify-end' : 'justify-start')}>
-                                <span className="text-[10px]" style={{ color: isMe ? 'rgba(255,255,255,0.5)' : '#6E7A8A' }}>
+                                <span className="text-[11px]" style={{ color: isMe ? 'rgba(255,255,255,0.5)' : '#6E7A8A' }}>
                                   {format(msg.timestamp, 'HH:mm')}
                                 </span>
                                 {isMe && (
@@ -2127,7 +2127,7 @@ const MessagesSection: React.FC = () => {
                                 {selected.name[0]}
                               </AvatarFallback>
                             </Avatar>
-                            <span className="text-[10px] tabular-nums" style={{ color: '#6E7A8A' }}>
+                            <span className="text-[11px] tabular-nums" style={{ color: '#6E7A8A' }}>
                               Seen
                             </span>
                           </div>
@@ -2151,7 +2151,7 @@ const MessagesSection: React.FC = () => {
                 <div className="flex items-start gap-2.5 px-4 pt-3 pb-2.5 border-b" style={{ borderColor: '#E8E2D8', backgroundColor: '#FAFAF7' }}>
                   <div className="w-0.5 self-stretch rounded-full shrink-0" style={{ backgroundColor: '#C9A96E' }} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[10px] font-semibold mb-0.5" style={{ color: '#C9A96E' }}>
+                    <p className="text-[11px] font-semibold mb-0.5" style={{ color: '#C9A96E' }}>
                       {replyingTo.sender === 'me' ? 'You' : selected?.name}
                     </p>
                     <p className="text-xs leading-snug line-clamp-2" style={{ color: '#6E7A8A' }}>

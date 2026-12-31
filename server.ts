@@ -77,6 +77,28 @@ import {
   paginateItems,
 } from './adminEnforcementPolicy';
 import { computeSellerResponsiveness } from './chatSafetyPolicy';
+import {
+  canPubliclyActOnOwnedCase,
+  canTakeOverCase,
+  evaluateTicketSla,
+  getDepartmentById,
+  getDepartmentForRole,
+  getEffectiveStaffTier,
+  hasOptimisticConflict,
+  sanitizeColleagueCard,
+  type StaffAvailability,
+  type StaffTier,
+} from './adminWorkflowPolicy';
+import {
+  appendCaseTimelineEvent,
+  buildCaseHref,
+  notifyStaff,
+  registerAdminCollaborationRoutes,
+  runSlaEscalationSweep,
+  type CaseHandoverRecord,
+  type CaseNoteRecord,
+  type StaffNotificationRecord,
+} from './adminCollaborationRoutes';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -144,6 +166,9 @@ type User = {
   accountViewAccess?: AccountViewAccessLevel;
   sellerModeEnabled?: boolean;
   staffTitle?: string;
+  staffTier?: StaffTier;
+  availabilityStatus?: StaffAvailability;
+  availabilityNote?: string;
   staffSetupPending?: boolean;
   moderationVerticals?: string[];
   sessionsRevokedAt?: string;
@@ -195,6 +220,12 @@ type Listing = {
   riskFlags?: string[];
   riskSummary?: string;
   editHistory?: ListingEditSnapshot[];
+  claimedBy?: string;
+  claimedAt?: string;
+  escalatedToDepartment?: string;
+  escalatedMinTier?: StaffTier;
+  escalationReason?: string;
+  pendingHandoverId?: string;
 };
 
 type ListingInteraction = {
@@ -441,16 +472,25 @@ type SupportTicket = {
   description: string;
   priority: string;
   category: string;
-  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  status: 'open' | 'in_progress' | 'waiting_user' | 'escalated' | 'resolved' | 'closed';
   createdAt: Date;
   updatedAt: Date;
+  firstResponseAt?: Date | string;
   assignedTo?: string;
   assignedToOtherStaff?: boolean;
+  escalatedToDepartment?: string;
+  escalatedMinTier?: StaffTier;
+  escalationReason?: string;
+  pendingHandoverId?: string;
   resolution?: string;
   userWarned?: boolean;
+  csatRating?: number;
   responses?: Array<{
     responseId: string;
     responderId?: string;
+    responderName?: string;
+    responderRole?: string;
+    responderDepartment?: string;
     message: string;
     createdAt: Date;
     isAdminResponse: boolean;
@@ -717,6 +757,9 @@ let cmsItems: RecordCollection<CmsItemRecord>;
 let notificationTemplates: RecordCollection<NotificationTemplateRecord>;
 let approvalRequests: RecordCollection<ApprovalRequestRecord>;
 let gdprRequests: RecordCollection<GdprRequestRecord>;
+let staffNotifications: RecordCollection<StaffNotificationRecord>;
+let caseNotes: RecordCollection<CaseNoteRecord>;
+let caseHandovers: RecordCollection<CaseHandoverRecord>;
 let databaseProvider: 'supabase' | 'local' = 'local';
 
 const SEED_USERS: User[] = [
@@ -887,6 +930,9 @@ async function initializeDatabase() {
     notificationTemplates = new SupabaseCollection<NotificationTemplateRecord>(supabaseAdmin, 'notification_templates');
     approvalRequests = new SupabaseCollection<ApprovalRequestRecord>(supabaseAdmin, 'approval_requests');
     gdprRequests = new SupabaseCollection<GdprRequestRecord>(supabaseAdmin, 'gdpr_requests');
+    staffNotifications = new SupabaseCollection<StaffNotificationRecord>(supabaseAdmin, 'staff_notifications');
+    caseNotes = new SupabaseCollection<CaseNoteRecord>(supabaseAdmin, 'case_notes');
+    caseHandovers = new SupabaseCollection<CaseHandoverRecord>(supabaseAdmin, 'case_handovers');
 
     const defaultFeatureFlags: FeatureFlag[] = [
       { name: 'instant_chat', enabled: true, scope: 'global', lastModified: new Date(), modifiedBy: 'system' },
@@ -952,6 +998,9 @@ async function initializeDatabase() {
         notificationTemplates: (notificationTemplates as InMemoryCollection<NotificationTemplateRecord>).docs,
         approvalRequests: (approvalRequests as InMemoryCollection<ApprovalRequestRecord>).docs,
         gdprRequests: (gdprRequests as InMemoryCollection<GdprRequestRecord>).docs,
+        staffNotifications: (staffNotifications as InMemoryCollection<StaffNotificationRecord>).docs,
+        caseNotes: (caseNotes as InMemoryCollection<CaseNoteRecord>).docs,
+        caseHandovers: (caseHandovers as InMemoryCollection<CaseHandoverRecord>).docs,
       };
       fs.writeFileSync(DB_FILE_PATH, JSON.stringify(dump, null, 2), 'utf-8');
     } catch (e) {
@@ -1024,6 +1073,9 @@ async function initializeDatabase() {
   notificationTemplates = new InMemoryCollection<NotificationTemplateRecord>(initialDump?.notificationTemplates || []);
   approvalRequests = new InMemoryCollection<ApprovalRequestRecord>(initialDump?.approvalRequests || []);
   gdprRequests = new InMemoryCollection<GdprRequestRecord>(initialDump?.gdprRequests || []);
+  staffNotifications = new InMemoryCollection<StaffNotificationRecord>(initialDump?.staffNotifications || []);
+  caseNotes = new InMemoryCollection<CaseNoteRecord>(initialDump?.caseNotes || []);
+  caseHandovers = new InMemoryCollection<CaseHandoverRecord>(initialDump?.caseHandovers || []);
 
   onDatabaseChange = saveToDisk;
   saveToDisk();
@@ -1104,6 +1156,74 @@ async function setupSocketIO() {
 
     socket.on('leave-admin-ops', () => {
       socket.leave('admin:ops');
+    });
+
+    const emitCasePresence = (caseRoom: string) => {
+      const viewers: Array<{ userId: string; name: string; department?: string; typing?: boolean }> = [];
+      const roomSockets = io.sockets.adapter.rooms.get(caseRoom);
+      if (roomSockets) {
+        for (const sid of roomSockets) {
+          const s = io.sockets.sockets.get(sid);
+          if (s?.data?.caseViewer) {
+            const existing = viewers.find(v => v.userId === s.data.caseViewer.userId);
+            if (!existing) {
+              viewers.push({
+                userId: s.data.caseViewer.userId,
+                name: s.data.caseViewer.name,
+                department: s.data.caseViewer.department,
+                typing: Boolean(s.data.caseTyping?.[caseRoom]),
+              });
+            } else if (s.data.caseTyping?.[caseRoom]) {
+              existing.typing = true;
+            }
+          }
+        }
+      }
+      io.to(caseRoom).emit('admin:case_presence', {
+        caseKey: caseRoom.replace(/^admin:case:/, ''),
+        viewers,
+      });
+    };
+
+    socket.on('admin:case_join', async (payload: { entityType?: string; entityId?: string }) => {
+      if (!socket.rooms.has('admin:ops')) return;
+      if (typeof payload?.entityType !== 'string' || typeof payload?.entityId !== 'string') return;
+      const caseRoom = `admin:case:${payload.entityType}:${payload.entityId}`;
+      const member = await users.findOne({ id: userId });
+      const staffRole = member?.role === 'admin' ? member.staffRole : member?.role === 'moderator' ? 'moderator' : undefined;
+      socket.data.caseViewer = {
+        userId,
+        name: member?.name || 'Staff member',
+        department: getDepartmentForRole(staffRole).label,
+      };
+      socket.join(caseRoom);
+      emitCasePresence(caseRoom);
+    });
+
+    socket.on('admin:case_leave', (payload: { entityType?: string; entityId?: string }) => {
+      if (typeof payload?.entityType !== 'string' || typeof payload?.entityId !== 'string') return;
+      const caseRoom = `admin:case:${payload.entityType}:${payload.entityId}`;
+      if (socket.data.caseTyping) delete socket.data.caseTyping[caseRoom];
+      socket.leave(caseRoom);
+      emitCasePresence(caseRoom);
+    });
+
+    socket.on('admin:case_typing', (payload: { entityType?: string; entityId?: string; typing?: boolean }) => {
+      if (!socket.rooms.has('admin:ops')) return;
+      if (typeof payload?.entityType !== 'string' || typeof payload?.entityId !== 'string') return;
+      const caseRoom = `admin:case:${payload.entityType}:${payload.entityId}`;
+      if (!socket.rooms.has(caseRoom)) return;
+      socket.data.caseTyping = socket.data.caseTyping ?? {};
+      socket.data.caseTyping[caseRoom] = Boolean(payload.typing);
+      emitCasePresence(caseRoom);
+    });
+
+    socket.on('disconnecting', () => {
+      for (const room of socket.rooms) {
+        if (room.startsWith('admin:case:')) {
+          setTimeout(() => emitCasePresence(room), 0);
+        }
+      }
     });
 
     socket.on('send-message', async (data: { roomId: string; message: any }) => {
@@ -1582,16 +1702,38 @@ function emitAdminEvent(module: string, action: string, id?: string) {
   }
 }
 
-function visibleSupportTicket(ticket: SupportTicket, actorRole: string | undefined, actorId: string) {
+function visibleSupportTicket(
+  ticket: SupportTicket,
+  actorRole: string | undefined,
+  actorId: string,
+  staffLookup?: Map<string, { id: string; name: string; staffRole?: string; staffTier?: number; availabilityStatus?: string }>,
+) {
   const { userId, assignedTo, responses, ...visibleTicket } = ticket;
   const isStaffViewer = Boolean(actorRole && VALID_ADMIN_STAFF_ROLES.includes(actorRole as AdminStaffRole));
   const assignedToOtherStaff = actorRole !== 'superadmin' && Boolean(assignedTo) && assignedTo !== actorId;
+  const owner = isStaffViewer && assignedTo ? staffLookup?.get(assignedTo) : undefined;
+  const ownerCard = owner ? sanitizeColleagueCard(owner) : undefined;
+  const sla = isStaffViewer
+    ? evaluateTicketSla({
+        createdAt: ticket.createdAt,
+        priority: ticket.priority,
+        status: ticket.status,
+        firstResponseAt: ticket.firstResponseAt,
+      })
+    : undefined;
   const filteredResponses = responses
     ? responses
       .filter(response => isStaffViewer || !(response as { isInternal?: boolean }).isInternal)
       .map(response => {
-        if (actorRole === 'superadmin') return response;
-        const visibleResponse = { ...response };
+        const responder = isStaffViewer && response.responderId ? staffLookup?.get(response.responderId) : undefined;
+        const enriched = {
+          ...response,
+          responderName: response.responderName ?? (responder ? responder.name : (isStaffViewer ? undefined : 'Buzzer Support')),
+          responderRole: response.responderRole ?? responder?.staffRole,
+          responderDepartment: response.responderDepartment ?? (responder?.staffRole ? getDepartmentForRole(responder.staffRole).label : undefined),
+        };
+        if (actorRole === 'superadmin') return enriched;
+        const visibleResponse = { ...enriched };
         delete visibleResponse.responderId;
         return visibleResponse;
       })
@@ -1601,6 +1743,14 @@ function visibleSupportTicket(ticket: SupportTicket, actorRole: string | undefin
     ...(actorRole === 'superadmin' ? { userId } : {}),
     ...(!assignedToOtherStaff && assignedTo ? { assignedTo } : {}),
     ...(assignedToOtherStaff ? { assignedToOtherStaff: true } : {}),
+    ...(ownerCard ? {
+      ownerName: ownerCard.name,
+      ownerRole: ownerCard.staffRole,
+      ownerDepartment: ownerCard.departmentLabel,
+      ownerAvailability: ownerCard.availability,
+    } : {}),
+    ...(sla ? { sla } : {}),
+    ...(ticket.updatedAt ? { version: new Date(ticket.updatedAt).toISOString() } : {}),
     ...(filteredResponses ? { responses: filteredResponses } : {}),
   };
 }
@@ -3351,13 +3501,26 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
     const mayReadAllTickets = !!staffRole && validRoles.includes(staffRole) &&
       STAFF_ROLE_PERMISSIONS[staffRole].includes('support:reply');
     const query = mayReadAllTickets ? {} : { userId: req.user.userId };
-    const tickets = await supportTickets.find(query).sort({ createdAt: -1 }).toArray();
+    const [tickets, allStaff] = await Promise.all([
+      supportTickets.find(query).sort({ createdAt: -1 }).toArray(),
+      mayReadAllTickets ? users.find({ role: { $in: ['admin', 'moderator'] } }).toArray() : Promise.resolve([]),
+    ]);
+    const staffLookup = new Map(allStaff.map(m => [
+      m.id,
+      {
+        id: m.id,
+        name: m.name || 'Staff member',
+        staffRole: m.role === 'admin' ? m.staffRole : 'moderator',
+        staffTier: m.staffTier,
+        availabilityStatus: m.availabilityStatus,
+      },
+    ]));
     const hiddenIds = mayReadAllTickets ? await getHiddenAccountIds(staffRole) : new Set<string>();
     res.json({
       success: true,
       tickets: tickets
         .filter(ticket => typeof ticket.userId !== 'string' || !hiddenIds.has(ticket.userId))
-        .map(ticket => visibleSupportTicket(ticket, staffRole, req.user.userId)),
+        .map(ticket => visibleSupportTicket(ticket, staffRole, req.user.userId, staffLookup)),
     });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3431,8 +3594,47 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
     if (typeof ticket.userId === 'string' && (await getHiddenAccountIds(req.staffRole)).has(ticket.userId)) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
+    if (hasOptimisticConflict(req.body?.expectedUpdatedAt, ticket.updatedAt)) {
+      return res.status(409).json({
+        success: false,
+        code: 'VERSION_CONFLICT',
+        message: 'This ticket was just updated by a colleague. Refresh to see the latest state before saving.',
+      });
+    }
 
-    const allowedStatuses = ['open', 'in_progress', 'resolved', 'closed'];
+    const actor = await users.findOne({ id: req.user.userId });
+    const actorTier = getEffectiveStaffTier(req.staffRole, actor?.staffTier);
+    const activeOwnerId = ticket.assignedTo;
+    if (activeOwnerId && activeOwnerId !== req.user.userId) {
+      const publicCheck = canPubliclyActOnOwnedCase({
+        actorId: req.user.userId,
+        actorRole: req.staffRole,
+        ownerId: activeOwnerId,
+      });
+      if (!publicCheck.allowed) {
+        const ownerUser = await users.findOne({ id: activeOwnerId });
+        const ownerRole = ownerUser?.role === 'admin' ? ownerUser.staffRole : ownerUser?.role === 'moderator' ? 'moderator' : undefined;
+        const canTake = canTakeOverCase({
+          actorId: req.user.userId,
+          actorRole: req.staffRole,
+          actorTier,
+          ownerId: activeOwnerId,
+          ownerRole,
+          ownerTier: getEffectiveStaffTier(ownerRole, ownerUser?.staffTier),
+        });
+        const takeoverReason = typeof req.body?.takeoverReason === 'string' ? req.body.takeoverReason.trim() : '';
+        if (!canTake || takeoverReason.length < 10) {
+          return res.status(409).json({
+            success: false,
+            code: 'CASE_ALREADY_OWNED',
+            ownerName: ownerUser?.name ?? 'another staff member',
+            message: `This ticket is actively owned by ${ownerUser?.name ?? 'another staff member'}. Add an internal note, request a handover, or use Manager Take Over with a reason.`,
+          });
+        }
+      }
+    }
+
+    const allowedStatuses = ['open', 'in_progress', 'waiting_user', 'escalated', 'resolved', 'closed'];
     const updates: Record<string, unknown> = { updatedAt: new Date() };
     const unset: Record<string, string> = {};
     if (req.body.status !== undefined) {
@@ -3480,6 +3682,16 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
       $set: updates,
       ...(Object.keys(unset).length ? { $unset: unset } : {}),
     });
+    if (req.body.status !== undefined && req.body.status !== ticket.status) {
+      await appendCaseTimelineEvent(caseNotes, uid, {
+        entityType: 'ticket',
+        entityId: req.params.id,
+        actorId: req.user.userId,
+        actorName: actor?.name || 'Staff member',
+        actorRole: req.staffRole,
+        content: `${actor?.name || 'Staff member'} changed status from "${ticket.status}" to "${req.body.status}".`,
+      });
+    }
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_support_ticket',
@@ -3487,13 +3699,19 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
       timestamp: new Date(),
       details: { ticketId: req.params.id, updates, unassigned: Object.keys(unset).length > 0 },
     });
+    const allStaff = await users.find({ role: { $in: ['admin', 'moderator'] } }).toArray();
+    const staffLookup = new Map(allStaff.map(m => [
+      m.id,
+      { id: m.id, name: m.name || 'Staff member', staffRole: m.role === 'admin' ? m.staffRole : 'moderator', staffTier: m.staffTier, availabilityStatus: m.availabilityStatus },
+    ]));
+    emitAdminEvent('support', 'ticket_updated', req.params.id);
     res.json({
       success: true,
       ticket: visibleSupportTicket({
         ...ticket,
         ...updates,
         ...(Object.keys(unset).length ? { assignedTo: undefined } : {}),
-      }, req.staffRole, req.user.userId),
+      } as SupportTicket, req.staffRole, req.user.userId, staffLookup),
     });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3509,25 +3727,49 @@ app.post('/api/support/tickets/:id/responses', adminMiddleware, requirePermissio
     if (typeof ticket.userId === 'string' && (await getHiddenAccountIds(req.staffRole)).has(ticket.userId)) {
       return res.status(404).json({ success: false, message: 'Support ticket not found' });
     }
+    const isInternal = Boolean(req.body.isInternal);
+    if (!isInternal && ticket.assignedTo && ticket.assignedTo !== req.user.userId) {
+      const ownerUser = await users.findOne({ id: ticket.assignedTo });
+      return res.status(409).json({
+        success: false,
+        code: 'CASE_ALREADY_OWNED',
+        ownerName: ownerUser?.name ?? 'another staff member',
+        message: `This ticket is actively owned by ${ownerUser?.name ?? 'another staff member'}. Post an internal note instead, or request a handover / take over first to reply to the customer.`,
+      });
+    }
 
+    const responder = await users.findOne({ id: req.user.userId });
+    const dept = getDepartmentForRole(req.staffRole);
+    const now = new Date();
     const response = {
       responseId: uid(),
       responderId: req.user.userId,
+      responderName: responder?.name || 'Staff member',
+      responderRole: req.staffRole,
+      responderDepartment: dept.label,
       message,
-      createdAt: new Date(),
+      createdAt: now,
       isAdminResponse: true,
-      isInternal: Boolean(req.body.isInternal),
+      isInternal,
     };
-    await supportTickets.updateOne(
-      { ticketId: req.params.id },
-      { $set: { responses: [...(ticket.responses ?? []), response], updatedAt: new Date() } },
-    );
+    const nextFields: Record<string, unknown> = {
+      responses: [...(ticket.responses ?? []), response],
+      updatedAt: now,
+    };
+    if (!isInternal && !ticket.firstResponseAt) {
+      nextFields.firstResponseAt = now.toISOString();
+    }
+    if (!isInternal && !ticket.assignedTo) {
+      nextFields.assignedTo = req.user.userId;
+      if (ticket.status === 'open') nextFields.status = 'in_progress';
+    }
+    await supportTickets.updateOne({ ticketId: req.params.id }, { $set: nextFields });
     await adminLogs.insertOne({
       id: uid(),
-      action: 'reply_support_ticket',
+      action: isInternal ? 'add_internal_ticket_note' : 'reply_support_ticket',
       performedBy: requestActorId(req),
-      timestamp: new Date(),
-      details: { ticketId: req.params.id, responseId: response.responseId },
+      timestamp: now,
+      details: { ticketId: req.params.id, responseId: response.responseId, isInternal },
     });
     res.status(201).json({ success: true, response });
     emitAdminEvent('support', 'ticket_replied', req.params.id);
@@ -3932,10 +4174,13 @@ app.get('/api/admin/moderation/queue', adminMiddleware, requirePermission('listi
       .filter(listing => !hiddenIds.has(listing.userId))
       .filter(listing => isVerticalAllowedForStaff(req.staffRole, req.moderationVerticals, listing.section));
     const ownerIds = [...new Set(queueItems.map(listing => listing.userId))];
-    const owners = await users.find({ id: { $in: ownerIds } }, {
-      projection: { id: 1, name: 1, profileImageUrl: 1 },
-    }).toArray();
+    const claimerIds = [...new Set(queueItems.map(listing => listing.claimedBy).filter((id): id is string => Boolean(id)))];
+    const [owners, claimers] = await Promise.all([
+      users.find({ id: { $in: ownerIds } }, { projection: { id: 1, name: 1, profileImageUrl: 1 } }).toArray(),
+      claimerIds.length ? users.find({ id: { $in: claimerIds } }, { projection: { id: 1, name: 1, role: 1, staffRole: 1 } }).toArray() : Promise.resolve([]),
+    ]);
     const ownerMap = new Map(owners.map(owner => [owner.id, owner]));
+    const claimerMap = new Map(claimers.map(cl => [cl.id, cl]));
     const restrictions = await userRestrictions.find({ status: 'active' }).toArray();
     const restrictionCounts = new Map<string, number>();
     for (const restriction of restrictions) {
@@ -3943,15 +4188,21 @@ app.get('/api/admin/moderation/queue', adminMiddleware, requirePermission('listi
       if (expiration && new Date(expiration).getTime() <= Date.now()) continue;
       restrictionCounts.set(restriction.userId, (restrictionCounts.get(restriction.userId) ?? 0) + 1);
     }
-    const items = queueItems.map(listing => ({
-      ...listing,
-      seller: ownerMap.get(listing.userId)?.name ?? 'Community member',
-      sellerAvatar: ownerMap.get(listing.userId)?.profileImageUrl,
-      activeRestrictionCount: restrictionCounts.get(listing.userId) ?? 0,
-      riskScore: listing.riskScore ?? null,
-      riskFlags: listing.riskFlags ?? [],
-      riskSummary: listing.riskSummary ?? 'No automated risk assessment recorded',
-    }));
+    const items = queueItems.map(listing => {
+      const claimer = listing.claimedBy ? claimerMap.get(listing.claimedBy) : undefined;
+      const claimerRole = claimer?.role === 'admin' ? claimer.staffRole : claimer?.role === 'moderator' ? 'moderator' : undefined;
+      return {
+        ...listing,
+        seller: ownerMap.get(listing.userId)?.name ?? 'Community member',
+        sellerAvatar: ownerMap.get(listing.userId)?.profileImageUrl,
+        activeRestrictionCount: restrictionCounts.get(listing.userId) ?? 0,
+        riskScore: listing.riskScore ?? null,
+        riskFlags: listing.riskFlags ?? [],
+        riskSummary: listing.riskSummary ?? 'No automated risk assessment recorded',
+        claimedByName: claimer?.name,
+        claimedByDepartment: claimerRole ? getDepartmentForRole(claimerRole).label : undefined,
+      };
+    });
     res.json({ success: true, items, total: items.length });
   } catch (error) {
     console.error('Moderation queue lookup failed:', error);
@@ -4029,6 +4280,13 @@ app.patch('/api/admin/listing-reports/:id', adminMiddleware, requirePermission('
     if (report.status !== 'pending') {
       return res.status(409).json({ success: false, message: 'This report has already been reviewed' });
     }
+    if (report.claimedBy && report.claimedBy !== req.user.userId) {
+      const owner = await users.findOne({ id: report.claimedBy });
+      return res.status(409).json({
+        success: false,
+        message: `This report is claimed by ${owner?.name ?? 'another moderator'}. Request a handover or use Manager Take Over first.`,
+      });
+    }
 
     const now = new Date().toISOString();
     await listingReports.updateOne({ id: report.id }, { $set: {
@@ -4059,7 +4317,7 @@ app.patch('/api/admin/listing-reports/:id', adminMiddleware, requirePermission('
 
 app.post('/api/admin/moderation/decide', adminMiddleware, requirePermission('listings:review'), async (req: any, res) => {
   try {
-    const { listingId, decision, reason } = req.body;
+    const { listingId, decision, reason, escalateDepartment, escalateMinTier } = req.body;
     if (typeof listingId !== 'string' || !['approve', 'reject', 'flag', 'escalate'].includes(decision)) {
       return res.status(400).json({ success: false, message: 'Provide a listing and valid moderation decision' });
     }
@@ -4074,19 +4332,89 @@ app.post('/api/admin/moderation/decide', adminMiddleware, requirePermission('lis
     if (!['pending_review', 'flagged'].includes(listing.status)) {
       return res.status(409).json({ success: false, message: 'Listing is no longer awaiting moderation' });
     }
+    if (listing.claimedBy && listing.claimedBy !== req.user.userId && decision !== 'escalate') {
+      const claimer = await users.findOne({ id: listing.claimedBy });
+      return res.status(409).json({
+        success: false,
+        code: 'CASE_ALREADY_OWNED',
+        ownerName: claimer?.name ?? 'another moderator',
+        message: `This listing is currently claimed by ${claimer?.name ?? 'another moderator'}. Request a handover or use Manager Take Over with a reason.`,
+      });
+    }
     const status = decision === 'approve' ? 'active' : decision === 'reject' ? 'rejected' : 'flagged';
-    await listings.updateOne({ id: listingId }, { $set: {
-      status,
-      moderatedBy: req.user.userId,
-      moderatedAt: new Date().toISOString(),
-      moderationReason: typeof reason === 'string' ? reason.slice(0, 500) : 'Moderation decision recorded',
-    } });
+    const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 500) : 'Moderation decision recorded';
+    const targetDept = typeof escalateDepartment === 'string' ? getDepartmentById(escalateDepartment) : undefined;
+    const minTier: StaffTier = escalateMinTier === 1 || escalateMinTier === 2 || escalateMinTier === 3 ? escalateMinTier : 2;
+    const nowIso = new Date().toISOString();
+
+    await listings.updateOne({ id: listingId }, {
+      $set: {
+        status,
+        moderatedBy: req.user.userId,
+        moderatedAt: nowIso,
+        moderationReason: cleanReason,
+        ...(decision === 'escalate' ? {
+          escalatedToDepartment: targetDept?.id ?? 'trust_safety',
+          escalatedMinTier: minTier,
+          escalationReason: cleanReason,
+        } : {}),
+      },
+      ...(decision === 'approve' || decision === 'reject' ? { $unset: { claimedBy: '', claimedAt: '' } } : {}),
+    });
+
+    if (decision === 'escalate') {
+      const actor = await users.findOne({ id: req.user.userId });
+      const deptId = targetDept?.id ?? 'trust_safety';
+      const escalation: CaseHandoverRecord = {
+        id: `esc_${uid()}`,
+        entityType: 'listing',
+        entityId: listing.id,
+        entityTitle: String(listing.data?.title ?? listing.data?.name ?? `Listing ${listing.id}`),
+        kind: 'escalation',
+        fromUserId: req.user.userId,
+        fromUserName: actor?.name || 'Moderator',
+        fromDepartment: getDepartmentForRole(req.staffRole).label,
+        toDepartment: deptId,
+        toDepartmentLabel: targetDept?.label ?? 'Trust & Safety',
+        toMinTier: minTier,
+        reason: cleanReason,
+        summary: `Escalated from moderation queue (${listing.section}).`,
+        status: 'pending',
+        createdAt: nowIso,
+      };
+      await caseHandovers.insertOne(escalation);
+      await appendCaseTimelineEvent(caseNotes, uid, {
+        entityType: 'listing',
+        entityId: listing.id,
+        actorId: req.user.userId,
+        actorName: actor?.name || 'Moderator',
+        actorRole: req.staffRole,
+        content: `Escalated listing to ${escalation.toDepartmentLabel} (Tier ${minTier}+). Reason: ${cleanReason}`,
+      });
+      const staff = await users.find({ role: { $in: ['admin', 'moderator'] } }).toArray();
+      for (const m of staff) {
+        if (m.id === req.user.userId || m.deletedAt) continue;
+        const role = m.role === 'admin' ? m.staffRole : 'moderator';
+        if (role === 'superadmin' || (getDepartmentForRole(role).id === deptId && getEffectiveStaffTier(role, m.staffTier) >= minTier)) {
+          await notifyStaff(staffNotifications, uid, emitAdminEvent, {
+            recipientId: m.id,
+            type: 'case_escalated',
+            title: `Listing escalated: ${escalation.entityTitle}`,
+            body: cleanReason,
+            href: buildCaseHref('listing', listing.id),
+            entityType: 'listing',
+            entityId: listing.id,
+          });
+        }
+      }
+    }
+
     await adminLogs.insertOne({
       id: uid(), action: `listing_${decision}`, performedBy: requestActorId(req), timestamp: new Date(),
-      details: { listingId, decision, reason: typeof reason === 'string' ? reason.slice(0, 500) : '' },
+      details: { listingId, decision, reason: cleanReason, escalatedToDepartment: decision === 'escalate' ? (targetDept?.id ?? 'trust_safety') : undefined },
     });
     emitAdminEvent('moderation', `listing_${decision}`, listingId);
-    res.json({ success: true, status, message: `Listing marked as ${status}` });
+    res.json({ success: true, status, message: decision === 'escalate' ? `Escalated to ${targetDept?.label ?? 'Trust & Safety'}` : `Listing marked as ${status}` });
   } catch (error) {
     console.error('Moderation decision failed:', error);
     res.status(500).json({ success: false, message: 'Could not record moderation decision' });
@@ -4102,6 +4430,7 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
     }
     const modifiedIds: string[] = [];
     const failedIds: string[] = [];
+    const claimedSkippedIds: string[] = [];
     const status = decision === 'approve' ? 'active' : 'rejected';
     const hiddenIds = await getHiddenAccountIds(req.staffRole);
     for (const id of [...new Set(listingIds as string[])]) {
@@ -4115,6 +4444,11 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
         failedIds.push(id);
         continue;
       }
+      if (listing.claimedBy && listing.claimedBy !== req.user.userId) {
+        claimedSkippedIds.push(id);
+        failedIds.push(id);
+        continue;
+      }
       await listings.updateOne({ id }, { $set: {
         status,
         moderatedBy: req.user.userId,
@@ -4125,10 +4459,17 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
     }
     await adminLogs.insertOne({
       id: uid(), action: `bulk_listing_${decision}`, performedBy: requestActorId(req), timestamp: new Date(),
-      details: { modifiedIds, failedIds },
+      details: { modifiedIds, failedIds, claimedSkippedIds },
     });
     emitAdminEvent('moderation', `bulk_listing_${decision}`);
-    res.json({ success: true, modifiedIds, failedIds, message: `Processed ${modifiedIds.length} listings; ${failedIds.length} were skipped` });
+    const claimedNote = claimedSkippedIds.length > 0 ? ` (${claimedSkippedIds.length} skipped because claimed by another moderator)` : '';
+    res.json({
+      success: true,
+      modifiedIds,
+      failedIds,
+      claimedSkippedIds,
+      message: `Processed ${modifiedIds.length} listings; ${failedIds.length} were skipped${claimedNote}`,
+    });
   } catch (error) {
     console.error('Bulk moderation decision failed:', error);
     res.status(500).json({ success: false, message: 'Could not process moderation decisions' });
@@ -4389,10 +4730,17 @@ app.get('/api/admin/db-stats', adminMiddleware, requirePermission('system:health
 app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:read'), async (req: any, res) => {
   try {
     const validStaffRoles = VALID_ADMIN_STAFF_ROLES;
-    const [adminUsers, legacyModerators] = await Promise.all([
+    const [adminUsers, legacyModerators, openTickets, openDisputes, openListings] = await Promise.all([
       users.find({ role: 'admin' }).sort({ createdAt: -1 }).toArray(),
       users.find({ role: 'moderator' }).sort({ createdAt: -1 }).toArray(),
+      supportTickets.find({ status: { $in: ['open', 'in_progress', 'waiting_user', 'escalated'] } }).toArray(),
+      disputes.find({ status: { $in: ['open', 'investigating', 'escalated'] } }).toArray(),
+      listings.find({ status: { $in: ['pending_review', 'flagged'] } }).toArray(),
     ]);
+    const loadCount = (staffId: string) =>
+      openTickets.filter(t => t.assignedTo === staffId).length +
+      openDisputes.filter(d => d.assignedTo === staffId).length +
+      openListings.filter(l => l.claimedBy === staffId).length;
     const staff = [
       ...adminUsers.flatMap(user => {
         if (!user.staffRole || !validStaffRoles.includes(user.staffRole) || !canViewStaffAccount(req.staffRole, user)) return [];
@@ -4401,10 +4749,23 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:read'), as
           name: user.name,
           email: user.email,
           staffRole: user.staffRole,
+          staffTier: getEffectiveStaffTier(user.staffRole, user.staffTier),
+          staffTitle: user.staffTitle,
+          availabilityStatus: user.availabilityStatus ?? 'online',
+          availabilityNote: user.availabilityNote,
+          openWorkload: loadCount(user.id),
           createdAt: user.createdAt,
           setupPending: Boolean(user.staffSetupPending),
           moderationVerticals: user.moderationVerticals ?? [],
           sessionsRevokedAt: user.sessionsRevokedAt,
+          mfaEnrolled: Boolean(user.mfaEnrolled),
+          leaveStart: user.leaveStart,
+          leaveEnd: user.leaveEnd,
+          backupStaffId: user.backupStaffId,
+          shiftNote: user.shiftNote,
+          inviteSentAt: user.inviteSentAt,
+          inviteExpiresAt: user.inviteExpiresAt,
+          lastSeenAt: user.lastSeenAt,
         }];
       }),
       ...legacyModerators.filter(user => canViewStaffAccount(req.staffRole, user)).map(user => ({
@@ -4412,7 +4773,17 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:read'), as
         name: user.name,
         email: user.email,
         staffRole: 'moderator' as const,
+        staffTier: getEffectiveStaffTier('moderator', user.staffTier),
+        staffTitle: user.staffTitle,
+        availabilityStatus: user.availabilityStatus ?? 'online',
+        availabilityNote: user.availabilityNote,
+        openWorkload: loadCount(user.id),
         createdAt: user.createdAt,
+        mfaEnrolled: Boolean(user.mfaEnrolled),
+        leaveStart: user.leaveStart,
+        leaveEnd: user.leaveEnd,
+        backupStaffId: user.backupStaffId,
+        shiftNote: user.shiftNote,
       })),
     ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     res.json({ success: true, staff });
@@ -5774,12 +6145,24 @@ app.post('/api/admin/features/:name', adminMiddleware, requirePermission('system
       const preservedHiddenTargets = (existing?.targetUsers ?? []).filter((id: string) => hiddenIds.has(id));
       visibleTargetUsers = [...new Set([...visibleTargetUsers, ...preservedHiddenTargets])];
     }
+    const existingFlag = await featureFlags.findOne({ name });
+    const previousEnabled = existingFlag?.enabled ?? true;
     await featureFlags.updateOne(
       { name },
       { $set: { name, enabled, scope: scope || 'global', targetUsers: visibleTargetUsers, lastModified: new Date(), modifiedBy: req.user.userId } },
       { upsert: true }
     );
-    await adminLogs.insertOne({ id: uid(), action: 'toggle_feature', performedBy: requestActorId(req), timestamp: new Date(), details: { name, enabled } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'toggle_feature',
+      performedBy: requestActorId(req),
+      timestamp: new Date(),
+      details: {
+        name,
+        enabled,
+        diff: previousEnabled !== enabled ? [{ field: 'enabled', before: previousEnabled, after: enabled }] : [],
+      },
+    });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -6251,6 +6634,34 @@ async function start() {
       notificationTemplates,
       approvalRequests,
       gdprRequests,
+      staffNotifications,
+      caseNotes,
+      caseHandovers,
+    },
+  });
+
+  registerAdminCollaborationRoutes({
+    app,
+    adminMiddleware,
+    requirePermission,
+    getHiddenAccountIds,
+    requestActorId,
+    uid,
+    emitAdminEvent,
+    collections: {
+      users,
+      supportTickets,
+      disputes,
+      listings,
+      listingReports,
+      verificationRequests,
+      gdprRequests,
+      userRestrictions,
+      crmTasks,
+      adminLogs,
+      staffNotifications,
+      caseNotes,
+      caseHandovers,
     },
   });
 
@@ -6260,6 +6671,25 @@ async function start() {
     void runScheduledBackofficeCleanup({ adCampaigns, listings, stories });
   }, 15 * 60_000);
   cleanupTimer.unref?.();
+
+  // Run automated SLA warning & urgent breach escalation sweep every 10 minutes.
+  const slaSweepCollections = {
+    users,
+    supportTickets,
+    staffNotifications,
+    caseNotes,
+    caseHandovers,
+    adminLogs,
+  };
+  void runSlaEscalationSweep({ collections: slaSweepCollections, uid, emitAdminEvent }).catch(err => {
+    console.warn('Initial SLA sweep failed:', err);
+  });
+  const slaSweepTimer = setInterval(() => {
+    void runSlaEscalationSweep({ collections: slaSweepCollections, uid, emitAdminEvent }).catch(err => {
+      console.warn('Scheduled SLA sweep failed:', err);
+    });
+  }, 10 * 60_000);
+  slaSweepTimer.unref?.();
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ success: false, message: 'API route not found' });

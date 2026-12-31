@@ -499,12 +499,12 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             { label: 'Overdue follow-ups', value: insights?.overdueFollowUps ?? '—' },
           ].map(metric => (
             <div key={metric.label} className="min-w-0 rounded-lg bg-[#F8FAFB] px-3 py-2">
-              <p className="truncate text-[9px] font-semibold uppercase tracking-wide text-[#8491A0]">{metric.label}</p>
+              <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-[#5E6D7E]">{metric.label}</p>
               <p className="mt-1 text-sm font-bold text-[#34475A]">{metric.value}</p>
             </div>
           ))}
           {insights && (
-            <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[10px] text-[#778596] sm:col-span-4 2xl:col-span-7">
+            <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[11px] text-[#526273] sm:col-span-4 2xl:col-span-7">
               <span className="font-semibold text-[#526273]">Segments</span>
               {Object.entries(insights.segmentCounts).map(([segment, count]) => (
                 <span key={segment}>{segment.replace('-', ' ')} <strong className="text-[#34475A]">{count}</strong></span>
@@ -517,10 +517,10 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <h3 className="text-sm font-bold text-[#304255]">{activeTab.label} accounts</h3>
-              <Badge variant="secondary" className="rounded-md border-0 bg-[#F0F3F6] px-2 py-0.5 text-[10px] font-semibold text-[#617184]">
+              <Badge variant="secondary" className="rounded-md border-0 bg-[#F0F3F6] px-2 py-0.5 text-[11px] font-semibold text-[#526273]">
                 {filteredCount.toLocaleString()}
               </Badge>
-              <p className="hidden text-[11px] text-[#8995A2] sm:block">
+              <p className="hidden text-[11px] text-[#5E6D7E] sm:block">
                 {searchQuery
                   ? `${filteredCount.toLocaleString()} matching accounts`
                   : `${filteredCount.toLocaleString()} accounts`}
@@ -560,8 +560,8 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 }`}
               >
                 {tab.label}
-                <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${
-                  accessFilter === tab.id ? 'bg-white text-[#286C65]' : 'bg-[#F0F3F6] text-[#778596]'
+                <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${
+                  accessFilter === tab.id ? 'bg-white text-[#286C65]' : 'bg-[#F0F3F6] text-[#526273]'
                 }`}>
                   {accountCounts[tab.id].toLocaleString()}
                 </span>
@@ -640,11 +640,11 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               onChange={event => { setTagFilter(event.target.value); setCurrentPage(1); }}
               className="h-9 min-w-20 sm:w-28"
             />
-            <label className="flex items-center gap-1 text-[10px] text-[#8491A0]">
+            <label className="flex items-center gap-1 text-[11px] text-[#5E6D7E]">
               Joined
               <Input aria-label="Joined from date" type="date" value={joinedFrom} onChange={event => { setJoinedFrom(event.target.value); setCurrentPage(1); }} className="h-9 w-32 text-[11px]" />
             </label>
-            <label className="flex items-center gap-1 text-[10px] text-[#8491A0]">
+            <label className="flex items-center gap-1 text-[11px] text-[#5E6D7E]">
               to
               <Input aria-label="Joined through date" type="date" value={joinedTo} onChange={event => { setJoinedTo(event.target.value); setCurrentPage(1); }} className="h-9 w-32 text-[11px]" />
             </label>
@@ -703,7 +703,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
         <Table className="w-full table-fixed">
             <TableHeader>
               <TableRow className="border-[#E8EDF2] bg-[#F8FAFB] hover:bg-[#F8FAFB]">
-                <TableHead className="w-[48%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[32%] xl:w-[21%]">
+                <TableHead className="w-[48%] px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] md:w-[32%] xl:w-[21%]">
                   <span className="flex items-center gap-2">
                     {canSelectAccounts && selectableUsers.length > 0 && (
                       <input
@@ -717,17 +717,17 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                     Account
                   </span>
                 </TableHead>
-                <TableHead className="hidden w-[30%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:table-cell xl:w-[22%]">Email</TableHead>
-                <TableHead className="hidden w-[14%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] xl:table-cell">Phone</TableHead>
-                <TableHead className="w-[28%] px-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[20%] xl:w-[16%]">Access</TableHead>
-                <TableHead className="hidden w-[17%] px-3 text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] xl:table-cell">Joined</TableHead>
-                <TableHead className="w-[24%] px-1.5 text-right text-[9px] font-bold uppercase tracking-[0.1em] text-[#8491A0] md:w-[18%] xl:w-[10%]">Actions</TableHead>
+                <TableHead className="hidden w-[30%] px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] md:table-cell xl:w-[22%]">Email</TableHead>
+                <TableHead className="hidden w-[14%] px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] xl:table-cell">Phone</TableHead>
+                <TableHead className="w-[28%] px-2 text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] md:w-[20%] xl:w-[16%]">Access</TableHead>
+                <TableHead className="hidden w-[17%] px-3 text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] xl:table-cell">Joined</TableHead>
+                <TableHead className="w-[24%] px-1.5 text-right text-[11px] font-bold uppercase tracking-[0.1em] text-[#5E6D7E] md:w-[18%] xl:w-[10%]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={6} className="h-40 text-center text-xs text-[#778596]">
+                  <TableCell colSpan={6} className="h-40 text-center text-xs text-[#526273]">
                     Loading {activeTab.label.toLowerCase()} accounts…
                   </TableCell>
                 </TableRow>
@@ -770,44 +770,44 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                             >
                               {account.name || 'Unnamed account'}
                             </Button>
-                            {account.email && <span className="mt-1 block truncate text-[10px] text-[#8995A2] md:hidden">{account.email}</span>}
-                            {account.phoneNumber && <span className="mt-1 hidden truncate text-[10px] text-[#8995A2] md:block xl:hidden">{account.phoneNumber}</span>}
-                            {isCurrentUser && <span className="mt-1 inline-block rounded bg-[#EFF5F4] px-1 py-0.5 text-[9px] font-bold text-[#34776F]">You</span>}
+                            {account.email && <span className="mt-1 block truncate text-[11px] text-[#5E6D7E] md:hidden">{account.email}</span>}
+                            {account.phoneNumber && <span className="mt-1 hidden truncate text-[11px] text-[#5E6D7E] md:block xl:hidden">{account.phoneNumber}</span>}
+                            {isCurrentUser && <span className="mt-1 inline-block rounded bg-[#EFF5F4] px-1 py-0.5 text-[11px] font-bold text-[#34776F]">You</span>}
                             {crmProfile && (crmProfile.segment !== 'unassigned' || crmProfile.tags.length > 0) && (
                               <span className="mt-1 flex flex-wrap gap-1">
                                 {crmProfile.segment !== 'unassigned' && (
-                                  <span className="rounded bg-[#F1F5F8] px-1 py-0.5 text-[9px] text-[#617184]">{crmProfile.segment}</span>
+                                  <span className="rounded bg-[#F1F5F8] px-1 py-0.5 text-[11px] text-[#526273]">{crmProfile.segment}</span>
                                 )}
                                 {crmProfile.tags.slice(0, 2).map(tag => (
-                                  <span key={tag} className="rounded bg-[#F8F3E9] px-1 py-0.5 text-[9px] text-[#806221]">{tag}</span>
+                                  <span key={tag} className="rounded bg-[#F8F3E9] px-1 py-0.5 text-[11px] text-[#806221]">{tag}</span>
                                 ))}
                               </span>
                             )}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden max-w-0 truncate px-3 text-xs text-[#617184] md:table-cell" title={account.email || undefined}>{account.email || '—'}</TableCell>
-                      <TableCell className="hidden max-w-0 truncate whitespace-nowrap px-3 text-xs text-[#617184] xl:table-cell" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
+                      <TableCell className="hidden max-w-0 truncate px-3 text-xs text-[#526273] md:table-cell" title={account.email || undefined}>{account.email || '—'}</TableCell>
+                      <TableCell className="hidden max-w-0 truncate whitespace-nowrap px-3 text-xs text-[#526273] xl:table-cell" title={account.phoneNumber || undefined}>{account.phoneNumber || '—'}</TableCell>
                       <TableCell className="px-2 py-2">
                         {account.deletedAt ? (
-                          <Badge variant="outline" className="max-w-full truncate rounded-md border-[#F0DFB6] bg-[#FFF8E9] px-1.5 py-0.5 text-[9px] font-semibold text-[#806221] sm:text-[10px]">
+                          <Badge variant="outline" className="max-w-full truncate rounded-md border-[#F0DFB6] bg-[#FFF8E9] px-1.5 py-0.5 text-[11px] font-semibold text-[#806221] sm:text-[11px]">
                             Deactivated
                           </Badge>
                         ) : isStaffRole(account.staffRole) || account.role === 'moderator' ? (
-                          <Badge variant="secondary" title={ROLE_LABELS[isStaffRole(account.staffRole) ? account.staffRole : 'moderator']} className="max-w-full truncate rounded-md border border-[#DCE9E6] bg-[#EFF6F4] px-1.5 py-0.5 text-[9px] font-semibold text-[#34776F] sm:text-[10px]">
+                          <Badge variant="secondary" title={ROLE_LABELS[isStaffRole(account.staffRole) ? account.staffRole : 'moderator']} className="max-w-full truncate rounded-md border border-[#DCE9E6] bg-[#EFF6F4] px-1.5 py-0.5 text-[11px] font-semibold text-[#34776F] sm:text-[11px]">
                             {ROLE_LABELS[isStaffRole(account.staffRole) ? account.staffRole : 'moderator']}
                           </Badge>
                         ) : account.role === 'admin' ? (
-                          <Badge variant="outline" title="Admin role needs staff setup" className="max-w-full truncate rounded-md border-[#F0DFB6] bg-[#FFF8E9] px-1.5 py-0.5 text-[9px] font-semibold text-[#806221] sm:text-[10px]">
+                          <Badge variant="outline" title="Admin role needs staff setup" className="max-w-full truncate rounded-md border-[#F0DFB6] bg-[#FFF8E9] px-1.5 py-0.5 text-[11px] font-semibold text-[#806221] sm:text-[11px]">
                             <span className="sm:hidden">Needs setup</span><span className="hidden sm:inline">Needs staff setup</span>
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="max-w-full truncate rounded-md border-[#E5EAF0] bg-[#F7F9FA] px-1.5 py-0.5 text-[9px] font-medium text-[#66798D] sm:text-[10px]">
+                          <Badge variant="outline" className="max-w-full truncate rounded-md border-[#E5EAF0] bg-[#F7F9FA] px-1.5 py-0.5 text-[11px] font-medium text-[#66798D] sm:text-[11px]">
                             {accessFilter === 'sellers' ? 'Seller' : accessFilter === 'other' ? 'Other role' : 'Customer'}
                           </Badge>
                         )}
                       </TableCell>
-                      <TableCell className="hidden whitespace-nowrap px-3 text-[11px] text-[#778596] xl:table-cell">
+                      <TableCell className="hidden whitespace-nowrap px-3 text-[11px] text-[#526273] xl:table-cell">
                         {account.createdAt && !Number.isNaN(new Date(account.createdAt).getTime())
                           ? new Date(account.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
                           : '—'}
@@ -815,16 +815,16 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                       <TableCell className="px-1.5 py-2">
                         <div className="flex items-center justify-end gap-0.5">
                           {canManageCrm && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="Open CRM profile" aria-label={`Open ${account.name || 'user'} CRM profile`} onClick={() => setCrmAccount(account)}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#526273] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="Open CRM profile" aria-label={`Open ${account.name || 'user'} CRM profile`} onClick={() => setCrmAccount(account)}>
                               <UserRound className="h-3.5 w-3.5" />
                             </Button>
                           )}
-                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#526273] hover:bg-[#EFF6F4] hover:text-[#286C65]" title="View account history" aria-label={`View ${account.name || 'user'} account history`} onClick={() => void openTimeline(account)}>
                             <Clock3 className="h-3.5 w-3.5" />
                           </Button>
                           {(canDeactivateThisAccount || canRestrictUsers) && !isCurrentUser && <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#778596] hover:bg-[#EFF6F4] hover:text-[#286C65]" aria-label={`Manage ${account.name || 'user'}`}>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md text-[#526273] hover:bg-[#EFF6F4] hover:text-[#286C65]" aria-label={`Manage ${account.name || 'user'}`}>
                                 <Edit className="h-3.5 w-3.5" />
                               </Button>
                             </DropdownMenuTrigger>
@@ -853,7 +853,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               ) : (
                 <TableRow>
                   <TableCell colSpan={6} className="h-40 text-center">
-                    <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-[#778596]">
+                    <div className="flex flex-col items-center justify-center gap-1.5 px-4 text-[#526273]">
                       <Users className="mb-1 h-5 w-5 text-[#A8B2BD]" aria-hidden="true" />
                       <p className="text-xs font-semibold text-[#425467]">{searchQuery ? 'No matching accounts' : `No ${activeTab.label.toLowerCase()} accounts yet`}</p>
                       <p className="text-[11px]">{searchQuery ? 'Try another search or choose a different tab.' : 'Accounts that match this tab will appear here.'}</p>
@@ -874,12 +874,12 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             </TableBody>
           </Table>
         <div className="flex flex-col gap-3 border-t border-[#E8EDF2] px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-          <p className="text-[11px] text-[#778596]">
+          <p className="text-[11px] text-[#526273]">
             Showing <span className="font-semibold text-[#425467]">{firstVisible.toLocaleString()}–{lastVisible.toLocaleString()}</span> of <span className="font-semibold text-[#425467]">{filteredCount.toLocaleString()}</span>
             {pageCount > 1 && <span> · page {currentPage} of {pageCount}</span>}
           </p>
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
-            <label className="flex items-center gap-1.5 text-[11px] text-[#778596]">
+            <label className="flex items-center gap-1.5 text-[11px] text-[#526273]">
               Rows
               <select
                 aria-label="Rows per page"
@@ -900,11 +900,11 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 aria-label="Previous page"
                 disabled={currentPage <= 1}
                 onClick={() => setCurrentPage(page => Math.max(1, page - 1))}
-                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#617184] disabled:opacity-40"
+                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#526273] disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" />
               </Button>
-              <span className="min-w-[76px] text-center text-[11px] text-[#617184]" aria-live="polite">Page {currentPage} of {pageCount}</span>
+              <span className="min-w-[76px] text-center text-[11px] text-[#526273]" aria-live="polite">Page {currentPage} of {pageCount}</span>
               <Button
                 type="button"
                 variant="outline"
@@ -912,7 +912,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 aria-label="Next page"
                 disabled={currentPage >= pageCount}
                 onClick={() => setCurrentPage(page => Math.min(pageCount, page + 1))}
-                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#617184] disabled:opacity-40"
+                className="h-8 w-8 rounded-md border-[#E1E7ED] text-[#526273] disabled:opacity-40"
               >
                 <ChevronRight className="h-4 w-4" />
               </Button>
@@ -991,7 +991,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            <p className="rounded-md bg-[#F8FAFB] p-3 text-xs text-[#617184]">
+            <p className="rounded-md bg-[#F8FAFB] p-3 text-xs text-[#526273]">
               {selectedIds.size} selected. No email or external marketing message will be sent.
             </p>
             <Textarea
@@ -1003,7 +1003,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
               aria-label="Product update message"
             />
             {isOutreachRetry && <p className="text-[11px] text-[#806221]">Message locked for safe retry. The same campaign ID prevents duplicate sends to accounts already reached.</p>}
-            <p className="text-right text-[10px] text-[#8491A0]">{outreachDraft.length}/2,000</p>
+            <p className="text-right text-[11px] text-[#5E6D7E]">{outreachDraft.length}/2,000</p>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setIsOutreachOpen(false)}>Cancel</Button>
               <Button type="button" onClick={() => void handleOutreach()} disabled={isOutreachSending || !outreachDraft.trim()}>

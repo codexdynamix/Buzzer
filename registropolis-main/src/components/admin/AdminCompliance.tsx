@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Download, MessageSquare, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
 import type { GdprRequest } from '@/types/adminTypes';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
+import { AdminCaseDrawer } from './AdminCaseDrawer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,6 +39,7 @@ export const AdminCompliance: React.FC = () => {
   const [processTarget, setProcessTarget] = useState<GdprRequest | null>(null);
   const [processStatus, setProcessStatus] = useState<GdprRequest['status']>('in_progress');
   const [processNote, setProcessNote] = useState('');
+  const [collabTarget, setCollabTarget] = useState<GdprRequest | null>(null);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -186,13 +188,13 @@ export const AdminCompliance: React.FC = () => {
 
       <AdminPanel title="Data subject requests" description="Completing an erasure request anonymizes the account profile immediately.">
         {isLoading ? (
-          <AdminState title="Loading requests" description="Fetching compliance queue." />
+          <AdminTableSkeleton rows={5} cols={6} />
         ) : requests.length === 0 ? (
           <AdminState title="No compliance requests" description="Export and erasure requests will appear here." kind="success" />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-xs">
-              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+              <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                 <tr>
                   <th className="px-3 py-2.5 font-semibold">Account</th>
                   <th className="px-3 py-2.5 font-semibold">Type</th>
@@ -207,18 +209,18 @@ export const AdminCompliance: React.FC = () => {
                   <tr key={req.id} className="hover:bg-[#FAFCFC]">
                     <td className="px-3 py-3">
                       <div className="font-semibold text-[#243447]">{req.userName || req.userId}</div>
-                      <div className="mt-0.5 text-[10px] text-[#8995A2]">{req.userEmail || req.userId}</div>
+                      <div className="mt-0.5 text-[11px] text-[#5E6D7E]">{req.userEmail || req.userId}</div>
                     </td>
                     <td className="px-3 py-3">
-                      <Badge variant="outline" className="text-[10px]">{req.type}</Badge>
+                      <Badge variant="outline" className="text-[11px]">{req.type}</Badge>
                     </td>
                     <td className="max-w-xs px-3 py-3 text-[#526273]">
                       <div className="truncate">{req.reason || '—'}</div>
-                      {req.note && <div className="truncate text-[11px] text-[#8995A2]">Note: {req.note}</div>}
+                      {req.note && <div className="truncate text-[11px] text-[#5E6D7E]">Note: {req.note}</div>}
                     </td>
                     <td className="px-3 py-3 text-[#66798D]">{new Date(req.requestedAt).toLocaleDateString()}</td>
                     <td className="px-3 py-3">
-                      <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${STATUS_STYLE[req.status]}`}>
+                      <span className={`inline-flex rounded-md px-2 py-1 text-[11px] font-semibold ${STATUS_STYLE[req.status]}`}>
                         {req.status.replace('_', ' ')}
                       </span>
                     </td>
@@ -229,6 +231,15 @@ export const AdminCompliance: React.FC = () => {
                             <Download size={14} />
                           </Button>
                         )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setCollabTarget(req)}
+                          title="Collaborate, claim, or escalate"
+                        >
+                          <MessageSquare size={14} />
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
@@ -331,6 +342,14 @@ export const AdminCompliance: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+      <AdminCaseDrawer
+        open={Boolean(collabTarget)}
+        onOpenChange={open => { if (!open) setCollabTarget(null); }}
+        entityType="gdpr"
+        entityId={collabTarget?.id ?? ''}
+        title={collabTarget ? `GDPR ${collabTarget.type}: ${collabTarget.userName || collabTarget.userId}` : 'GDPR request'}
+        onChanged={() => void loadData()}
+      />
     </AdminPage>
   );
 };

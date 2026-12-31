@@ -129,7 +129,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
               <X size={15} />
             </button>
           )}
-          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded border border-[#D1C9BC] text-[10px] text-[#6E7A8A] font-mono">
+          <span className="hidden sm:inline-block px-1.5 py-0.5 rounded border border-[#D1C9BC] text-[11px] text-[#6E7A8A] font-mono">
             ESC
           </span>
         </div>
@@ -208,7 +208,7 @@ export default function GlobalSearchModal({ isOpen, onClose }: GlobalSearchModal
                       )}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5 mb-0.5">
-                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-800">
+                          <span className="text-[11px] font-semibold px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-800">
                             {SECTOR_LABELS[item.section] || item.section}
                           </span>
                           <span className="font-semibold text-xs text-[#0F1923] truncate group-hover:text-[#1A3353]">

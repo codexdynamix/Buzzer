@@ -3,7 +3,7 @@ import { CalendarDays, MapPin, Megaphone, Phone, Plus, RefreshCw, Search, Trash2
 import { toast } from 'sonner';
 import { adminBackofficeAPI, adminCRMAPI, businessesAPI } from '@/services/apiService';
 import type { AdCampaign } from '@/types/adminTypes';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -323,7 +323,7 @@ export const AdminMerchantPortal: React.FC = () => {
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-full sm:w-64">
-                <Search aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8995A2]" />
+                <Search aria-hidden="true" size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5E6D7E]" />
                 <Input
                   aria-label="Search merchants"
                   placeholder="Search merchants"
@@ -349,7 +349,7 @@ export const AdminMerchantPortal: React.FC = () => {
           }
         >
           {isLoading ? (
-            <AdminState title="Loading merchants" description="Fetching merchant directory." />
+            <AdminTableSkeleton rows={5} cols={5} />
           ) : filteredMerchants.length === 0 ? (
             <AdminState
               title="No merchants found"
@@ -365,9 +365,9 @@ export const AdminMerchantPortal: React.FC = () => {
                       <img src={merchant.image} alt="" className="h-10 w-10 shrink-0 rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] object-cover" />
                       <div className="min-w-0 flex-1">
                         <h3 className="truncate text-sm font-semibold text-[#34475A]">{merchant.name}</h3>
-                        <p className="truncate text-xs text-[#778596]">{merchant.category}</p>
+                        <p className="truncate text-xs text-[#526273]">{merchant.category}</p>
                       </div>
-                      <span className={`shrink-0 rounded-md px-2 py-1 text-[10px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
+                      <span className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
                         {merchant.tier}
                       </span>
                     </div>
@@ -376,9 +376,9 @@ export const AdminMerchantPortal: React.FC = () => {
                       <p className="flex items-center gap-1.5"><Phone size={12} aria-hidden="true" />{merchant.phone || 'No phone listed'}</p>
                     </div>
                     <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg bg-[#F8FAFB] p-2 text-center">
-                      <div><p className="text-[10px] text-[#8995A2]">Impressions</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.impressions.toLocaleString()}</p></div>
-                      <div><p className="text-[10px] text-[#8995A2]">Clicks</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.clicks.toLocaleString()}</p></div>
-                      <div><p className="text-[10px] text-[#8995A2]">CTR</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.ctr}</p></div>
+                      <div><p className="text-[11px] text-[#5E6D7E]">Impressions</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.impressions.toLocaleString()}</p></div>
+                      <div><p className="text-[11px] text-[#5E6D7E]">Clicks</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.clicks.toLocaleString()}</p></div>
+                      <div><p className="text-[11px] text-[#5E6D7E]">CTR</p><p className="mt-0.5 font-semibold text-[#526273]">{merchant.ctr}</p></div>
                     </div>
                     <Button
                       type="button"
@@ -395,7 +395,7 @@ export const AdminMerchantPortal: React.FC = () => {
               </div>
               <div className="hidden overflow-x-auto lg:block">
                 <table className="w-full min-w-[760px] text-left text-xs">
-                  <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                  <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                     <tr>
                       <th className="px-3 py-2.5 font-semibold">Business</th>
                       <th className="px-3 py-2.5 font-semibold">Location & contact</th>
@@ -414,19 +414,19 @@ export const AdminMerchantPortal: React.FC = () => {
                             <img src={merchant.image} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-[#E5EAF0] bg-[#F5F7FA] object-cover" />
                             <div className="min-w-0">
                               <div className="truncate font-semibold text-[#34475A]">{merchant.name}</div>
-                              <div className="mt-0.5 text-[11px] text-[#778596]">{merchant.category}</div>
+                              <div className="mt-0.5 text-[11px] text-[#526273]">{merchant.category}</div>
                             </div>
                           </div>
                         </td>
                         <td className="px-3 py-3 text-[#526273]">
                           <div className="flex items-center gap-1.5"><MapPin size={12} />{merchant.location}</div>
-                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#8995A2]"><Phone size={11} />{merchant.phone || 'No phone listed'}</div>
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#5E6D7E]"><Phone size={11} />{merchant.phone || 'No phone listed'}</div>
                         </td>
                         <td className="px-3 py-3 text-[#526273]">{merchant.impressions.toLocaleString()}</td>
                         <td className="px-3 py-3 text-[#526273]">{merchant.clicks.toLocaleString()}</td>
                         <td className="px-3 py-3 text-[#526273]">{merchant.ctr}</td>
                         <td className="px-3 py-3">
-                          <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
+                          <span className={`inline-flex rounded-md px-2 py-1 text-[11px] font-semibold ${merchant.isSponsored ? 'bg-[#EFF6F4] text-[#34776F]' : 'bg-[#F1F3F6] text-[#66798D]'}`}>
                             {merchant.tier}
                           </span>
                         </td>
@@ -465,7 +465,7 @@ export const AdminMerchantPortal: React.FC = () => {
           }
         >
           {isLoadingCampaigns ? (
-            <AdminState title="Loading campaigns" description="Fetching scheduled placements." />
+            <AdminTableSkeleton rows={5} cols={5} />
           ) : campaigns.length === 0 ? (
             <AdminState
               title="No ad campaigns yet"
@@ -479,7 +479,7 @@ export const AdminMerchantPortal: React.FC = () => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Campaign</th>
                     <th className="px-3 py-2.5 font-semibold">Slot & verticals</th>
@@ -498,7 +498,7 @@ export const AdminMerchantPortal: React.FC = () => {
                       <tr key={campaign.id} className="hover:bg-[#FAFCFC]">
                         <td className="px-3 py-3">
                           <div className="font-semibold text-[#243447]">{campaign.headline}</div>
-                          <div className="mt-0.5 text-[11px] text-[#778596]">
+                          <div className="mt-0.5 text-[11px] text-[#526273]">
                             {campaign.businessName || campaign.businessId} · {campaign.tag}
                           </div>
                         </td>
@@ -508,7 +508,7 @@ export const AdminMerchantPortal: React.FC = () => {
                           </div>
                           <div className="mt-1 flex flex-wrap gap-1">
                             {(campaign.targetVerticals.length ? campaign.targetVerticals : ['all']).map(v => (
-                              <Badge key={v} variant="outline" className="text-[10px]">{v}</Badge>
+                              <Badge key={v} variant="outline" className="text-[11px]">{v}</Badge>
                             ))}
                           </div>
                         </td>
@@ -520,7 +520,7 @@ export const AdminMerchantPortal: React.FC = () => {
                         </td>
                         <td className="px-3 py-3 text-[#526273]">
                           <div>{campaign.impressions.toLocaleString()} imp · {campaign.clicks.toLocaleString()} clicks</div>
-                          <div className="text-[11px] text-[#8995A2]">CTR {ctr}</div>
+                          <div className="text-[11px] text-[#5E6D7E]">CTR {ctr}</div>
                         </td>
                         <td className="px-3 py-3">
                           <select

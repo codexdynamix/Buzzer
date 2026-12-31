@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
 import { downloadCsv } from '@/lib/csvExport';
 import type { AdminDispute, AdminOrder } from '@/types/adminTypes';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
+import { AdminCaseDrawer } from './AdminCaseDrawer';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +38,7 @@ const ORDER_BADGE: Record<AdminOrder['status'], string> = {
 const DISPUTE_BADGE: Record<AdminDispute['status'], string> = {
   open: 'bg-[#FCECE9] text-[#A14635]',
   investigating: 'bg-[#FFF3D7] text-[#806221]',
+  escalated: 'bg-rose-100 text-rose-800',
   resolved: 'bg-[#EFF6F4] text-[#34776F]',
   dismissed: 'bg-[#F1F3F6] text-[#66798D]',
 };
@@ -59,6 +61,7 @@ export const AdminOrdersDisputes: React.FC = () => {
   const [resolveTarget, setResolveTarget] = useState<AdminDispute | null>(null);
   const [resolveStatus, setResolveStatus] = useState<AdminDispute['status']>('investigating');
   const [resolveNote, setResolveNote] = useState('');
+  const [collabTarget, setCollabTarget] = useState<AdminDispute | null>(null);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -247,13 +250,13 @@ export const AdminOrdersDisputes: React.FC = () => {
           }
         >
           {isLoading ? (
-            <AdminState title="Loading orders" description="Fetching order ledger." />
+            <AdminTableSkeleton rows={5} cols={6} />
           ) : orders.length === 0 ? (
             <AdminState title="No orders found" description="Orders will appear here when buyers inquire on listings." />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Order / Listing</th>
                     <th className="px-3 py-2.5 font-semibold">Buyer</th>
@@ -268,7 +271,7 @@ export const AdminOrdersDisputes: React.FC = () => {
                     <tr key={order.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3">
                         <div className="font-semibold text-[#243447]">{order.listingTitle}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#8995A2]">{order.id}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#5E6D7E]">{order.id}</div>
                       </td>
                       <td className="px-3 py-3 text-[#526273]">{order.buyerName}</td>
                       <td className="px-3 py-3 text-[#526273]">{order.sellerName || order.sellerId}</td>
@@ -315,13 +318,13 @@ export const AdminOrdersDisputes: React.FC = () => {
           }
         >
           {isLoading ? (
-            <AdminState title="Loading disputes" description="Fetching arbitration cases." />
+            <AdminTableSkeleton rows={5} cols={6} />
           ) : disputes.length === 0 ? (
             <AdminState title="No disputes open" description="Behavioral or fulfillment dispute cases will appear here." kind="success" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[780px] text-left text-xs">
-                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[10px] uppercase tracking-wide text-[#778596]">
+                <thead className="border-b border-[#E8EDF2] bg-[#F8FAFB] text-[11px] uppercase tracking-wide text-[#526273]">
                   <tr>
                     <th className="px-3 py-2.5 font-semibold">Case / Order</th>
                     <th className="px-3 py-2.5 font-semibold">Parties</th>
@@ -335,29 +338,37 @@ export const AdminOrdersDisputes: React.FC = () => {
                     <tr key={dispute.id} className="hover:bg-[#FAFCFC]">
                       <td className="px-3 py-3">
                         <div className="font-semibold text-[#243447]">{dispute.listingTitle || dispute.orderId}</div>
-                        <div className="mt-0.5 font-mono text-[10px] text-[#8995A2]">{dispute.id} · Order {dispute.orderId}</div>
+                        <div className="mt-0.5 font-mono text-[11px] text-[#5E6D7E]">{dispute.id} · Order {dispute.orderId}</div>
                       </td>
                       <td className="px-3 py-3 text-[#526273]">
                         <div>Reporter: {dispute.reporterName || dispute.reporterId}</div>
                         {dispute.againstUserName && (
-                          <div className="text-[11px] text-[#8995A2]">Against: {dispute.againstUserName}</div>
+                          <div className="text-[11px] text-[#5E6D7E]">Against: {dispute.againstUserName}</div>
                         )}
                       </td>
                       <td className="px-3 py-3">
-                        <Badge variant="outline" className="text-[10px]">
+                        <Badge variant="outline" className="text-[11px]">
                           {DISPUTE_REASONS.find(r => r.value === dispute.reason)?.label ?? dispute.reason}
                         </Badge>
-                        {dispute.details && <p className="mt-1 max-w-xs truncate text-[11px] text-[#778596]">{dispute.details}</p>}
+                        {dispute.details && <p className="mt-1 max-w-xs truncate text-[11px] text-[#526273]">{dispute.details}</p>}
                       </td>
                       <td className="px-3 py-3">
-                        <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${DISPUTE_BADGE[dispute.status]}`}>
+                        <span className={`inline-flex rounded-md px-2 py-1 text-[11px] font-semibold ${DISPUTE_BADGE[dispute.status]}`}>
                           {dispute.status}
                         </span>
+                        <div className="mt-1 text-[11px] text-[#64748B]">
+                          {dispute.ownerName ? `${dispute.ownerName}${dispute.ownerDepartment ? ` · ${dispute.ownerDepartment}` : ''}` : 'Unassigned'}
+                        </div>
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <Button type="button" size="sm" variant="outline" onClick={() => openResolveDialog(dispute)}>
-                          Review case
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button type="button" size="sm" variant="ghost" onClick={() => setCollabTarget(dispute)}>
+                            Collaborate
+                          </Button>
+                          <Button type="button" size="sm" variant="outline" onClick={() => openResolveDialog(dispute)}>
+                            Review case
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -429,6 +440,7 @@ export const AdminOrdersDisputes: React.FC = () => {
               >
                 <option value="open">Open</option>
                 <option value="investigating">Investigating</option>
+                <option value="escalated">Escalated</option>
                 <option value="resolved">Resolved</option>
                 <option value="dismissed">Dismissed</option>
               </select>
@@ -451,6 +463,15 @@ export const AdminOrdersDisputes: React.FC = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AdminCaseDrawer
+        open={Boolean(collabTarget)}
+        onOpenChange={open => { if (!open) setCollabTarget(null); }}
+        entityType="dispute"
+        entityId={collabTarget?.id ?? null}
+        title={collabTarget ? `Dispute Collaboration: ${collabTarget.listingTitle || collabTarget.orderId}` : undefined}
+        onChanged={() => void loadData()}
+      />
     </AdminPage>
   );
 };

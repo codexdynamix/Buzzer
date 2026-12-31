@@ -201,7 +201,7 @@ function StoryViewer({
                 <span className="font-bold text-sm text-white">{seller.sellerName}</span>
                 {seller.verified && <CheckCircle2 size={12} style={{ color: '#C9A96E' }} />}
               </div>
-              <span className="text-[10px]" style={{ color: 'rgba(255,255,255,0.6)' }}>{story.timeAgo} ago</span>
+              <span className="text-[11px]" style={{ color: 'rgba(255,255,255,0.6)' }}>{story.timeAgo} ago</span>
             </div>
           </div>
           <button onClick={onClose} className="h-8 w-8 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.4)' }}>
@@ -217,7 +217,7 @@ function StoryViewer({
         <div className="absolute bottom-20 inset-x-0 z-20 px-4">
           {story.category && (
             <span
-              className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full mb-2"
+              className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full mb-2"
               style={{ backgroundColor: CATEGORY_COLORS[story.category] ?? '#C9A96E', color: '#fff' }}
             >
               {story.category}
@@ -465,7 +465,7 @@ export default function StoriesStrip() {
               <Plus size={10} style={{ color: '#fff' }} strokeWidth={3} />
             </div>
           </div>
-          <span className="text-[10px] font-medium w-14 text-center truncate" style={{ color: '#6E7A8A' }}>
+          <span className="text-[11px] font-medium w-14 text-center truncate" style={{ color: '#6E7A8A' }}>
             Your Story
           </span>
         </button>
@@ -500,7 +500,7 @@ export default function StoriesStrip() {
               </div>
             </div>
             <span
-              className="text-[10px] w-14 text-center truncate"
+              className="text-[11px] w-14 text-center truncate"
               style={{ color: seller.seen ? '#9CA3AF' : '#0F1923', fontWeight: seller.seen ? 400 : 600 }}
             >
               {seller.sellerName.split(' ')[0]}

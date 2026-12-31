@@ -8,6 +8,21 @@ import {
   paginateItems,
   renderNotificationTemplate,
 } from './adminEnforcementPolicy';
+import {
+  canPubliclyActOnOwnedCase,
+  canPublishLegalPolicy,
+  canRequestApprovalAction,
+  canTakeOverCase,
+  evaluateApprovalDecision,
+  evaluateTicketSla,
+  getDepartmentForRole,
+  getEffectiveStaffTier,
+} from './adminWorkflowPolicy';
+import type {
+  CaseHandoverRecord,
+  CaseNoteRecord,
+  StaffNotificationRecord,
+} from './adminCollaborationRoutes';
 
 export { renderNotificationTemplate };
 
@@ -36,8 +51,14 @@ export type DisputeRecord = {
   againstUserName?: string;
   reason: 'no_show' | 'item_mismatch' | 'wrong_details' | 'harassment' | 'scam_attempt' | 'other';
   details: string;
-  status: 'open' | 'investigating' | 'resolved' | 'dismissed';
+  status: 'open' | 'investigating' | 'escalated' | 'resolved' | 'dismissed';
   assignedTo?: string;
+  ownerName?: string;
+  ownerDepartment?: string;
+  escalatedToDepartment?: string;
+  escalatedMinTier?: 1 | 2 | 3;
+  escalationReason?: string;
+  pendingHandoverId?: string;
   resolutionNote?: string;
   createdAt: string;
   updatedAt: string;
@@ -101,6 +122,7 @@ export type CmsItemRecord = {
   ctaUrl?: string;
   placement: string;
   active: boolean;
+  workflowStatus?: 'draft' | 'pending_review' | 'published';
   version: number;
   updatedBy?: string;
   updatedAt: string;
@@ -118,7 +140,7 @@ export type NotificationTemplateRecord = {
 
 export type ApprovalRequestRecord = {
   id: string;
-  actionType: 'mass_outreach' | 'bulk_delete_listings' | 'permanent_ban' | 'gdpr_erasure';
+  actionType: 'mass_outreach' | 'bulk_delete_listings' | 'permanent_ban' | 'gdpr_erasure' | 'legal_policy_publish';
   summary: string;
   targetId?: string;
   payload?: Record<string, unknown>;
@@ -126,6 +148,7 @@ export type ApprovalRequestRecord = {
   status: 'pending' | 'approved' | 'rejected';
   reviewedBy?: string;
   reviewNote?: string;
+  breakGlass?: boolean;
   createdAt: string;
   reviewedAt?: string;
 };
@@ -176,6 +199,9 @@ export type BackofficeDeps = {
     notificationTemplates: RecordCollection<NotificationTemplateRecord>;
     approvalRequests: RecordCollection<ApprovalRequestRecord>;
     gdprRequests: RecordCollection<GdprRequestRecord>;
+    staffNotifications?: RecordCollection<StaffNotificationRecord>;
+    caseNotes?: RecordCollection<CaseNoteRecord>;
+    caseHandovers?: RecordCollection<CaseHandoverRecord>;
   };
 };
 
@@ -667,26 +693,59 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
   app.get('/api/admin/ops/badge-counts', adminMiddleware, requirePermission('overview:read'), async (req: any, res) => {
     try {
       const staffVerts = req.moderationVerticals as string[] | undefined;
-      const [allListings, openTickets, pendingReports, allDisputes, pendingVerif, pendingApprovals, openGdpr] = await Promise.all([
+      const actorId = req.user.userId as string;
+      const actorRole = req.staffRole as string | undefined;
+      const actorDept = getDepartmentForRole(actorRole).id;
+      const actorUser = await c.users.findOne({ id: actorId });
+      const actorTier = getEffectiveStaffTier(actorRole, actorUser?.staffTier);
+      const isSuperadmin = actorRole === 'superadmin';
+
+      const [
+        allListings,
+        openTickets,
+        pendingReports,
+        allDisputes,
+        pendingVerif,
+        pendingApprovals,
+        openGdpr,
+        pendingHandovers,
+        unreadNotifs,
+      ] = await Promise.all([
         c.listings.find({ status: { $in: ['pending_review', 'flagged'] } }).toArray(),
-        c.supportTickets.find({ status: { $in: ['open', 'in_progress'] } }).toArray(),
+        c.supportTickets.find({ status: { $in: ['open', 'in_progress', 'escalated', 'waiting_user'] } }).toArray(),
         c.listingReports.find({ status: 'pending' }).toArray(),
-        c.disputes.find({ status: { $in: ['open', 'investigating'] } }).toArray(),
+        c.disputes.find({ status: { $in: ['open', 'investigating', 'escalated'] } }).toArray(),
         c.verificationRequests.find({ status: 'pending' }).toArray(),
         c.approvalRequests.find({ status: 'pending' }).toArray(),
         c.gdprRequests.find({ status: { $in: ['pending', 'in_progress'] } }).toArray(),
+        c.caseHandovers ? c.caseHandovers.find({ status: 'pending' }).toArray() : Promise.resolve([]),
+        c.staffNotifications ? c.staffNotifications.find({ recipientId: actorId, read: false }).toArray() : Promise.resolve([]),
       ]);
-      const scopedListings = allListings.filter(l => isVerticalAllowedForStaff(req.staffRole, staffVerts, l.section));
+      const scopedListings = allListings.filter(l => isVerticalAllowedForStaff(actorRole, staffVerts, l.section));
+      const actionableListings = scopedListings.filter(l => !l.claimedBy || l.claimedBy === actorId || isSuperadmin);
+      const actionableTickets = openTickets.filter(t => t.status !== 'waiting_user' && (!t.assignedTo || t.assignedTo === actorId || isSuperadmin || t.status === 'escalated'));
+      const actionableDisputes = allDisputes.filter(d => !d.assignedTo || d.assignedTo === actorId || isSuperadmin || d.status === 'escalated');
+      const myHandovers = pendingHandovers.filter(h => h.kind === 'handover' && (h.toUserId === actorId || (!h.toUserId && h.toDepartment === actorDept)));
+      const myEscalations = pendingHandovers.filter(h => h.kind === 'escalation' && (isSuperadmin || h.toUserId === actorId || ((!h.toDepartment || h.toDepartment === actorDept) && actorTier >= (h.toMinTier ?? 2))));
+      const myAssignedCount =
+        openTickets.filter(t => t.assignedTo === actorId).length +
+        allDisputes.filter(d => d.assignedTo === actorId).length +
+        scopedListings.filter(l => l.claimedBy === actorId).length;
+
       res.json({
         success: true,
         badges: {
-          moderation: scopedListings.length,
-          support: openTickets.length,
+          moderation: actionableListings.length,
+          support: actionableTickets.length,
           reports: pendingReports.length,
-          orders: allDisputes.length,
+          orders: actionableDisputes.length,
           verification: pendingVerif.length,
           approvals: pendingApprovals.length,
           compliance: openGdpr.length,
+          myQueue: myAssignedCount + myHandovers.length + myEscalations.length,
+          handovers: myHandovers.length,
+          escalations: myEscalations.length,
+          notifications: unreadNotifs.length,
         },
       });
     } catch (err: any) {
@@ -741,14 +800,21 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
     try {
       const [disputes, allUsers] = await Promise.all([
         c.disputes.find().sort({ updatedAt: -1 }).toArray(),
-        c.users.find({}, { projection: { id: 1, name: 1 } }).toArray(),
+        c.users.find({}, { projection: { id: 1, name: 1, role: 1, staffRole: 1 } }).toArray(),
       ]);
       const nameMap = new Map(allUsers.map(u => [u.id, u.name]));
-      const enriched = disputes.map(d => ({
-        ...d,
-        reporterName: nameMap.get(d.reporterId) ?? d.reporterId,
-        againstUserName: d.againstUserId ? nameMap.get(d.againstUserId) ?? d.againstUserId : undefined,
-      }));
+      const userMap = new Map(allUsers.map(u => [u.id, u]));
+      const enriched = disputes.map(d => {
+        const owner = d.assignedTo ? userMap.get(d.assignedTo) : undefined;
+        const ownerRole = owner?.role === 'admin' ? owner.staffRole : owner?.role === 'moderator' ? 'moderator' : undefined;
+        return {
+          ...d,
+          reporterName: nameMap.get(d.reporterId) ?? d.reporterId,
+          againstUserName: d.againstUserId ? nameMap.get(d.againstUserId) ?? d.againstUserId : undefined,
+          ownerName: owner?.name,
+          ownerDepartment: ownerRole ? getDepartmentForRole(ownerRole).label : undefined,
+        };
+      });
       const paged = paginateItems(enriched, req.query.page, req.query.limit, 100, 300);
       res.json({
         success: true,
@@ -800,7 +866,37 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
     try {
       const dispute = await c.disputes.findOne({ id: req.params.id });
       if (!dispute) return res.status(404).json({ success: false, message: 'Dispute not found' });
-      const validStatuses = ['open', 'investigating', 'resolved', 'dismissed'];
+      const actorId = req.user.userId as string;
+      const actorUser = await c.users.findOne({ id: actorId });
+      const actorTier = getEffectiveStaffTier(req.staffRole, actorUser?.staffTier);
+      const validStatuses = ['open', 'investigating', 'escalated', 'resolved', 'dismissed'];
+      const previousOwnerId = dispute.assignedTo;
+
+      if (previousOwnerId && previousOwnerId !== actorId) {
+        const publicCheck = canPubliclyActOnOwnedCase({ actorId, actorRole: req.staffRole, ownerId: previousOwnerId });
+        if (!publicCheck.allowed) {
+          const ownerUser = await c.users.findOne({ id: previousOwnerId });
+          const ownerRole = ownerUser?.role === 'admin' ? ownerUser.staffRole : ownerUser?.role === 'moderator' ? 'moderator' : undefined;
+          const canTakeOver = canTakeOverCase({
+            actorId,
+            actorRole: req.staffRole,
+            actorTier,
+            ownerId: previousOwnerId,
+            ownerRole,
+            ownerTier: getEffectiveStaffTier(ownerRole, ownerUser?.staffTier),
+          });
+          const takeoverReason = typeof req.body?.takeoverReason === 'string' ? req.body.takeoverReason.trim() : '';
+          if (!canTakeOver || takeoverReason.length < 10) {
+            return res.status(409).json({
+              success: false,
+              code: 'CASE_ALREADY_OWNED',
+              ownerName: ownerUser?.name ?? 'another staff member',
+              message: `This dispute is actively owned by ${ownerUser?.name ?? 'another staff member'}. Add an internal note, request a handover, or use Manager Take Over with a reason.`,
+            });
+          }
+        }
+      }
+
       const updates: Partial<DisputeRecord> = { updatedAt: new Date().toISOString() };
       if (typeof req.body?.status === 'string') {
         if (!validStatuses.includes(req.body.status)) {
@@ -815,7 +911,13 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
         updates.assignedTo = req.body.assignedTo || undefined;
       }
       await c.disputes.updateOne({ id: dispute.id }, { $set: updates });
-      await logAction(req, 'update_dispute', { disputeId: dispute.id, status: updates.status ?? dispute.status });
+      await logAction(req, 'update_dispute', {
+        disputeId: dispute.id,
+        previousOwnerId: previousOwnerId ?? null,
+        nextOwnerId: updates.assignedTo ?? dispute.assignedTo ?? null,
+        status: updates.status ?? dispute.status,
+      });
+      emit('orders', 'dispute_updated', dispute.id);
       res.json({ success: true, dispute: { ...dispute, ...updates } });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
@@ -1350,7 +1452,7 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
 
   app.post('/api/admin/cms', adminMiddleware, requirePermission('cms:manage'), async (req: any, res) => {
     try {
-      const { type, slug, title, body, ctaLabel, ctaUrl, placement = 'home_top', active = true } = req.body ?? {};
+      const { type, slug, title, body, ctaLabel, ctaUrl, placement = 'home_top', active = true, workflowStatus } = req.body ?? {};
       const validTypes = ['hero_banner', 'announcement_bar', 'featured_collection', 'legal_policy'];
       if (!validTypes.includes(type) || typeof title !== 'string' || !title.trim() || typeof body !== 'string') {
         return res.status(400).json({ success: false, message: 'Type, title, and body are required' });
@@ -1358,6 +1460,15 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
       if (ctaUrl && !isSafeHttpUrl(String(ctaUrl).trim())) {
         return res.status(400).json({ success: false, message: 'CTA URL must be a valid http(s) or relative path' });
       }
+      const wantsPublish = workflowStatus === 'published' || (workflowStatus === undefined && Boolean(active));
+      const needsComplianceGate = type === 'legal_policy' && wantsPublish && !canPublishLegalPolicy(req.staffRole);
+      const effectiveWorkflow: 'draft' | 'pending_review' | 'published' = needsComplianceGate
+        ? 'pending_review'
+        : workflowStatus === 'draft' || workflowStatus === 'pending_review' || workflowStatus === 'published'
+          ? workflowStatus
+          : active
+            ? 'published'
+            : 'draft';
       const item: CmsItemRecord = {
         id: `cms_${uid()}`,
         type,
@@ -1367,14 +1478,32 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
         ctaLabel: typeof ctaLabel === 'string' ? ctaLabel.trim().slice(0, 40) : undefined,
         ctaUrl: typeof ctaUrl === 'string' && ctaUrl.trim() ? ctaUrl.trim().slice(0, 300) : undefined,
         placement: typeof placement === 'string' && placement.trim() ? placement.trim().slice(0, 60) : 'home_top',
-        active: Boolean(active),
+        active: effectiveWorkflow === 'published' ? Boolean(active) : false,
+        workflowStatus: effectiveWorkflow,
         version: 1,
         updatedBy: requestActorId(req),
         updatedAt: new Date().toISOString(),
       };
       await c.cmsItems.insertOne(item);
-      await logAction(req, 'create_cms_item', { cmsId: item.id, type: item.type, title: item.title });
-      res.status(201).json({ success: true, item });
+      let approvalCreated = false;
+      if (needsComplianceGate) {
+        await c.approvalRequests.insertOne({
+          id: `apr_${uid()}`,
+          actionType: 'legal_policy_publish',
+          summary: `Publish legal policy: ${item.title}`,
+          targetId: item.id,
+          requestedBy: requestActorId(req),
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        });
+        approvalCreated = true;
+      }
+      await logAction(req, 'create_cms_item', { cmsId: item.id, type: item.type, title: item.title, workflowStatus: effectiveWorkflow, approvalCreated });
+      res.status(201).json({
+        success: true,
+        item,
+        ...(approvalCreated ? { message: 'Saved as Pending Review — legal policies require Compliance or Super Admin approval to publish.' } : {}),
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -1398,9 +1527,34 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
       if (typeof req.body?.ctaUrl === 'string') updates.ctaUrl = req.body.ctaUrl.trim().slice(0, 300) || undefined;
       if (typeof req.body?.placement === 'string' && req.body.placement.trim()) updates.placement = req.body.placement.trim().slice(0, 60);
       if (typeof req.body?.active === 'boolean') updates.active = req.body.active;
+      if (req.body?.workflowStatus === 'draft' || req.body?.workflowStatus === 'pending_review' || req.body?.workflowStatus === 'published') {
+        updates.workflowStatus = req.body.workflowStatus;
+      }
+
+      let approvalCreated = false;
+      const wantsPublish = (updates.active === true || updates.workflowStatus === 'published');
+      if (existing.type === 'legal_policy' && wantsPublish && !canPublishLegalPolicy(req.staffRole)) {
+        updates.active = false;
+        updates.workflowStatus = 'pending_review';
+        await c.approvalRequests.insertOne({
+          id: `apr_${uid()}`,
+          actionType: 'legal_policy_publish',
+          summary: `Publish updated legal policy: ${updates.title ?? existing.title} (v${updates.version})`,
+          targetId: existing.id,
+          requestedBy: requestActorId(req),
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        });
+        approvalCreated = true;
+      }
+
       await c.cmsItems.updateOne({ id: existing.id }, { $set: updates });
-      await logAction(req, 'update_cms_item', { cmsId: existing.id, version: updates.version });
-      res.json({ success: true, item: { ...existing, ...updates } });
+      await logAction(req, 'update_cms_item', { cmsId: existing.id, version: updates.version, approvalCreated });
+      res.json({
+        success: true,
+        item: { ...existing, ...updates },
+        ...(approvalCreated ? { message: 'Submitted for Compliance sign-off before going live.' } : {}),
+      });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
     }
@@ -1476,9 +1630,15 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
   app.post('/api/admin/approvals', adminMiddleware, requirePermission('overview:read'), async (req: any, res) => {
     try {
       const { actionType, summary, targetId, payload } = req.body ?? {};
-      const validTypes = ['mass_outreach', 'bulk_delete_listings', 'permanent_ban', 'gdpr_erasure'];
+      const validTypes = ['mass_outreach', 'bulk_delete_listings', 'permanent_ban', 'gdpr_erasure', 'legal_policy_publish'];
       if (!validTypes.includes(actionType) || typeof summary !== 'string' || summary.trim().length < 5) {
         return res.status(400).json({ success: false, message: 'Valid action type and summary are required' });
+      }
+      if (!canRequestApprovalAction(req.staffRole, actionType)) {
+        return res.status(403).json({
+          success: false,
+          message: `Your role (${req.staffRole}) is not authorized to submit "${actionType}" approval requests.`,
+        });
       }
       const approval: ApprovalRequestRecord = {
         id: `apr_${uid()}`,
@@ -1492,6 +1652,24 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
       };
       await c.approvalRequests.insertOne(approval);
       await logAction(req, 'request_four_eyes_approval', { approvalId: approval.id, actionType: approval.actionType });
+      if (c.staffNotifications) {
+        const approvers = await c.users.find({ role: 'admin' }).toArray();
+        for (const a of approvers) {
+          if (a.id !== req.user.userId && (a.staffRole === 'superadmin' || a.staffRole === 'compliance')) {
+            await c.staffNotifications.insertOne({
+              id: `ntf_${uid()}`,
+              recipientId: a.id,
+              type: 'approval_requested',
+              title: `Approval needed: ${actionType.replace(/_/g, ' ')}`,
+              body: approval.summary,
+              href: '/admin?tab=approvals',
+              read: false,
+              createdAt: new Date().toISOString(),
+            });
+          }
+        }
+      }
+      emit('approvals', 'approval_requested', approval.id);
       res.status(201).json({ success: true, approval });
     } catch (err: any) {
       res.status(500).json({ success: false, message: err.message });
@@ -1506,18 +1684,27 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
         return res.status(409).json({ success: false, message: 'Approval request has already been decided' });
       }
       const actorId = requestActorId(req);
-      if (existing.requestedBy === actorId && req.staffRole !== 'superadmin') {
-        return res.status(403).json({ success: false, message: 'Four-eyes policy forbids approving your own request' });
+      const decisionCheck = evaluateApprovalDecision({
+        actionType: existing.actionType,
+        requestedBy: existing.requestedBy,
+        actorId,
+        actorRole: req.staffRole,
+        breakGlass: Boolean(req.body?.breakGlass),
+        note: typeof req.body?.note === 'string' ? req.body.note : '',
+      });
+      if (!decisionCheck.allowed) {
+        return res.status(decisionCheck.status ?? 403).json({ success: false, message: decisionCheck.error });
       }
       const decision = req.body?.decision;
       if (decision !== 'approved' && decision !== 'rejected') {
         return res.status(400).json({ success: false, message: 'Decision must be approved or rejected' });
       }
-      const updates = {
+      const updates: Partial<ApprovalRequestRecord> = {
         status: decision as 'approved' | 'rejected',
         reviewedBy: actorId,
         reviewNote: typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 1000) : '',
         reviewedAt: new Date().toISOString(),
+        ...(decisionCheck.isBreakGlass ? { breakGlass: true } : {}),
       };
       await c.approvalRequests.updateOne({ id: existing.id }, { $set: updates });
 
@@ -1566,10 +1753,81 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
             }
           }
           executionResult = { executed: true, action: 'bulk_listings_deleted', deleted };
+        } else if (existing.actionType === 'legal_policy_publish' && existing.targetId) {
+          const cmsDoc = await c.cmsItems.findOne({ id: existing.targetId });
+          if (cmsDoc) {
+            await c.cmsItems.updateOne({ id: cmsDoc.id }, {
+              $set: { active: true, workflowStatus: 'published', updatedAt: updates.reviewedAt, updatedBy: actorId },
+            });
+            executionResult = { executed: true, action: 'legal_policy_published', cmsId: cmsDoc.id };
+          }
+        } else if (existing.actionType === 'mass_outreach') {
+          const recipientIds = Array.isArray(existing.payload?.recipientIds)
+            ? (existing.payload.recipientIds as unknown[]).filter((x): x is string => typeof x === 'string')
+            : [];
+          const messageBody = typeof existing.payload?.message === 'string' ? existing.payload.message.trim() : existing.summary;
+          let dispatched = 0;
+          for (const recipientId of recipientIds.slice(0, 250)) {
+            const chatId = [actorId, recipientId].sort().join('-');
+            await c.messages.insertOne({
+              id: `mo_${existing.id}_${recipientId}`,
+              chatId,
+              senderId: actorId,
+              recipientId,
+              participantIds: [actorId, recipientId],
+              content: messageBody,
+              timestamp: updates.reviewedAt,
+              status: 'sent',
+            });
+            dispatched += 1;
+          }
+          executionResult = {
+            executed: true,
+            action: recipientIds.length > 0 ? 'mass_outreach_dispatched' : 'mass_outreach_authorized',
+            dispatchedCount: dispatched,
+          };
         }
       }
 
-      await logAction(req, 'decide_four_eyes_approval', { approvalId: existing.id, decision, actionType: existing.actionType, executionResult });
+      if (c.staffNotifications) {
+        if (decisionCheck.isBreakGlass) {
+          const superadmins = await c.users.find({ role: 'admin' }).toArray();
+          for (const s of superadmins) {
+            if (s.staffRole === 'superadmin' || s.staffRole === 'compliance') {
+              await c.staffNotifications.insertOne({
+                id: `ntf_${uid()}`,
+                recipientId: s.id,
+                type: 'break_glass_alert',
+                title: `Break-glass self-approval: ${existing.actionType}`,
+                body: `${existing.summary} — Reason: ${updates.reviewNote}`,
+                href: '/admin?tab=approvals',
+                read: false,
+                createdAt: new Date().toISOString(),
+              });
+            }
+          }
+        }
+        if (existing.requestedBy && existing.requestedBy !== actorId) {
+          await c.staffNotifications.insertOne({
+            id: `ntf_${uid()}`,
+            recipientId: existing.requestedBy,
+            type: 'approval_decided',
+            title: `Approval ${decision}: ${existing.actionType.replace(/_/g, ' ')}`,
+            body: updates.reviewNote || existing.summary,
+            href: '/admin?tab=approvals',
+            read: false,
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      await logAction(req, decisionCheck.isBreakGlass ? 'decide_four_eyes_break_glass' : 'decide_four_eyes_approval', {
+        approvalId: existing.id,
+        decision,
+        actionType: existing.actionType,
+        breakGlass: decisionCheck.isBreakGlass,
+        executionResult,
+      });
       emit('approvals', 'approval_decided', existing.id);
       if (existing.actionType === 'gdpr_erasure') emit('compliance', 'gdpr_updated', existing.targetId);
       res.json({ success: true, approval: { ...existing, ...updates }, executionResult });
@@ -1788,12 +2046,18 @@ export function registerAdminBackofficeRoutes(deps: BackofficeDeps) {
         { stage: 'Orders', count: allOrders.length },
       ];
 
-      const openTickets = allTickets.filter(t => t.status === 'open' || t.status === 'in_progress');
-      const now = Date.now();
+      const openTickets = allTickets.filter(t => t.status !== 'resolved' && t.status !== 'closed');
+      const slaEvaluations = openTickets.map(t => evaluateTicketSla({
+        createdAt: t.createdAt,
+        priority: t.priority,
+        status: t.status,
+        firstResponseAt: t.firstResponseAt,
+      }));
       const ticketSla = [
-        { bucket: '< 24h', count: openTickets.filter(t => now - Date.parse(String(t.createdAt)) < 86_400_000).length },
-        { bucket: '24–72h', count: openTickets.filter(t => { const age = now - Date.parse(String(t.createdAt)); return age >= 86_400_000 && age < 259_200_000; }).length },
-        { bucket: '> 72h', count: openTickets.filter(t => now - Date.parse(String(t.createdAt)) >= 259_200_000).length },
+        { bucket: 'On track', count: slaEvaluations.filter(s => s.state === 'ok').length },
+        { bucket: 'Paused', count: slaEvaluations.filter(s => s.state === 'paused').length },
+        { bucket: 'At risk', count: slaEvaluations.filter(s => s.state === 'at_risk').length },
+        { bucket: 'Breached', count: slaEvaluations.filter(s => s.state === 'breached').length },
       ];
 
       const verifCounts = new Map<string, number>();

@@ -52,7 +52,7 @@ const MessageBubble: React.FC<{ message: Message }> = ({ message }) => {
             isUser ? 'text-primary-foreground/60' : 'text-muted-foreground'
           )}
         >
-          <span className="text-[10px]">{format(message.timestamp, 'HH:mm')}</span>
+          <span className="text-[11px]">{format(message.timestamp, 'HH:mm')}</span>
           {isUser &&
             (message.status === 'read' ? (
               <CheckCheck className="h-3 w-3" />

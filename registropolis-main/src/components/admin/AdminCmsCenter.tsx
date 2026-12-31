@@ -3,7 +3,7 @@ import { Bell, FileText, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminBackofficeAPI } from '@/services/apiService';
 import type { CmsItem, NotificationTemplate } from '@/types/adminTypes';
-import { AdminMetric, AdminPage, AdminPanel, AdminState } from './AdminPage';
+import { AdminMetric, AdminPage, AdminPanel, AdminState, AdminTableSkeleton } from './AdminPage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -235,7 +235,7 @@ export const AdminCmsCenter: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <AdminPanel><AdminState title="Loading CMS" description="Fetching content blocks and templates." /></AdminPanel>
+        <AdminPanel><AdminTableSkeleton rows={5} cols={5} /></AdminPanel>
       ) : subTab === 'cms' ? (
         <AdminPanel
           title="Banners, collections & legal copy"
@@ -256,12 +256,19 @@ export const AdminCmsCenter: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <h3 className="text-sm font-bold text-[#243447]">{item.title}</h3>
-                        <Badge variant="outline" className="text-[10px]">v{item.version}</Badge>
-                        <Badge variant={item.active ? 'default' : 'secondary'} className="text-[10px]">
-                          {item.active ? 'Active' : 'Draft'}
+                        <Badge variant="outline" className="text-[11px]">v{item.version}</Badge>
+                        <Badge
+                          variant={item.workflowStatus === 'published' || (item.active && !item.workflowStatus) ? 'default' : 'secondary'}
+                          className={`text-[11px] ${item.workflowStatus === 'pending_review' ? 'bg-amber-100 text-amber-800 hover:bg-amber-100' : ''}`}
+                        >
+                          {item.workflowStatus === 'pending_review'
+                            ? 'Pending review'
+                            : item.workflowStatus === 'published' || (item.active && !item.workflowStatus)
+                              ? 'Published'
+                              : 'Draft'}
                         </Badge>
                       </div>
-                      <p className="mt-1 text-[11px] text-[#778596]">
+                      <p className="mt-1 text-[11px] text-[#526273]">
                         {CMS_TYPES.find(t => t.value === item.type)?.label ?? item.type} · placement: {item.placement}
                       </p>
                     </div>
@@ -278,7 +285,7 @@ export const AdminCmsCenter: React.FC = () => {
                       CTA: <strong>{item.ctaLabel}</strong> → <span className="font-mono">{item.ctaUrl}</span>
                     </p>
                   )}
-                  <p className="mt-2 border-t border-[#EDF1F5] pt-2 text-[10px] text-[#8995A2]">
+                  <p className="mt-2 border-t border-[#EDF1F5] pt-2 text-[11px] text-[#5E6D7E]">
                     Updated {new Date(item.updatedAt).toLocaleString()} {item.updatedBy ? `by ${item.updatedBy}` : ''}
                   </p>
                 </article>
@@ -295,7 +302,7 @@ export const AdminCmsCenter: React.FC = () => {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <code className="rounded bg-[#F1F5F8] px-1.5 py-0.5 text-xs font-semibold text-[#243447]">{tpl.key}</code>
-                      <Badge variant="outline" className="text-[10px]">{tpl.channel}</Badge>
+                      <Badge variant="outline" className="text-[11px]">{tpl.channel}</Badge>
                     </div>
                     <h3 className="mt-2 text-sm font-semibold text-[#34475A]">{tpl.subject}</h3>
                   </div>
@@ -305,7 +312,7 @@ export const AdminCmsCenter: React.FC = () => {
                 {tpl.variables.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-1">
                     {tpl.variables.map(v => (
-                      <span key={v} className="rounded bg-[#EAF4F2] px-1.5 py-0.5 font-mono text-[10px] text-[#246D65]">{`{{${v}}}`}</span>
+                      <span key={v} className="rounded bg-[#EAF4F2] px-1.5 py-0.5 font-mono text-[11px] text-[#246D65]">{`{{${v}}}`}</span>
                     ))}
                   </div>
                 )}
@@ -362,6 +369,11 @@ export const AdminCmsCenter: React.FC = () => {
                 <Input value={cmsForm.ctaUrl} onChange={event => setCmsForm(p => ({ ...p, ctaUrl: event.target.value }))} placeholder="/dashboard/marketplace" />
               </label>
             </div>
+            {cmsForm.type === 'legal_policy' && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                Legal policy updates require Compliance or Super Admin sign-off before going live. Non-compliance editors will automatically submit a review request.
+              </p>
+            )}
             <label className="inline-flex items-center gap-2 text-xs font-medium text-[#34475A]">
               <input type="checkbox" checked={cmsForm.active} onChange={event => setCmsForm(p => ({ ...p, active: event.target.checked }))} className="accent-[#43877F]" />
               Active (visible)

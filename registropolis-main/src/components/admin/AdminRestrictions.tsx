@@ -326,13 +326,13 @@ const AdminRestrictions: React.FC = () => {
               <article key={restriction.id} className="space-y-3 rounded-lg border border-[#E8EDF2] p-3 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-semibold text-[#34475A]">{restriction.userName || restriction.userId} · {restriction.type}</p>
-                  <span className="text-[11px] text-[#778596]">
+                  <span className="text-[11px] text-[#526273]">
                     Submitted {new Date(restriction.appeal!.submittedAt).toLocaleString()}
                   </span>
                 </div>
                 <p className="text-xs text-[#66798D]">Original decision: {restriction.reason}</p>
                 <div className="rounded-md bg-[#F8FAFB] p-3">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[#778596]">User explanation</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#526273]">User explanation</p>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-[#34475A]">{restriction.appeal!.reason}</p>
                 </div>
                 <label className="block space-y-1 text-xs font-medium text-[#526273]">

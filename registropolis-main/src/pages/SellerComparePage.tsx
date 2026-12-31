@@ -59,7 +59,7 @@ function CompareRow({ label, icon, a, b, winner }: CompareRowProps) {
         style={{ backgroundColor: winner === 'a' ? 'rgba(201,169,110,0.08)' : 'transparent' }}
       >
         {winner === 'a' && (
-          <span className="block text-[10px] font-bold mb-1" style={{ color: '#C9A96E' }}>BETTER ✓</span>
+          <span className="block text-[11px] font-bold mb-1" style={{ color: '#C9A96E' }}>BETTER ✓</span>
         )}
         {a}
       </div>
@@ -67,14 +67,14 @@ function CompareRow({ label, icon, a, b, winner }: CompareRowProps) {
         <div className="w-7 h-7 rounded-lg flex items-center justify-center mb-1" style={{ backgroundColor: '#F5F2EC' }}>
           {icon}
         </div>
-        <span className="text-[10px] font-semibold text-center" style={{ color: '#6E7A8A' }}>{label}</span>
+        <span className="text-[11px] font-semibold text-center" style={{ color: '#6E7A8A' }}>{label}</span>
       </div>
       <div
         className={`p-4 text-right ${winner === 'b' ? 'rounded-r-xl' : ''}`}
         style={{ backgroundColor: winner === 'b' ? 'rgba(201,169,110,0.08)' : 'transparent' }}
       >
         {winner === 'b' && (
-          <span className="block text-[10px] font-bold mb-1 text-right" style={{ color: '#C9A96E' }}>✓ BETTER</span>
+          <span className="block text-[11px] font-bold mb-1 text-right" style={{ color: '#C9A96E' }}>✓ BETTER</span>
         )}
         {b}
       </div>
@@ -162,7 +162,7 @@ function MiniListingCard({ listing, navigate, isSaved, toggleSaved }: {
         <p className="text-xs font-semibold line-clamp-1 mb-1" style={{ color: '#0F1923' }}>{listing.title}</p>
         <div className="flex items-center justify-between">
           <span className="text-sm font-bold" style={{ color: '#0F1923' }}>${listing.price.toLocaleString()}</span>
-          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: cond.bg, color: cond.text }}>
+          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded" style={{ backgroundColor: cond.bg, color: cond.text }}>
             {listing.condition}
           </span>
         </div>
@@ -367,7 +367,7 @@ export default function SellerComparePage() {
             a={
               <div className="flex flex-wrap gap-1">
                 {categories(a).map(c => (
-                  <span key={c} className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>{c}</span>
+                  <span key={c} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>{c}</span>
                 ))}
                 {categories(a).length === 0 && <span className="text-xs" style={{ color: '#6E7A8A' }}>—</span>}
               </div>
@@ -375,7 +375,7 @@ export default function SellerComparePage() {
             b={
               <div className="flex flex-wrap gap-1 justify-end">
                 {categories(b).map(c => (
-                  <span key={c} className="text-[10px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>{c}</span>
+                  <span key={c} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>{c}</span>
                 ))}
                 {categories(b).length === 0 && <span className="text-xs" style={{ color: '#6E7A8A' }}>—</span>}
               </div>

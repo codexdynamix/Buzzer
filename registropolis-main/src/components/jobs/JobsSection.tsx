@@ -223,7 +223,7 @@ export default function JobsSection() {
                           <MapPin size={12} />{job.remote ? 'Remote' : job.location}
                         </span>
                         {(job.isSponsored || job.sponsored) && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                             Sponsored Ad
                           </span>
                         )}
@@ -250,7 +250,7 @@ export default function JobsSection() {
 
                   <div className="flex flex-wrap gap-1.5 mt-3">
                     {(job.tags ?? []).map((tag: string) => (
-                      <span key={tag} className="text-[10px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:'#F5F2EC', color:'#1A3353', border:'1px solid #E8E2D8' }}>
+                      <span key={tag} className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:'#F5F2EC', color:'#1A3353', border:'1px solid #E8E2D8' }}>
                         {tag}
                       </span>
                     ))}

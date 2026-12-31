@@ -20,7 +20,7 @@ const SidebarHeader: React.FC<SidebarHeaderProps> = ({ isCollapsed }) => {
       {!isCollapsed && (
         <div className="min-w-0">
           <span className="text-[15px] font-bold tracking-tight text-foreground">Buzzer</span>
-          <span className="block text-[10px] text-muted-foreground font-medium tracking-widest uppercase leading-none mt-0.5">Community</span>
+          <span className="block text-[11px] text-muted-foreground font-medium tracking-widest uppercase leading-none mt-0.5">Community</span>
         </div>
       )}
     </div>

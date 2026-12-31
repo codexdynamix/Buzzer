@@ -14,41 +14,19 @@ export function useChatSelection() {
   // Effect to sync URL params with selected chat
   useEffect(() => {
     if (chatId && chatId !== selectedChat) {
-      console.log("Setting selected chat from URL param:", chatId);
       setSelectedChat(chatId);
     }
   }, [chatId, selectedChat]);
 
-  const selectChat = (chatId: string, isGroup = false) => {
-    console.log("Selecting chat:", chatId);
-    
-    // Update state immediately
-    setSelectedChat(chatId);
-    
-    if (isGroup) {
-      setActiveTab('groups');
-    } else {
-      setActiveTab('personal');
+  const selectChat = (nextChatId: string, isGroup = false) => {
+    setSelectedChat(nextChatId);
+    setActiveTab(isGroup ? 'groups' : 'personal');
+
+    const targetPath = `/dashboard/messages?chat=${encodeURIComponent(nextChatId)}`;
+    if (`${window.location.pathname}${window.location.search}` !== targetPath) {
+      navigate(targetPath);
     }
-    
-    // Check if we're already on the chat page to avoid redundant navigation
-    const currentPath = window.location.pathname;
-    const targetPath = `/messages/${chatId}`;
-    
-    console.log("Current path:", currentPath);
-    console.log("Target path:", targetPath);
-    
-    if (currentPath !== targetPath) {
-      console.log("Navigating to chat:", targetPath);
-      
-      // Clear any leftover event handlers that might interfere with navigation
-      setTimeout(() => {
-        navigate(targetPath);
-      }, 10);
-    }
-    
-    // Return the chatId for chaining
-    return chatId;
+    return nextChatId;
   };
 
   return {

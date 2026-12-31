@@ -166,7 +166,7 @@ export default function EventsSection() {
               {/* Body */}
               <div className="p-4 space-y-3">
                 <div>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:catStyle.bg, color:catStyle.text }}>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md" style={{ backgroundColor:catStyle.bg, color:catStyle.text }}>
                     {e.category}
                   </span>
                   <h3 className="font-semibold text-sm leading-tight mt-2 line-clamp-2" style={{ color:'#0F1923' }}>{e.title}</h3>
@@ -187,7 +187,7 @@ export default function EventsSection() {
                 <div className="flex items-center justify-between pt-3" style={{ borderTop:'1px solid #E8E2D8' }}>
                   <div>
                     <span className="font-bold" style={{ color:'#0F1923', fontSize:'13px' }}>{e.priceDisplay}</span>
-                    {e.price === 0 && <span className="text-[10px] font-semibold ml-1.5" style={{ color:'#15803D' }}>FREE</span>}
+                    {e.price === 0 && <span className="text-[11px] font-semibold ml-1.5" style={{ color:'#15803D' }}>FREE</span>}
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="relative">

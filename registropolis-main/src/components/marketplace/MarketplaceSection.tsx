@@ -554,7 +554,7 @@ export default function MarketplaceSection() {
               <div className="p-4">
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <h3 className="font-semibold text-sm leading-tight flex-1 line-clamp-2" style={{ color:'#0F1923' }}>{p.title}</h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md border flex-shrink-0" style={{ backgroundColor:cond.bg, color:cond.text, borderColor:cond.border }}>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border flex-shrink-0" style={{ backgroundColor:cond.bg, color:cond.text, borderColor:cond.border }}>
                     {p.condition}
                   </span>
                 </div>
@@ -571,7 +571,7 @@ export default function MarketplaceSection() {
                         <Star key={s} size={10} className={s <= Math.round(reviewStats.avg) ? 'fill-amber-400 text-amber-400' : 'text-gray-200'} />
                       ))}
                     </div>
-                    <span className="text-[10px] font-semibold" style={{ color:'#6E7A8A' }}>{reviewStats.avg.toFixed(1)} ({reviewStats.count})</span>
+                    <span className="text-[11px] font-semibold" style={{ color:'#6E7A8A' }}>{reviewStats.avg.toFixed(1)} ({reviewStats.count})</span>
                   </div>
                 )}
 
@@ -597,7 +597,7 @@ export default function MarketplaceSection() {
                         <p className="text-xs font-semibold leading-none" style={{ color:'#0F1923' }}>{p.seller}</p>
                         <div className="flex items-center gap-0.5 mt-0.5">
                           <Star size={10} className="fill-amber-400 text-amber-400" />
-                          <span className="text-[10px]" style={{ color:'#6E7A8A' }}>{p.sellerRating}</span>
+                          <span className="text-[11px]" style={{ color:'#6E7A8A' }}>{p.sellerRating}</span>
                         </div>
                       </div>
                     </button>

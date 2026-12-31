@@ -40,7 +40,7 @@ export default function SellerCompareBar() {
               style={{ backgroundColor: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)' }}
             >
               <div
-                className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
                 style={{ backgroundColor: '#1A3353', color: '#C9A96E' }}
               >
                 {s.name[0]}

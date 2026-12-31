@@ -76,9 +76,34 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'staff:read',
     'staff:manage',
   ],
-  operations: ['overview:read', 'users:read', 'users:crm', 'orders:manage', 'ads:manage', 'ads:pricing'],
-  moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'ugc:moderate', 'verification:review'],
-  support: ['overview:read', 'users:read', 'orders:manage', 'support:reply', 'support:escalate'],
+  operations: [
+    'overview:read',
+    'users:read',
+    'users:crm',
+    'orders:manage',
+    'ads:manage',
+    'ads:pricing',
+    'support:reply',
+    'support:escalate',
+  ],
+  moderator: [
+    'overview:read',
+    'users:read',
+    'users:ban',
+    'listings:review',
+    'ugc:moderate',
+    'verification:review',
+    'messaging:audit',
+  ],
+  support: [
+    'overview:read',
+    'users:read',
+    'users:crm',
+    'listings:review',
+    'orders:manage',
+    'support:reply',
+    'support:escalate',
+  ],
   it: [
     'overview:read',
     'system:flags',
@@ -95,6 +120,8 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'verification:review',
     'risk:manage',
     'messaging:audit',
+    'approvals:review',
+    'system:export',
   ],
   catalog_manager: [
     'overview:read',
@@ -105,6 +132,7 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
   ],
   marketing: [
     'overview:read',
+    'users:read',
     'ads:manage',
     'cms:manage',
     'users:outreach',
@@ -118,8 +146,69 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'system:audit_logs',
     'system:export',
     'messaging:audit',
+    'staff:read',
   ],
 };
+
+export const ADMIN_PERMISSION_GROUPS: readonly {
+  label: string;
+  permissions: readonly { key: AdminPermission; label: string }[];
+}[] = [
+  {
+    label: 'Accounts & CRM',
+    permissions: [
+      { key: 'overview:read', label: 'Overview & My Queue' },
+      { key: 'users:read', label: 'View accounts' },
+      { key: 'users:write', label: 'Edit accounts' },
+      { key: 'users:crm', label: 'CRM notes & tasks' },
+      { key: 'users:pii', label: 'Reveal customer PII' },
+      { key: 'users:outreach', label: 'Consent outreach' },
+      { key: 'users:ban', label: 'Restrict & ban users' },
+      { key: 'users:deactivate', label: 'Deactivate accounts' },
+    ],
+  },
+  {
+    label: 'Catalog & Moderation',
+    permissions: [
+      { key: 'listings:review', label: 'Review listings & reports' },
+      { key: 'listings:delete', label: 'Delete listings' },
+      { key: 'catalog:manage', label: 'Categories & schemas' },
+      { key: 'ugc:moderate', label: 'Moderate UGC' },
+      { key: 'verification:review', label: 'Verify businesses' },
+      { key: 'cms:manage', label: 'CMS & templates' },
+    ],
+  },
+  {
+    label: 'Commerce & Support',
+    permissions: [
+      { key: 'orders:manage', label: 'Orders & disputes' },
+      { key: 'support:reply', label: 'Reply to tickets' },
+      { key: 'support:escalate', label: 'Escalate tickets' },
+      { key: 'ads:manage', label: 'Manage campaigns' },
+      { key: 'ads:pricing', label: 'Campaign pricing' },
+    ],
+  },
+  {
+    label: 'Trust, Risk & Legal',
+    permissions: [
+      { key: 'risk:manage', label: 'Risk & fraud rules' },
+      { key: 'messaging:audit', label: 'Audit flagged chats' },
+      { key: 'approvals:review', label: 'Four-eyes approvals' },
+      { key: 'compliance:manage', label: 'Privacy & GDPR' },
+      { key: 'system:export', label: 'Export data' },
+    ],
+  },
+  {
+    label: 'Platform & Staff',
+    permissions: [
+      { key: 'staff:read', label: 'View staff directory' },
+      { key: 'staff:manage', label: 'Manage staff & roles' },
+      { key: 'system:flags', label: 'Feature flags & config' },
+      { key: 'system:health', label: 'System health' },
+      { key: 'system:audit_logs', label: 'Audit logs & BI' },
+    ],
+  },
+];
 
 export type StaffOverviewMetric =
   | 'totalUsers'
@@ -156,6 +245,8 @@ export const STAFF_OVERVIEW_METRICS: Record<StaffRole, readonly StaffOverviewMet
 
 export type AdminTab =
   | 'overview'
+  | 'my-queue'
+  | 'workload'
   | 'users'
   | 'orders'
   | 'catalog'
@@ -178,6 +269,8 @@ export type AdminTab =
 
 export const ADMIN_TAB_PERMISSIONS: Record<AdminTab, AdminPermission> = {
   overview: 'overview:read',
+  'my-queue': 'overview:read',
+  workload: 'overview:read',
   users: 'users:read',
   orders: 'orders:manage',
   catalog: 'listings:review',

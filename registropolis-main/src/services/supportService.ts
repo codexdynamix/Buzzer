@@ -49,8 +49,12 @@ class SupportService {
     return data.staff;
   }
 
-  async updateTicket(ticketId: string, updates: Partial<SupportTicket>): Promise<void> {
-    await apiFetch(`/support/tickets/${ticketId}`, 'PATCH', updates);
+  async updateTicket(
+    ticketId: string,
+    updates: Partial<SupportTicket> & { expectedUpdatedAt?: string; takeoverReason?: string },
+  ): Promise<SupportTicket | undefined> {
+    const data = await apiFetch(`/support/tickets/${encodeURIComponent(ticketId)}`, 'PATCH', updates);
+    return data.ticket;
   }
 
   async addResponse(response: Pick<TicketResponse, 'ticketId' | 'message' | 'isInternal'>): Promise<TicketResponse> {

@@ -68,7 +68,7 @@ export const FeatureControls: React.FC<FeatureControlsProps> = ({
       <div role="status" aria-label={`Loading ${displayName} setting`} className="flex min-h-[72px] items-center justify-between gap-3 rounded-lg border border-[#E2E8EE] bg-white px-3 py-2.5">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#34475A]">{displayName}</p>
-          <p className="mt-1 text-[11px] text-[#8995A2]">Loading setting…</p>
+          <p className="mt-1 text-[11px] text-[#5E6D7E]">Loading setting…</p>
         </div>
         <span aria-hidden="true" className="h-5 w-9 shrink-0 animate-pulse rounded-full bg-[#E8EDF2]" />
       </div>
@@ -80,7 +80,7 @@ export const FeatureControls: React.FC<FeatureControlsProps> = ({
       <div className="flex min-h-[72px] items-center justify-between gap-3 px-3 py-2.5">
         <div className="min-w-0">
           <h3 className="truncate text-sm font-semibold text-[#34475A]">{displayName}</h3>
-          <p className="mt-1 text-xs leading-4 text-[#778596]">{description}</p>
+          <p className="mt-1 text-xs leading-4 text-[#526273]">{description}</p>
         </div>
         <div className="flex shrink-0 items-center">
           <Switch
