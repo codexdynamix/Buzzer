@@ -161,7 +161,7 @@ export default function ProfilePage() {
           >
             <ArrowLeft size={14} /> {t('Back')}
           </button>
-          <h1 className="text-2xl font-bold" style={{ color: '#0F1923', letterSpacing: '-0.03em' }}>{t('Profile & Settings')}</h1>
+          <h1 className="text-2xl font-bold" style={{ color: '#0F1923', letterSpacing: '-0.03em' }}>{t('My profile')}</h1>
           <p className="text-sm mt-1" style={{ color: '#6E7A8A' }}>{t('Manage your identity, contact details, and security')}</p>
         </motion.div>
 

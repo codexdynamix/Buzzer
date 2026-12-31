@@ -63,7 +63,7 @@ const SidebarFooter: React.FC<SidebarFooterProps> = ({ isCollapsed, onItemClick,
             <button
               onClick={() => navigate('/dashboard/profile')}
               className="w-full flex items-center justify-center p-2 rounded-lg text-slate-400 hover:bg-slate-100 transition-colors"
-              title="Profile & Settings"
+              title="My profile"
             >
               <div className={cn(
                 'w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold overflow-hidden',

@@ -171,7 +171,7 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
               <section className="space-y-1.5">
                 <h4 className="font-bold text-[#0F1923] text-sm">4. Your Rights (GDPR & CCPA Compliant)</h4>
                 <p>
-                  You retain full ownership of your listings, photos, and profile information. You can edit, export, or permanently delete your account and all associated data at any time from your Profile & Settings workspace.
+                  You retain full ownership of your listings, photos, and profile information. You can edit, export, or permanently delete your account and all associated data at any time from your My Profile page.
                 </p>
               </section>
 

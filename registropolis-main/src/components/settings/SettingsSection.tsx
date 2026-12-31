@@ -1,84 +1,64 @@
 
 import React from 'react';
-import { useAuth } from '@/context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import ProfileSettings from './ProfileSettings';
 import PrivacySettings from './PrivacySettings';
 import ChatSettings from './ChatSettings';
-import { User, Lock, MessageSquare } from 'lucide-react';
+import { Lock, MessageSquare } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 
+type SettingsTab = 'privacy' | 'chat';
+
 const SettingsSection: React.FC = () => {
-  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  
-  // Extract active section from URL query parameter - with safety fallback
-  const getActiveSection = () => {
-    try {
-      const params = new URLSearchParams(location.search);
-      const tab = params.get('tab');
-      if (tab && ['profile', 'privacy', 'chat'].includes(tab)) {
-        return tab;
-      }
-    } catch (error) {
-      console.error("Error parsing URL params:", error);
-    }
-    return 'profile'; // Default tab
-  };
-
-  const activeSection = getActiveSection();
-
-  // Handle back to dashboard
-  const handleBackToDashboard = () => {
-    navigate('/dashboard', { replace: true });
-  };
-
-  // Get icon for current section
-  const getSectionIcon = (section: string) => {
-    switch (section) {
-      case 'profile':
-        return <User className="h-5 w-5" />;
-      case 'privacy':
-        return <Lock className="h-5 w-5" />;
-      case 'chat':
-        return <MessageSquare className="h-5 w-5" />;
-      default:
-        return <User className="h-5 w-5" />;
-    }
-  };
-
-  // Render the appropriate content based on activeSection
-  const renderContent = () => {
-    switch (activeSection) {
-      case 'profile':
-        return <ProfileSettings user={user} />;
-      case 'privacy':
-        return <PrivacySettings />;
-      case 'chat':
-        return <ChatSettings />;
-      default:
-        return <ProfileSettings user={user} />;
-    }
-  };
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const activeTab: SettingsTab = requestedTab === 'chat' ? 'chat' : 'privacy';
 
   return (
     <div className="h-full w-full p-4 md:p-6">
       <div className="mb-6 flex items-center justify-between">
-        <div className="flex items-center">
-          {getSectionIcon(activeSection)}
-          <h1 className="text-2xl font-bold ml-2">{activeSection.charAt(0).toUpperCase() + activeSection.slice(1)} Settings</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Settings</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage privacy and chat preferences. Profile details are managed separately.
+          </p>
         </div>
-        <Button 
-          variant="outline"
-          onClick={handleBackToDashboard}
-        >
-          Back to Dashboard
+        <Button variant="outline" onClick={() => navigate('/dashboard/profile')}>
+          My Profile
         </Button>
       </div>
-      
+
+      <nav className="mb-6 flex gap-2" aria-label="Settings sections">
+        <button
+          type="button"
+          aria-pressed={activeTab === 'privacy'}
+          onClick={() => navigate('/dashboard/settings?tab=privacy')}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === 'privacy'
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-muted text-muted-foreground hover:bg-muted/80'
+          }`}
+        >
+          <Lock className="h-4 w-4" />
+          Privacy
+        </button>
+        <button
+          type="button"
+          aria-pressed={activeTab === 'chat'}
+          onClick={() => navigate('/dashboard/settings?tab=chat')}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+            activeTab === 'chat'
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-muted text-muted-foreground hover:bg-muted/80'
+          }`}
+        >
+          <MessageSquare className="h-4 w-4" />
+          Chat
+        </button>
+      </nav>
+
       <div className="w-full">
-        {renderContent()}
+        {activeTab === 'chat' ? <ChatSettings /> : <PrivacySettings />}
       </div>
     </div>
   );
