@@ -1083,7 +1083,7 @@ async function initializeDatabase() {
 
 // ── Socket.IO Setup ───────────────────────────────────────────
 
-async function setupSocketIO() {
+function setupSocketIO() {
   const io = new SocketIOServer(server, {
     cors: { origin: '*', methods: ['GET', 'POST'], credentials: true },
   });
@@ -6598,7 +6598,7 @@ const PORT = Number(process.env.PORT) || 3000;
 
 async function start() {
   await initializeDatabase();
-  await setupSocketIO();
+  setupSocketIO();
 
   registerAdminBackofficeRoutes({
     app,

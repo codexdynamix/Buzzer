@@ -33,12 +33,15 @@ const POPULAR_SEARCHES = [
   { label: 'Vintage Watch', sector: 'marketplace' },
 ];
 
-export default function LandingHeroSearch() {
+export default function LandingHeroSearch({ idPrefix = 'hero' }: { idPrefix?: string }) {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSector, setSelectedSector] = useState('all');
   const [selectedCity, setSelectedCity] = useState('All Cities');
   const [isDetecting, setIsDetecting] = useState(false);
+  const queryId = `${idPrefix}-search-query`;
+  const sectorId = `${idPrefix}-search-sector`;
+  const cityId = `${idPrefix}-search-city`;
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -87,11 +90,11 @@ export default function LandingHeroSearch() {
         {/* Keyword Input */}
         <div className="flex-1 min-w-0 flex items-center gap-3 px-3.5 py-2.5 lg:py-3">
           <Search size={18} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
-          <label htmlFor="hero-search-query" className="sr-only">
+          <label htmlFor={queryId} className="sr-only">
             Search listings
           </label>
           <input
-            id="hero-search-query"
+            id={queryId}
             type="text"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
@@ -119,11 +122,11 @@ export default function LandingHeroSearch() {
           {/* Category Selector */}
           <div className="relative flex-1 sm:min-w-[175px] flex items-center gap-2.5 px-3.5 py-2.5 lg:py-3">
             <LayoutGrid size={16} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
-            <label htmlFor="hero-search-sector" className="sr-only">
+            <label htmlFor={sectorId} className="sr-only">
               Category
             </label>
             <select
-              id="hero-search-sector"
+              id={sectorId}
               value={selectedSector}
               onChange={e => setSelectedSector(e.target.value)}
               className="w-full bg-transparent appearance-none pr-6 text-sm font-medium text-[#0F1923] focus:outline-none cursor-pointer"
@@ -147,11 +150,11 @@ export default function LandingHeroSearch() {
           {/* City Selector + Detect Location */}
           <div className="relative flex-1 sm:min-w-[205px] flex items-center gap-2 px-3.5 py-2.5 lg:py-3">
             <MapPin size={16} className="text-[#8F6A2E] shrink-0" aria-hidden="true" />
-            <label htmlFor="hero-search-city" className="sr-only">
+            <label htmlFor={cityId} className="sr-only">
               City
             </label>
             <select
-              id="hero-search-city"
+              id={cityId}
               value={selectedCity}
               onChange={e => setSelectedCity(e.target.value)}
               className="w-full bg-transparent appearance-none pr-6 text-sm font-medium text-[#0F1923] focus:outline-none cursor-pointer"

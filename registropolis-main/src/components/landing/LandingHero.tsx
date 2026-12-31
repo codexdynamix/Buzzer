@@ -164,7 +164,7 @@ export default function LandingHero() {
         />
 
         {/* Main Canvas Content */}
-        <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-6 pt-14 sm:pt-20 lg:pt-24 pb-28 sm:pb-32 lg:pb-36">
+        <div className="relative z-10 max-w-7xl mx-auto px-5 sm:px-6 pt-8 sm:pt-20 lg:pt-24 pb-8 sm:pb-32 lg:pb-36">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-end">
             {/* Left: Signature Editorial Statement */}
             <div className="lg:col-span-8">
@@ -186,6 +186,10 @@ export default function LandingHero() {
                   {t('around here.')}
                 </span>
               </h1>
+
+              <div className="mt-6 md:hidden">
+                <LandingHeroSearch idPrefix="mobile-hero" />
+              </div>
 
               <p className="mt-6 sm:mt-7 text-[16px] sm:text-[18px] leading-[1.62] text-[#D7DFEA] max-w-[46ch]">
                 {t(
@@ -251,7 +255,7 @@ export default function LandingHero() {
           <div
             role="tablist"
             aria-label="Featured neighborhood scenes"
-            className="mt-12 sm:mt-14 pt-5 border-t border-white/15 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4"
+            className="mt-6 sm:mt-14 pt-5 border-t border-white/15 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4"
           >
             {HERO_SCENES.map((scene, idx) => {
               const isActive = idx === activeIndex;
@@ -302,8 +306,8 @@ export default function LandingHero() {
       </div>
 
       {/* Floating Search Dock bridging the midnight hero canvas and alabaster page */}
-      <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-6 -mt-14 sm:-mt-12 lg:-mt-[46px] pb-8 sm:pb-10">
-        <LandingHeroSearch />
+      <div className="relative z-20 max-w-7xl mx-auto px-5 sm:px-6 -mt-14 sm:-mt-12 lg:-mt-[46px] pb-8 sm:pb-10 hidden md:block">
+        <LandingHeroSearch idPrefix="desktop-hero" />
       </div>
     </section>
   );
