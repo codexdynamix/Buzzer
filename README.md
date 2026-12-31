@@ -59,6 +59,8 @@ Superadmins can either send an invitation email or set an account password direc
 
 The built-in departments are Executive & Governance (superadmin), Platform Operations & Partnerships (operations), Trust & Safety (moderator), and Customer Experience (support). Role permissions are enforced by the Express API, not only hidden in the interface.
 
+Operations staff can access CRM and advertising but not consent-based outreach or account exports. Moderators can review listings, reports, verification, and user restrictions, but cannot delete listings. Support staff can handle tickets and perform basic account lookup, without CRM access. Overview counts are limited to metrics relevant to each role; system health and usage details are superadmin-only.
+
 Keep the Supabase service-role key only in the server's private environment variables. Never commit it, place it in a `VITE_` variable, or expose it in frontend source. If a service-role key has been committed previously, rotate it in Supabase before deploying.
 
 ## Data model

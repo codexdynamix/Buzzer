@@ -18,6 +18,7 @@ export type AdminPermission =
   | 'support:reply'
   | 'support:escalate'
   | 'system:flags'
+  | 'system:health'
   | 'system:audit_logs'
   | 'system:export'
   | 'messaging:audit'
@@ -40,15 +41,44 @@ export const STAFF_ROLE_PERMISSIONS: Record<StaffRole, readonly AdminPermission[
     'support:reply',
     'support:escalate',
     'system:flags',
+    'system:health',
     'system:audit_logs',
     'system:export',
     'messaging:audit',
     'users:outreach',
     'staff:manage',
   ],
-  operations: ['overview:read', 'users:read', 'users:crm', 'users:outreach', 'ads:manage', 'ads:pricing', 'system:export'],
-  moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review'],
-  support: ['overview:read', 'users:read', 'users:crm', 'support:reply', 'support:escalate'],
+  operations: ['overview:read', 'users:read', 'users:crm', 'ads:manage', 'ads:pricing'],
+  moderator: ['overview:read', 'users:read', 'users:ban', 'listings:review', 'verification:review'],
+  support: ['overview:read', 'users:read', 'support:reply', 'support:escalate'],
+};
+
+export type StaffOverviewMetric =
+  | 'totalUsers'
+  | 'activeListings'
+  | 'pendingModeration'
+  | 'pendingVerifications'
+  | 'openTickets'
+  | 'ticketsAging24h'
+  | 'ticketsAging72h'
+  | 'overdueFollowUps'
+  | 'sponsoredBusinesses';
+
+export const STAFF_OVERVIEW_METRICS: Record<StaffRole, readonly StaffOverviewMetric[]> = {
+  superadmin: [
+    'totalUsers',
+    'activeListings',
+    'pendingModeration',
+    'pendingVerifications',
+    'openTickets',
+    'ticketsAging24h',
+    'ticketsAging72h',
+    'overdueFollowUps',
+    'sponsoredBusinesses',
+  ],
+  operations: ['totalUsers', 'overdueFollowUps', 'sponsoredBusinesses'],
+  moderator: ['totalUsers', 'activeListings', 'pendingModeration', 'pendingVerifications'],
+  support: ['openTickets', 'ticketsAging24h', 'ticketsAging72h'],
 };
 
 export type AdminTab =

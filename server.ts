@@ -11,6 +11,12 @@ import { createAdapter as createRedisAdapter } from '@socket.io/redis-adapter';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
+import {
+  STAFF_OVERVIEW_METRICS,
+  STAFF_ROLE_PERMISSIONS,
+  type AdminPermission,
+  type StaffRole as AdminStaffRole,
+} from './registropolis-main/src/config/adminAccess';
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
 import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
 import { resolveStaffInviteRedirectTo } from './staffInviteRedirect';
@@ -1392,24 +1398,10 @@ async function adminMiddleware(req: any, res: any, next: any) {
   }
 }
 
-type AdminStaffRole = 'superadmin' | 'operations' | 'moderator' | 'support';
-type AdminPermission =
-  | 'overview:read' | 'users:read' | 'users:write' | 'users:crm' | 'users:outreach' | 'users:ban' | 'users:pii'
-  | 'listings:review' | 'listings:delete' | 'verification:review' | 'ads:manage'
-  | 'ads:pricing' | 'support:reply' | 'support:escalate' | 'system:flags'
-  | 'system:audit_logs' | 'system:export' | 'messaging:audit' | 'staff:manage';
-
-const STAFF_PERMISSIONS: Record<AdminStaffRole, ReadonlySet<AdminPermission>> = {
-  superadmin: new Set(['overview:read', 'users:read', 'users:write', 'users:crm', 'users:outreach', 'users:ban', 'users:pii', 'listings:review', 'listings:delete', 'verification:review', 'ads:manage', 'ads:pricing', 'support:reply', 'support:escalate', 'system:flags', 'system:audit_logs', 'system:export', 'messaging:audit', 'staff:manage']),
-  operations: new Set(['overview:read', 'users:read', 'users:crm', 'users:outreach', 'ads:manage', 'ads:pricing', 'system:export']),
-  moderator: new Set(['overview:read', 'users:read', 'users:ban', 'listings:review', 'listings:delete', 'verification:review']),
-  support: new Set(['overview:read', 'users:read', 'users:crm', 'support:reply', 'support:escalate']),
-} as const;
-
 function requirePermission(permission: AdminPermission) {
   return (req: any, res: any, next: any) => {
     const role = req.staffRole as AdminStaffRole | undefined;
-    if (!role || !STAFF_PERMISSIONS[role].has(permission)) {
+    if (!role || !STAFF_ROLE_PERMISSIONS[role].includes(permission)) {
       return res.status(403).json({ message: `Permission required: ${permission}` });
     }
     next();
@@ -3038,7 +3030,7 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
       : user?.role === 'moderator' ? 'moderator' : undefined;
     const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
     const mayReadAllTickets = !!staffRole && validRoles.includes(staffRole) &&
-      STAFF_PERMISSIONS[staffRole].has('support:reply');
+      STAFF_ROLE_PERMISSIONS[staffRole].includes('support:reply');
     const query = mayReadAllTickets ? {} : { userId: req.user.userId };
     const tickets = await supportTickets.find(query).sort({ createdAt: -1 }).toArray();
     res.json({ success: true, tickets });
@@ -3390,7 +3382,7 @@ app.patch('/api/businesses/:id/sponsor', authMiddleware, async (req: any, res) =
       : user?.role === 'moderator' ? 'moderator' : undefined;
     const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
     const mayManageAds = !!staffRole && validRoles.includes(staffRole) &&
-      STAFF_PERMISSIONS[staffRole].has('ads:manage');
+      STAFF_ROLE_PERMISSIONS[staffRole].includes('ads:manage');
     if (biz.ownerId !== req.user.userId && !mayManageAds) {
       return res.status(403).json({ success: false, message: 'Only the business owner or authorized operations staff may change sponsorship' });
     }
@@ -3425,26 +3417,45 @@ app.delete('/api/businesses/:id', authMiddleware, async (req: any, res) => {
 
 // ── Admin ─────────────────────────────────────────────────────
 
-app.get('/api/admin/crm/overview', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
+app.get('/api/admin/crm/overview', adminMiddleware, requirePermission('overview:read'), async (req: any, res) => {
   try {
-    const [totalUsers, activeListings, pendingModeration, pendingVerifications, openTickets, sponsoredBusinesses, totalAuditLogs] = await Promise.all([
-      users.countDocuments(),
-      listings.countDocuments({ status: 'active' }),
-      listings.countDocuments({ status: 'pending_review' }),
-      verificationRequests.countDocuments({ status: 'pending' }),
-      supportTickets.countDocuments({ status: 'open' }),
-      businesses.countDocuments({ isSponsored: true }),
-      adminLogs.countDocuments(),
+    const role = req.staffRole as AdminStaffRole;
+    const visibleMetrics = STAFF_OVERVIEW_METRICS[role];
+    const includeMetric = (metric: (typeof visibleMetrics)[number]) => visibleMetrics.includes(metric);
+    const includeSystemMetrics = role === 'superadmin';
+    const [totalUsers, activeListings, pendingModeration, pendingVerifications, openTickets, sponsoredBusinesses] = await Promise.all([
+      includeMetric('totalUsers') ? users.countDocuments() : undefined,
+      includeMetric('activeListings') ? listings.countDocuments({ status: 'active' }) : undefined,
+      includeMetric('pendingModeration') ? listings.countDocuments({ status: 'pending_review' }) : undefined,
+      includeMetric('pendingVerifications') ? verificationRequests.countDocuments({ status: 'pending' }) : undefined,
+      includeMetric('openTickets') ? supportTickets.countDocuments({ status: 'open' }) : undefined,
+      includeMetric('sponsoredBusinesses') ? businesses.countDocuments({ isSponsored: true }) : undefined,
     ]);
     const now = Date.now();
-    const [activeTickets, openTasks, dailyUsage] = await Promise.all([
-      supportTickets.find({ status: { $in: ['open', 'in_progress'] } }).toArray(),
-      crmTasks.find({ status: 'open' }).toArray(),
-      analytics.find().sort({ date: -1 }).limit(14).toArray(),
+    const [activeTickets, openTasks] = await Promise.all([
+      includeMetric('ticketsAging24h') || includeMetric('ticketsAging72h')
+        ? supportTickets.find({ status: { $in: ['open', 'in_progress'] } }).toArray()
+        : [],
+      includeMetric('overdueFollowUps') ? crmTasks.find({ status: 'open' }).toArray() : [],
     ]);
     const ticketAges = activeTickets
       .map(ticket => now - new Date(ticket.createdAt).getTime())
       .filter(age => Number.isFinite(age) && age >= 0);
+    const ticketsAging24h = includeMetric('ticketsAging24h')
+      ? ticketAges.filter(age => age >= 24 * 60 * 60 * 1000).length
+      : undefined;
+    const ticketsAging72h = includeMetric('ticketsAging72h')
+      ? ticketAges.filter(age => age >= 72 * 60 * 60 * 1000).length
+      : undefined;
+    const overdueFollowUps = includeMetric('overdueFollowUps')
+      ? openTasks.filter(task => Date.parse(task.dueAt) < now).length
+      : undefined;
+    const [totalAuditLogs, dailyUsage] = includeSystemMetrics
+      ? await Promise.all([
+        adminLogs.countDocuments(),
+        analytics.find().sort({ date: -1 }).limit(14).toArray(),
+      ])
+      : [undefined, []];
     const orderedUsage = dailyUsage.reverse().map(record => ({
       date: record.date,
       pageViews: Object.values(record.pageViews ?? {}).reduce((sum, count) => sum + (Number(count) || 0), 0),
@@ -3453,25 +3464,27 @@ app.get('/api/admin/crm/overview', adminMiddleware, requirePermission('overview:
     res.json({
       success: true,
       kpis: {
-        totalUsers,
-        activeListings,
-        pendingModeration,
-        pendingVerifications,
-        openTickets,
-        sponsoredBusinesses,
-        totalAuditLogs,
-        ticketsAging24h: ticketAges.filter(age => age >= 24 * 60 * 60 * 1000).length,
-        ticketsAging72h: ticketAges.filter(age => age >= 72 * 60 * 60 * 1000).length,
-        overdueFollowUps: openTasks.filter(task => Date.parse(task.dueAt) < now).length,
-        health: {
-          status: process.env.NODE_ENV === 'production' && !supabaseAdmin ? 'degraded' : 'healthy',
-          database: databaseProvider,
-          authConfigured: Boolean(supabaseAdmin),
-          sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
-          uptimeSeconds: Math.floor(process.uptime()),
-          checkedAt: new Date().toISOString(),
-        },
-        dailyUsage: orderedUsage,
+        ...(totalUsers !== undefined ? { totalUsers } : {}),
+        ...(activeListings !== undefined ? { activeListings } : {}),
+        ...(pendingModeration !== undefined ? { pendingModeration } : {}),
+        ...(pendingVerifications !== undefined ? { pendingVerifications } : {}),
+        ...(openTickets !== undefined ? { openTickets } : {}),
+        ...(sponsoredBusinesses !== undefined ? { sponsoredBusinesses } : {}),
+        ...(ticketsAging24h !== undefined ? { ticketsAging24h } : {}),
+        ...(ticketsAging72h !== undefined ? { ticketsAging72h } : {}),
+        ...(overdueFollowUps !== undefined ? { overdueFollowUps } : {}),
+        ...(includeSystemMetrics ? {
+          totalAuditLogs,
+          health: {
+            status: process.env.NODE_ENV === 'production' && !supabaseAdmin ? 'degraded' : 'healthy',
+            database: databaseProvider,
+            authConfigured: Boolean(supabaseAdmin),
+            sockets: redisPubClient?.isOpen ? 'redis-clustered' : 'in-memory',
+            uptimeSeconds: Math.floor(process.uptime()),
+            checkedAt: new Date().toISOString(),
+          },
+          dailyUsage: orderedUsage,
+        } : {}),
       },
     });
   } catch (error) {
@@ -3484,8 +3497,12 @@ app.get('/api/admin/search', adminMiddleware, requirePermission('users:read'), a
   try {
     const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80).toLocaleLowerCase() : '';
     if (query.length < 2) return res.json({ success: true, results: [] });
+    const permissions = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole];
     const [allUsers, allListings, allBusinesses, allTickets] = await Promise.all([
-      users.find().toArray(), listings.find().toArray(), businesses.find().toArray(), supportTickets.find().toArray(),
+      users.find().toArray(),
+      permissions.includes('listings:review') ? listings.find().toArray() : [],
+      permissions.includes('ads:manage') ? businesses.find().toArray() : [],
+      permissions.includes('support:reply') ? supportTickets.find().toArray() : [],
     ]);
     const includes = (value: unknown) => typeof value === 'string' && value.toLocaleLowerCase().includes(query);
     const maskEmail = (email?: string) => email?.replace(/^(.).+(@.*)$/, '$1••••$2');
@@ -3846,7 +3863,7 @@ app.get('/api/admin/activity', adminMiddleware, requirePermission('system:audit_
   }
 });
 
-app.get('/api/admin/stats', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
+app.get('/api/admin/stats', adminMiddleware, requirePermission('system:audit_logs'), async (_req, res) => {
   try {
     const [totalUsers, totalMessages, totalGroups, totalListings] = await Promise.all([
       users.countDocuments(),
@@ -3883,7 +3900,7 @@ app.get('/api/admin/messages', adminMiddleware, requirePermission('messaging:aud
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/groups', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
+app.get('/api/admin/groups', adminMiddleware, requirePermission('messaging:audit'), async (_req, res) => {
   try {
     const allGroups = await groups.find().sort({ createdAt: -1 }).toArray();
     const creatorIds = [...new Set(allGroups.map(group => group.createdBy))];
@@ -3905,7 +3922,7 @@ app.get('/api/admin/groups', adminMiddleware, requirePermission('overview:read')
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/db-stats', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
+app.get('/api/admin/db-stats', adminMiddleware, requirePermission('system:health'), async (_req, res) => {
   try {
     const [usersCount, messagesCount, groupsCount, listingsCount, storiesCount, ticketsCount] = await Promise.all([
       users.countDocuments(),
@@ -4043,8 +4060,8 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
 app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
     const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
-    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
-    const mayViewCrm = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:crm');
+    const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
+    const mayViewCrm = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:crm');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
@@ -4080,7 +4097,7 @@ app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), as
 app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:export'), requirePermission('users:crm'), async (req: any, res) => {
   try {
     const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
-    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
@@ -4143,7 +4160,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
   try {
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ success: false, message: 'User not found' });
-    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
@@ -4218,7 +4235,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
       isSponsored: business.isSponsored,
       createdAt: business.createdAt,
     }));
-    const restrictions = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:ban')
+    const restrictions = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:ban')
       ? accountRestrictions.map(restriction => {
         const endDate = restriction.endDate ?? restriction.expiresAt;
         const expired = restriction.status === 'active' && endDate && Date.parse(String(endDate)) <= Date.now();
@@ -4471,7 +4488,7 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
     const target = await users.findOne({ id: req.params.id });
     if (!target) return res.status(404).json({ success: false, message: 'User not found' });
     const includePii = req.query.includePii === 'true';
-    const mayViewPii = STAFF_PERMISSIONS[req.staffRole as AdminStaffRole].has('users:pii');
+    const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     if (includePii && !mayViewPii) {
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
     }
@@ -5493,7 +5510,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
 
 // ── Analytics ─────────────────────────────────────────────────
 
-app.get('/api/admin/analytics', adminMiddleware, requirePermission('overview:read'), async (req: any, res) => {
+app.get('/api/admin/analytics', adminMiddleware, requirePermission('system:audit_logs'), async (req: any, res) => {
   try {
     const requestedLimit = req.query.limit === undefined ? 30 : Number(req.query.limit);
     if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 90) {
@@ -5579,7 +5596,7 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-app.get('/api/database/status', adminMiddleware, requirePermission('overview:read'), async (_req, res) => {
+app.get('/api/database/status', adminMiddleware, requirePermission('system:health'), async (_req, res) => {
   try {
     const userCount = await users.countDocuments();
     const listingCount = await listings.countDocuments();

@@ -39,22 +39,15 @@ import {
   ADMIN_TAB_PERMISSIONS,
   hasAdminPermission,
   isStaffRole,
+  STAFF_OVERVIEW_METRICS,
   STAFF_ROLE_DETAILS,
   type AdminTab,
+  type StaffOverviewMetric,
   type StaffRole,
 } from '@/config/adminAccess';
 
-type AdminKpis = {
-  totalUsers: number;
-  activeListings: number;
-  pendingModeration: number;
-  pendingVerifications: number;
-  openTickets: number;
-  sponsoredBusinesses: number;
-  ticketsAging24h: number;
-  ticketsAging72h: number;
-  overdueFollowUps: number;
-  health: {
+type AdminKpis = Partial<Record<StaffOverviewMetric, number>> & {
+  health?: {
     status: 'healthy' | 'degraded';
     database: 'supabase' | 'local';
     authConfigured: boolean;
@@ -62,7 +55,8 @@ type AdminKpis = {
     uptimeSeconds: number;
     checkedAt: string;
   } | null;
-  dailyUsage: Array<{ date: string; pageViews: number; actions: number }>;
+  totalAuditLogs?: number;
+  dailyUsage?: Array<{ date: string; pageViews: number; actions: number }>;
 };
 
 type NavigationItem = {
@@ -72,8 +66,16 @@ type NavigationItem = {
   icon: LucideIcon;
 };
 
+type OverviewCard = {
+  metric: StaffOverviewMetric;
+  label: string;
+  value?: number;
+  icon: LucideIcon;
+  tab?: AdminTab;
+};
+
 const NAVIGATION: NavigationItem[] = [
-  { id: 'overview', label: 'Executive Overview', group: 'OPERATIONS', icon: LayoutDashboard },
+  { id: 'overview', label: 'Overview', group: 'OPERATIONS', icon: LayoutDashboard },
   { id: 'users', label: 'Account directory', group: 'OPERATIONS', icon: Users },
   { id: 'moderation', label: 'Catalog & Moderation', group: 'OPERATIONS', icon: BriefcaseBusiness },
   { id: 'reports', label: 'Customer Reports', group: 'OPERATIONS', icon: Flag },
@@ -87,15 +89,6 @@ const NAVIGATION: NavigationItem[] = [
 ];
 
 const EMPTY_KPIS: AdminKpis = {
-  totalUsers: 0,
-  activeListings: 0,
-  pendingModeration: 0,
-  pendingVerifications: 0,
-  openTickets: 0,
-  sponsoredBusinesses: 0,
-  ticketsAging24h: 0,
-  ticketsAging72h: 0,
-  overdueFollowUps: 0,
   health: null,
   dailyUsage: [],
 };
@@ -225,18 +218,20 @@ const Admin = () => {
     items: allowedNavigation.filter(item => item.group === group),
   })).filter(section => section.items.length > 0);
 
-  const summaryCards = [
-    { label: 'Platform members', value: kpis.totalUsers, icon: Users },
-    { label: 'Live listings', value: kpis.activeListings, icon: BriefcaseBusiness },
-    { label: 'Awaiting review', value: kpis.pendingModeration, icon: Zap, tab: 'moderation' as const },
-    { label: 'Verifications', value: kpis.pendingVerifications, icon: ShieldCheck, tab: 'verification' as const },
-    { label: 'Open support tickets', value: kpis.openTickets, icon: CircleHelp, tab: 'support' as const },
-    { label: 'Tickets older than 24h', value: kpis.ticketsAging24h, icon: CircleHelp, tab: 'support' as const },
-    { label: 'Tickets older than 72h', value: kpis.ticketsAging72h, icon: CircleHelp, tab: 'support' as const },
-    { label: 'Overdue CRM follow-ups', value: kpis.overdueFollowUps, icon: Activity, tab: 'users' as const },
-    { label: 'Promoted businesses', value: kpis.sponsoredBusinesses, icon: Megaphone, tab: 'merchants' as const },
-  ];
-  const maxRecordedPageViews = Math.max(1, ...kpis.dailyUsage.map(item => item.pageViews));
+  const overviewMetrics = staffRole ? STAFF_OVERVIEW_METRICS[staffRole] : [];
+  const summaryCards = ([
+    { metric: 'totalUsers', label: 'Platform members', value: kpis.totalUsers, icon: Users },
+    { metric: 'activeListings', label: 'Live listings', value: kpis.activeListings, icon: BriefcaseBusiness },
+    { metric: 'pendingModeration', label: 'Awaiting review', value: kpis.pendingModeration, icon: Zap, tab: 'moderation' as const },
+    { metric: 'pendingVerifications', label: 'Verifications', value: kpis.pendingVerifications, icon: ShieldCheck, tab: 'verification' as const },
+    { metric: 'openTickets', label: 'Open support tickets', value: kpis.openTickets, icon: CircleHelp, tab: 'support' as const },
+    { metric: 'ticketsAging24h', label: 'Tickets older than 24h', value: kpis.ticketsAging24h, icon: CircleHelp, tab: 'support' as const },
+    { metric: 'ticketsAging72h', label: 'Tickets older than 72h', value: kpis.ticketsAging72h, icon: CircleHelp, tab: 'support' as const },
+    { metric: 'overdueFollowUps', label: 'Overdue CRM follow-ups', value: kpis.overdueFollowUps, icon: Activity, tab: 'users' as const },
+    { metric: 'sponsoredBusinesses', label: 'Promoted businesses', value: kpis.sponsoredBusinesses, icon: Megaphone, tab: 'merchants' as const },
+  ] satisfies OverviewCard[]).filter(card => overviewMetrics.includes(card.metric));
+  const dailyUsage = kpis.dailyUsage ?? [];
+  const maxRecordedPageViews = Math.max(1, ...dailyUsage.map(item => item.pageViews));
 
   return (
       <div className="admin-shell min-h-screen overflow-x-hidden bg-[#F5F7FA] text-[#243447] lg:h-dvh lg:min-h-0 lg:overflow-hidden">
@@ -375,10 +370,10 @@ const Admin = () => {
             ) : <>
             {activeTab === 'overview' && (
               <AdminPage
-                eyebrow="Operations center"
-                title="Executive overview"
-                description="Platform activity and the work that needs attention."
-                actions={(
+                eyebrow={staffRole === 'superadmin' ? 'Operations center' : 'Operations overview'}
+                title={staffRole === 'superadmin' ? 'Executive overview' : 'Role overview'}
+                description="Metrics and work queues relevant to your role."
+                actions={staffRole === 'superadmin' ? (
                   <div className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
                     isLoadingKpis || !kpis.health
                       ? 'border-[#E1E7ED] bg-[#F8FAFB] text-[#66798D]'
@@ -392,7 +387,7 @@ const Admin = () => {
                       ? 'Health status unavailable'
                       : `${kpis.health.status === 'healthy' ? 'Ready' : 'Degraded'} · ${kpis.health.database === 'supabase' ? 'Supabase' : 'Local store'}`}
                   </div>
-                )}
+                ) : undefined}
               >
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2400px]:grid-cols-6">
                   {summaryCards.map(card => {
@@ -401,7 +396,7 @@ const Admin = () => {
                     const metric = (
                       <AdminMetric
                         label={card.label}
-                        value={isLoadingKpis ? '—' : card.value.toLocaleString()}
+                        value={isLoadingKpis ? '—' : card.value?.toLocaleString() ?? '—'}
                         detail={isActionable ? 'Open module →' : undefined}
                         className="h-full transition group-hover:border-[#C6DAD6] group-hover:shadow-md"
                       />
@@ -442,13 +437,13 @@ const Admin = () => {
                     ))}
                   </div>
                 </AdminPanel>
-                <AdminPanel
+                {staffRole === 'superadmin' && <AdminPanel
                   title="Recorded usage"
                   description="Daily page views and tracked actions. These are event counts, not unique visitors or conversion attribution."
                 >
-                  {kpis.dailyUsage.length ? (
+                  {dailyUsage.length ? (
                     <div className="space-y-2" role="list" aria-label="Daily recorded platform usage">
-                      {kpis.dailyUsage.slice(-7).map(day => (
+                      {dailyUsage.slice(-7).map(day => (
                         <div key={day.date} role="listitem" className="grid grid-cols-[5.5rem_minmax(0,1fr)_5rem] items-center gap-3 text-xs">
                           <span className="text-[#66798D]">{new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
                           <div className="h-2 overflow-hidden rounded-full bg-[#EDF1F4]" aria-label={`${day.pageViews} page views`}>
@@ -466,7 +461,7 @@ const Admin = () => {
                       Last readiness check {new Date(kpis.health.checkedAt).toLocaleTimeString()} · uptime {Math.floor(kpis.health.uptimeSeconds / 3600)}h · realtime {kpis.health.sockets}
                     </p>
                   )}
-                </AdminPanel>
+                </AdminPanel>}
               </AdminPage>
             )}
             {activeTab === 'users' && <AdminUsers
