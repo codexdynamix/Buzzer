@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { GuestGateProvider } from "@/context/GuestGateContext";
 import { SidebarProvider } from "@/context/SidebarContext";
@@ -89,6 +89,11 @@ const SectionRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+const AccountViewRoute = ({ children }: { children: React.ReactNode }) => {
+  const { isAccountView } = useAuth();
+  return isAccountView ? <Navigate to="/" replace /> : <>{children}</>;
+};
+
 document.title = "Buzzer — Community Platform";
 
 const queryClient = new QueryClient({
@@ -128,13 +133,39 @@ const getAnalyticsPageCategory = (pathname: string) => {
 };
 
 const PageViewTracker = () => {
+  const { isAccountView } = useAuth();
   const { pathname } = useLocation();
 
   useEffect(() => {
+    if (isAccountView) return;
     void adminAnalyticsService.recordPageView(getAnalyticsPageCategory(pathname));
-  }, [pathname]);
+  }, [isAccountView, pathname]);
 
   return null;
+};
+
+const AccountViewBanner = () => {
+  const { user, isAccountView, accountViewActor, accountViewExpiresAt, stopAccountView } = useAuth();
+  const navigate = useNavigate();
+  if (!isAccountView) return null;
+
+  const expiresAt = accountViewExpiresAt ? new Date(accountViewExpiresAt).toLocaleTimeString() : 'soon';
+  return (
+    <div role="status" className="sticky top-0 z-[70] flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-950 shadow-sm">
+      <p className="font-medium">
+        Read-only account view: {user?.name ?? 'account'} · opened by {accountViewActor?.name ?? 'staff'} · expires {expiresAt}
+      </p>
+      <button
+        type="button"
+        className="rounded-md border border-amber-700 px-3 py-1 text-xs font-semibold hover:bg-amber-200"
+        onClick={() => {
+          void stopAccountView().then(returnPath => navigate(returnPath || '/admin', { replace: true }));
+        }}
+      >
+        Exit account view
+      </button>
+    </div>
+  );
 };
 
 const App = () => (
@@ -158,6 +189,7 @@ const App = () => (
               <Toaster />
               <Sonner />
               <NotificationProvider>
+                <AccountViewBanner />
                 <AccountMenu />
                 <AnimatePresence mode="wait">
                   <Routes>
@@ -178,14 +210,14 @@ const App = () => (
                   <Route path="/dashboard/seller/:sellerName" element={<BrowseRoute><SellerProfilePage /></BrowseRoute>} />
                   <Route path="/dashboard/:section/:id"       element={<BrowseRoute><ListingDetailRoute /></BrowseRoute>} />
 
-                  <Route path="/admin/login" element={<AdminLoginPage />} />
-                  <Route path="/admin/setup" element={<AdminBootstrapPage />} />
+                  <Route path="/admin/login" element={<AccountViewRoute><AdminLoginPage /></AccountViewRoute>} />
+                  <Route path="/admin/setup" element={<AccountViewRoute><AdminBootstrapPage /></AccountViewRoute>} />
                   <Route path="/admin/accounts/:id" element={<AdminRouteGuard><Admin /></AdminRouteGuard>} />
                   <Route path="/admin" element={<AdminRouteGuard><Admin /></AdminRouteGuard>} />
 
                   {/* Auth */}
-                  <Route path="/auth"               element={<AuthPage />} />
-                  <Route path="/auth/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/auth"               element={<AccountViewRoute><AuthPage /></AccountViewRoute>} />
+                  <Route path="/auth/reset-password" element={<AccountViewRoute><ResetPasswordPage /></AccountViewRoute>} />
                   <Route path="/setup" element={<Navigate to="/dashboard" replace />} />
                   <Route path="/food"  element={<Navigate to="/dashboard" replace />} />
                   <Route path="/taxi"  element={<Navigate to="/dashboard" replace />} />

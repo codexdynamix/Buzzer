@@ -104,7 +104,7 @@ const isAdminTab = (value: string | null): value is AdminTab =>
   value !== null && Object.prototype.hasOwnProperty.call(ADMIN_TAB_PERMISSIONS, value);
 
 const Admin = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, isAccountView } = useAuth();
   const { id: accountProfileId } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -214,6 +214,12 @@ const Admin = () => {
   };
 
   const canRevealPii = staffRole ? hasAdminPermission(staffRole, 'users:pii') : false;
+  const canManageUsers = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:write');
+  const canManageStaff = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'staff:manage');
+  const canRestrictUsers = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:ban');
+  const canManageCrm = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:crm');
+  const canExport = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'system:export');
+  const canOutreach = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:outreach');
   const sections = (['OPERATIONS', 'ADMINISTRATION'] as const).map(group => ({
     group,
     items: allowedNavigation.filter(item => item.group === group),
@@ -359,10 +365,12 @@ const Admin = () => {
               <AdminAccountProfilePage
                 accountId={accountProfileId}
                 includePii={!piiMasked}
-                canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')}
-                canManageStaff={!!staffRole && hasAdminPermission(staffRole, 'staff:manage')}
-                canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')}
-                canManageCrm={!!staffRole && hasAdminPermission(staffRole, 'users:crm')}
+                canEnterCustomerSellerAccounts={staffRole === 'superadmin' || user?.accountViewAccess === 'customers-sellers'}
+                canEnterStaffAccounts={staffRole === 'superadmin'}
+                canManageUsers={canManageUsers}
+                canManageStaff={canManageStaff}
+                canRestrictUsers={canRestrictUsers}
+                canManageCrm={canManageCrm}
               />
             ) : <>
             {activeTab === 'overview' && (
@@ -463,11 +471,11 @@ const Admin = () => {
             )}
             {activeTab === 'users' && <AdminUsers
               piiMasked={piiMasked}
-              canManageUsers={!!staffRole && hasAdminPermission(staffRole, 'users:write')}
-              canRestrictUsers={!!staffRole && hasAdminPermission(staffRole, 'users:ban')}
-              canManageCrm={!!staffRole && hasAdminPermission(staffRole, 'users:crm')}
-              canExport={!!staffRole && hasAdminPermission(staffRole, 'system:export')}
-              canOutreach={!!staffRole && hasAdminPermission(staffRole, 'users:outreach')}
+              canManageUsers={canManageUsers}
+              canRestrictUsers={canRestrictUsers}
+              canManageCrm={canManageCrm}
+              canExport={canExport}
+              canOutreach={canOutreach}
             />}
             {activeTab === 'moderation' && <AdminModerationQueue />}
             {activeTab === 'reports' && <AdminListingReports />}

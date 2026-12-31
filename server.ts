@@ -24,6 +24,17 @@ import {
 } from './adminCrmPolicy';
 import { canChangeOrderStatus, isAllowedAnalyticsAction, isAllowedAnalyticsPage } from './adminOperationalPolicy';
 import { validateAdminAccountProfileUpdate } from './adminAccountProfilePolicy';
+import {
+  canEnterAccountView,
+  canUseAccountViewRequest,
+  normalizeAccountViewReason,
+  type AccountViewAccessLevel,
+} from './adminAccountAccessPolicy';
+import {
+  ACCOUNT_VIEW_TOKEN_PREFIX,
+  createAccountViewToken,
+  verifyAccountViewToken,
+} from './accountViewToken';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -85,6 +96,7 @@ type User = {
   profileImageUrl?: string;
   role: string;
   staffRole?: 'superadmin' | 'operations' | 'moderator' | 'support';
+  accountViewAccess?: AccountViewAccessLevel;
   staffTitle?: string;
   staffSetupPending?: boolean;
   createdAt: string;
@@ -249,6 +261,15 @@ type AdminLog = {
   performedBy: string;
   timestamp: Date;
   details: Record<string, any>;
+};
+
+type AccountViewSessionRecord = {
+  id: string;
+  actorId: string;
+  targetId: string;
+  issuedAt: number;
+  expiresAt: number;
+  endedAt?: number;
 };
 
 type FeatureFlag = {
@@ -598,6 +619,7 @@ let messages: RecordCollection<Message>;
 let groups: RecordCollection<Group>;
 let groupMessages: RecordCollection<GroupMessage>;
 let adminLogs: RecordCollection<AdminLog>;
+let accountViewSessions: RecordCollection<AccountViewSessionRecord>;
 let adminBootstrap: RecordCollection<AdminBootstrapClaim>;
 let featureFlags: RecordCollection<FeatureFlag>;
 let userRestrictions: RecordCollection<UserRestriction>;
@@ -759,6 +781,7 @@ async function initializeDatabase() {
     groups = new SupabaseCollection<Group>(supabaseAdmin, 'groups');
     groupMessages = new SupabaseCollection<GroupMessage>(supabaseAdmin, 'group_messages');
     adminLogs = new SupabaseCollection<AdminLog>(supabaseAdmin, 'admin_logs');
+    accountViewSessions = new SupabaseCollection<AccountViewSessionRecord>(supabaseAdmin, 'account_view_sessions');
     adminBootstrap = new SupabaseCollection<AdminBootstrapClaim>(supabaseAdmin, 'admin_bootstrap');
     featureFlags = new SupabaseCollection<FeatureFlag>(supabaseAdmin, 'feature_flags');
     userRestrictions = new SupabaseCollection<UserRestriction>(supabaseAdmin, 'user_restrictions');
@@ -816,6 +839,7 @@ async function initializeDatabase() {
         groups: (groups as InMemoryCollection<Group>).docs,
         groupMessages: (groupMessages as InMemoryCollection<GroupMessage>).docs,
         adminLogs: (adminLogs as InMemoryCollection<AdminLog>).docs,
+        accountViewSessions: (accountViewSessions as InMemoryCollection<AccountViewSessionRecord>).docs,
         featureFlags: (featureFlags as InMemoryCollection<FeatureFlag>).docs,
         userRestrictions: (userRestrictions as InMemoryCollection<UserRestriction>).docs,
         stories: (stories as InMemoryCollection<Story>).docs,
@@ -857,6 +881,7 @@ async function initializeDatabase() {
   groups = new InMemoryCollection<Group>(initialDump?.groups || SEED_GROUPS);
   groupMessages = new InMemoryCollection<GroupMessage>(initialDump?.groupMessages || SEED_GROUP_MESSAGES);
   adminLogs = new InMemoryCollection<AdminLog>(initialDump?.adminLogs || []);
+  accountViewSessions = new InMemoryCollection<AccountViewSessionRecord>(initialDump?.accountViewSessions || []);
   featureFlags = new InMemoryCollection<FeatureFlag>(initialDump?.featureFlags || [
     { name: 'instant_chat', enabled: true, scope: 'global', lastModified: new Date(), modifiedBy: 'system' },
     { name: 'reels_feed', enabled: true, scope: 'global', lastModified: new Date(), modifiedBy: 'system' },
@@ -929,6 +954,9 @@ async function setupSocketIO() {
 
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
+    if (typeof token === 'string' && token.startsWith(`${ACCOUNT_VIEW_TOKEN_PREFIX}.`)) {
+      return next(new Error('Real-time features are unavailable during read-only account view'));
+    }
     if (!supabaseAdmin) {
       socket.data.userId = typeof token === 'string' && token ? token : socket.id;
       return next();
@@ -1082,6 +1110,10 @@ function uid() {
   return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
 }
 
+function requestActorId(req: any): string {
+  return req.actorUserId ?? req.user.userId;
+}
+
 function uniqueStringIds(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const ids = new Set<string>();
@@ -1113,13 +1145,80 @@ async function authenticateRequest(req: any, res: any): Promise<boolean> {
     res.status(401).json({ message: 'Unauthorized' });
     return false;
   }
+  const token = header.slice('Bearer '.length);
+  if (token.startsWith(`${ACCOUNT_VIEW_TOKEN_PREFIX}.`)) {
+    const accountView = verifyAccountViewToken(token, SUPABASE_SERVICE_ROLE_KEY);
+    if (!accountView) {
+      res.status(401).json({ message: 'Account-view session is invalid or expired' });
+      return false;
+    }
+    if (!canUseAccountViewRequest(req.method, req.path)) {
+      res.status(403).json({ message: 'Account-view sessions are read-only' });
+      return false;
+    }
+
+    try {
+      const [actor, target, session] = await Promise.all([
+        users.findOne({ id: accountView.actorId }),
+        users.findOne({ id: accountView.targetId }),
+        accountViewSessions.findOne({ id: accountView.sessionId }),
+      ]);
+      if (
+        !session ||
+        session.endedAt ||
+        session.actorId !== accountView.actorId ||
+        session.targetId !== accountView.targetId ||
+        session.expiresAt <= Date.now()
+      ) {
+        res.status(401).json({ message: 'Account-view session is no longer active' });
+        return false;
+      }
+      const actorStaffRole = actor?.role === 'admin'
+        ? actor.staffRole
+        : actor?.role === 'moderator' ? 'moderator' : undefined;
+      const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
+      if (!actor || !actorStaffRole || !validRoles.includes(actorStaffRole) || actor.deletedAt) {
+        res.status(403).json({ message: 'The staff account that started this view no longer has access' });
+        return false;
+      }
+      if (!target || target.deletedAt || target.staffSetupPending) {
+        res.status(403).json({ message: 'This account is no longer available for account view' });
+        return false;
+      }
+      if (!canEnterAccountView({
+        actorId: actor.id,
+        actorStaffRole,
+        actorAccessLevel: actor.accountViewAccess,
+        target,
+      })) {
+        res.status(403).json({ message: 'The staff account no longer has access to this account' });
+        return false;
+      }
+
+      req.user = { userId: target.id, identifier: target.email ?? '' };
+      req.actorUserId = actor.id;
+      req.impersonation = accountView;
+      req.effectiveUser = target;
+      req.authUser = {
+        id: target.id,
+        email: target.email,
+        user_metadata: { name: target.name },
+      };
+      return true;
+    } catch (error) {
+      console.error('Account-view session authorization failed:', error);
+      res.status(503).json({ message: 'Unable to verify account-view access' });
+      return false;
+    }
+  }
+
   if (!supabaseAdmin) {
     res.status(503).json({ message: 'Supabase Auth is not configured on the server' });
     return false;
   }
 
   try {
-    const { data, error } = await supabaseAdmin.auth.getUser(header.slice('Bearer '.length));
+    const { data, error } = await supabaseAdmin.auth.getUser(token);
     if (error || !data.user) {
       res.status(401).json({ message: 'Invalid or expired token' });
       return false;
@@ -1138,6 +1237,7 @@ async function authenticateRequest(req: any, res: any): Promise<boolean> {
       userId: data.user.id,
       identifier: data.user.email ?? '',
     };
+    req.actorUserId = data.user.id;
     req.authUser = data.user;
     return true;
   } catch (error) {
@@ -1154,25 +1254,7 @@ async function authMiddleware(req: any, res: any, next: any) {
 async function optionalAuthMiddleware(req: any, res: any, next: any) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) return next();
-  if (!supabaseAdmin) return res.status(503).json({ message: 'Supabase Auth is not configured on the server' });
-
-  try {
-    const { data, error } = await supabaseAdmin.auth.getUser(header.slice('Bearer '.length));
-    if (error || !data.user) return res.status(401).json({ message: 'Invalid or expired token' });
-    const profile = await users.findOne({ id: data.user.id });
-    if (profile?.deletedAt) {
-      return res.status(403).json({
-        code: 'account_deactivated',
-        message: 'This account has been deactivated. Contact an administrator to restore access.',
-      });
-    }
-    req.user = { userId: data.user.id, identifier: data.user.email ?? '' };
-    req.authUser = data.user;
-    next();
-  } catch (error) {
-    console.error('Optional Supabase token verification failed:', error);
-    res.status(503).json({ message: 'Unable to verify the Supabase session' });
-  }
+  if (await authenticateRequest(req, res)) next();
 }
 
 async function adminMiddleware(req: any, res: any, next: any) {
@@ -1297,6 +1379,9 @@ function requireFeature(name: string) {
 
 app.get('/api/auth/me', authMiddleware, async (req: any, res) => {
   try {
+    if (req.impersonation) {
+      return res.json({ success: true, user: safeUser(req.effectiveUser) });
+    }
     const user = await getOrCreateAuthProfile(req.authUser);
     res.json({ success: true, user: safeUser(user) });
   } catch (error) {
@@ -2064,7 +2149,7 @@ app.put('/api/account/marketing-consent', authMiddleware, async (req: any, res) 
     await adminLogs.insertOne({
       id: uid(),
       action: `marketing_consent_${consent}`,
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { userId: req.user.userId, source: 'self-service' },
     });
@@ -2747,7 +2832,7 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_support_ticket',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { ticketId: req.params.id, updates, unassigned: Object.keys(unset).length > 0 },
     });
@@ -2785,7 +2870,7 @@ app.post('/api/support/tickets/:id/responses', adminMiddleware, requirePermissio
     await adminLogs.insertOne({
       id: uid(),
       action: 'reply_support_ticket',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { ticketId: req.params.id, responseId: response.responseId },
     });
@@ -3207,7 +3292,7 @@ app.patch('/api/admin/listing-reports/:id', adminMiddleware, requirePermission('
     await adminLogs.insertOne({
       id: uid(),
       action: action === 'dismiss' ? 'listing_report_dismissed' : 'listing_report_escalated',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { reportId: report.id, listingId: report.listingId, notes: typeof notes === 'string' ? notes.trim().slice(0, 500) : '' },
     });
@@ -3237,7 +3322,7 @@ app.post('/api/admin/moderation/decide', adminMiddleware, requirePermission('lis
       moderationReason: typeof reason === 'string' ? reason.slice(0, 500) : 'Moderation decision recorded',
     } });
     await adminLogs.insertOne({
-      id: uid(), action: `listing_${decision}`, performedBy: req.user.userId, timestamp: new Date(),
+      id: uid(), action: `listing_${decision}`, performedBy: requestActorId(req), timestamp: new Date(),
       details: { listingId, decision, reason: typeof reason === 'string' ? reason.slice(0, 500) : '' },
     });
     res.json({ success: true, status, message: `Listing marked as ${status}` });
@@ -3272,7 +3357,7 @@ app.post('/api/admin/moderation/bulk-decide', adminMiddleware, requirePermission
       modifiedIds.push(id);
     }
     await adminLogs.insertOne({
-      id: uid(), action: `bulk_listing_${decision}`, performedBy: req.user.userId, timestamp: new Date(),
+      id: uid(), action: `bulk_listing_${decision}`, performedBy: requestActorId(req), timestamp: new Date(),
       details: { modifiedIds, failedIds },
     });
     res.json({ success: true, modifiedIds, failedIds, message: `Processed ${modifiedIds.length} listings; ${failedIds.length} were skipped` });
@@ -3314,7 +3399,7 @@ app.post('/api/admin/verifications/decide', adminMiddleware, requirePermission('
       }
     }
     await adminLogs.insertOne({
-      id: uid(), action: `verification_${decision}`, performedBy: req.user.userId, timestamp: new Date(),
+      id: uid(), action: `verification_${decision}`, performedBy: requestActorId(req), timestamp: new Date(),
       details: { requestId, userId: request.userId, vertical: request.vertical, decision },
     });
     res.json({ success: true, message: `Verification request ${decision}` });
@@ -3682,7 +3767,7 @@ app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:ex
     await adminLogs.insertOne({
       id: uid(),
       action: 'export_crm_accounts',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { accountCount: result.filteredTotal, includePii, filters: {
         filter: req.query.filter,
@@ -3730,6 +3815,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
       phoneNumber: target.phoneNumber,
       role: target.role,
       staffRole: target.staffRole,
+      accountViewAccess: target.accountViewAccess ?? 'none',
       staffTitle: target.staffTitle,
       staffSetupPending: target.staffSetupPending,
       createdAt: target.createdAt,
@@ -3811,7 +3897,7 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
     await adminLogs.insertOne({
       id: uid(),
       action: 'view_admin_account_profile',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, includePii },
     });
@@ -3842,6 +3928,123 @@ app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('user
   }
 });
 
+app.post('/api/admin/users/:id/account-view', adminMiddleware, async (req: any, res) => {
+  try {
+    const actor = await users.findOne({ id: req.user.userId });
+    const target = await users.findOne({ id: req.params.id });
+    if (!actor) return res.status(403).json({ success: false, message: 'Your staff profile could not be verified' });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+
+    const reason = normalizeAccountViewReason(req.body?.reason);
+    if (!reason) {
+      return res.status(400).json({ success: false, message: 'Enter an account-access reason between 10 and 500 characters' });
+    }
+    if (!canEnterAccountView({
+      actorId: actor.id,
+      actorStaffRole: req.staffRole,
+      actorAccessLevel: actor.accountViewAccess,
+      target,
+    })) {
+      return res.status(403).json({ success: false, message: 'You do not have access to view this account' });
+    }
+    if (!supabaseAdmin) {
+      return res.status(503).json({ success: false, message: 'Supabase Auth is not configured on the server' });
+    }
+
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.getUserById(target.authUserId ?? target.id);
+    if (authError) {
+      console.error('Target account auth lookup failed before account view:', authError);
+      return res.status(409).json({ success: false, message: 'This account has not completed sign-in setup' });
+    }
+    if (!authData.user) {
+      return res.status(409).json({ success: false, message: 'This account has not completed sign-in setup' });
+    }
+
+    const accountView = createAccountViewToken(SUPABASE_SERVICE_ROLE_KEY, actor.id, target.id);
+    await accountViewSessions.insertOne({
+      id: accountView.sessionId,
+      actorId: actor.id,
+      targetId: target.id,
+      issuedAt: accountView.issuedAt,
+      expiresAt: Date.parse(accountView.expiresAt),
+    });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'start_account_view',
+      performedBy: actor.id,
+      timestamp: new Date(),
+      details: {
+        targetUserId: target.id,
+        targetRole: target.staffRole ?? target.role,
+        reason,
+        readOnly: true,
+        expiresAt: accountView.expiresAt,
+      },
+    });
+
+    res.json({
+      success: true,
+      token: accountView.token,
+      expiresAt: accountView.expiresAt,
+      user: safeUser(target),
+    });
+  } catch (error) {
+    console.error('Could not start account view:', error);
+    res.status(500).json({ success: false, message: 'Could not start account view' });
+  }
+});
+
+app.patch('/api/admin/users/:id/account-view-access', adminMiddleware, requirePermission('staff:manage'), async (req: any, res) => {
+  try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    const isStaff = target.role === 'admin' || target.role === 'moderator' || Boolean(target.staffRole);
+    if (!isStaff || target.staffRole === 'superadmin') {
+      return res.status(400).json({ success: false, message: 'Account-view access can only be granted to non-superadmin staff accounts' });
+    }
+    const accessLevel = req.body?.accessLevel;
+    if (accessLevel !== 'none' && accessLevel !== 'customers-sellers') {
+      return res.status(400).json({ success: false, message: 'Choose a valid account-view access level' });
+    }
+
+    await users.updateOne({ id: target.id }, { $set: { accountViewAccess: accessLevel } });
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'update_staff_account_view_access',
+      performedBy: requestActorId(req),
+      timestamp: new Date(),
+      details: { targetUserId: target.id, accessLevel },
+    });
+    res.json({ success: true, accountViewAccess: accessLevel });
+  } catch (error) {
+    console.error('Could not update staff account-view access:', error);
+    res.status(500).json({ success: false, message: 'Could not update staff account-view access' });
+  }
+});
+
+app.post('/api/account-view/end', authMiddleware, async (req: any, res) => {
+  if (!req.impersonation) {
+    return res.status(400).json({ success: false, message: 'No account-view session is active' });
+  }
+  try {
+    await accountViewSessions.updateOne(
+      { id: req.impersonation.sessionId },
+      { $set: { endedAt: Date.now() } },
+    );
+    await adminLogs.insertOne({
+      id: uid(),
+      action: 'end_account_view',
+      performedBy: req.actorUserId,
+      timestamp: new Date(),
+      details: { targetUserId: req.user.userId, startedAt: req.impersonation.issuedAt },
+    });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Could not audit account-view exit:', error);
+    res.status(500).json({ success: false, message: 'Could not record account-view exit' });
+  }
+});
+
 app.patch('/api/admin/users/:id/profile', adminMiddleware, requirePermission('users:write'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
@@ -3864,7 +4067,7 @@ app.patch('/api/admin/users/:id/profile', adminMiddleware, requirePermission('us
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_admin_account_profile',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, fields: Object.keys(result.updates) },
     });
@@ -3885,7 +4088,9 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
       return res.status(403).json({ success: false, message: 'Permission required: users:pii' });
     }
     const [existingProfile, notes, tasks, accountListings, buyerOrders, sellerOrdersForAccount, interactions, tickets, restrictions, staff] = await Promise.all([
-      getOrCreateCrmProfile(target.id, req.user.userId),
+      req.impersonation
+        ? crmProfiles.findOne({ userId: target.id }).then(profile => profile ?? defaultCrmProfile(target.id))
+        : getOrCreateCrmProfile(target.id, requestActorId(req)),
       crmNotes.find({ userId: target.id }).sort({ createdAt: -1 }).limit(100).toArray(),
       crmTasks.find({ userId: target.id }).sort({ dueAt: 1 }).toArray(),
       listings.find({ userId: target.id }).toArray(),
@@ -4006,7 +4211,7 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_crm_profile',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, fields: Object.keys(update) },
     });
@@ -4036,7 +4241,7 @@ app.post('/api/admin/users/:id/crm-notes', adminMiddleware, requirePermission('u
     await adminLogs.insertOne({
       id: uid(),
       action: 'add_crm_note',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, noteId: note.id },
     });
@@ -4084,7 +4289,7 @@ app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm')
     await adminLogs.insertOne({
       id: uid(),
       action: 'create_crm_follow_up',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, taskId: task.id, dueAt: task.dueAt, assignedTo: owner.id },
     });
@@ -4124,7 +4329,7 @@ app.patch('/api/admin/crm/tasks/:id', adminMiddleware, requirePermission('users:
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_crm_follow_up',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: task.userId, taskId: task.id, status: next.status },
     });
@@ -4200,7 +4405,7 @@ app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('us
     await adminLogs.insertOne({
       id: uid(),
       action: 'bulk_update_crm_profiles',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { modifiedIds, failedIds, segment, tagAction, tag, assignedTo: ownerId },
     });
@@ -4273,7 +4478,7 @@ app.post('/api/admin/crm/outreach', adminMiddleware, requirePermission('users:ou
     await adminLogs.insertOne({
       id: uid(),
       action: 'send_consent_based_crm_outreach',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { campaignId, sentIds, skippedIds, failedIds, contentLength: content.length },
     });
@@ -4324,7 +4529,7 @@ app.patch('/api/admin/users/:id/role', adminMiddleware, requirePermission('users
     await adminLogs.insertOne({
       id: uid(),
       action: 'update_user_role',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: req.params.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null, role, staffRole: nextStaffRole },
     });
@@ -4346,7 +4551,7 @@ app.post('/api/admin/users/:id/deactivate', adminMiddleware, requirePermission('
     await adminLogs.insertOne({
       id: uid(),
       action: 'deactivate_user',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id, previousRole: target.role, previousStaffRole: target.staffRole ?? null },
     });
@@ -4364,7 +4569,7 @@ app.post('/api/admin/users/:id/restore', adminMiddleware, requirePermission('use
     await adminLogs.insertOne({
       id: uid(),
       action: 'restore_user',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: { targetUserId: target.id },
     });
@@ -4400,7 +4605,7 @@ app.post('/api/admin/users/:id/restrict', adminMiddleware, requirePermission('us
       ...(expiration ? { endDate: expiration, expiresAt: expiration } : {}),
     };
     await userRestrictions.insertOne(restriction);
-    await adminLogs.insertOne({ id: uid(), action: 'restrict_user', performedBy: req.user.userId, timestamp: new Date(), details: { targetUserId: req.params.id, restriction } });
+    await adminLogs.insertOne({ id: uid(), action: 'restrict_user', performedBy: requestActorId(req), timestamp: new Date(), details: { targetUserId: req.params.id, restriction } });
     res.json({ success: true, restriction });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -4490,7 +4695,7 @@ app.patch('/api/admin/restrictions/:id/lift', adminMiddleware, requirePermission
     const restriction = await userRestrictions.findOne({ id: req.params.id });
     if (!restriction) return res.status(404).json({ message: 'Restriction not found' });
     await userRestrictions.updateOne({ id: req.params.id }, { $set: { status: 'lifted', liftedAt: new Date(), liftedBy: req.user.userId } });
-    await adminLogs.insertOne({ id: uid(), action: 'lift_restriction', performedBy: req.user.userId, timestamp: new Date(), details: { restrictionId: req.params.id, userId: restriction.userId } });
+    await adminLogs.insertOne({ id: uid(), action: 'lift_restriction', performedBy: requestActorId(req), timestamp: new Date(), details: { restrictionId: req.params.id, userId: restriction.userId } });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -4522,7 +4727,7 @@ app.patch('/api/admin/restrictions/:id/appeal', adminMiddleware, requirePermissi
     await adminLogs.insertOne({
       id: uid(),
       action: `restriction_appeal_${decision}`,
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: reviewedAt,
       details: { restrictionId: restriction.id, userId: restriction.userId, decisionNote },
     });
@@ -4544,7 +4749,7 @@ app.get('/api/admin/logs', adminMiddleware, requirePermission('system:audit_logs
 app.post('/api/admin/logs', adminMiddleware, requirePermission('system:audit_logs'), async (req: any, res) => {
   try {
     const { action, details } = req.body;
-    const log: AdminLog = { id: uid(), action, performedBy: req.user.userId, timestamp: new Date(), details: details || {} };
+    const log: AdminLog = { id: uid(), action, performedBy: requestActorId(req), timestamp: new Date(), details: details || {} };
     await adminLogs.insertOne(log);
     res.json({ success: true, log });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
@@ -4575,7 +4780,7 @@ app.post('/api/admin/features/:name', adminMiddleware, requirePermission('system
       { $set: { name, enabled, scope: scope || 'global', targetUsers: targetUsers || [], lastModified: new Date(), modifiedBy: req.user.userId } },
       { upsert: true }
     );
-    await adminLogs.insertOne({ id: uid(), action: 'toggle_feature', performedBy: req.user.userId, timestamp: new Date(), details: { name, enabled } });
+    await adminLogs.insertOne({ id: uid(), action: 'toggle_feature', performedBy: requestActorId(req), timestamp: new Date(), details: { name, enabled } });
     res.json({ success: true });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -4712,7 +4917,7 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
     await adminLogs.insertOne({
       id: uid(),
       action: target ? 'grant_staff_access' : 'invite_staff_member',
-      performedBy: req.user.userId,
+      performedBy: requestActorId(req),
       timestamp: new Date(),
       details: {
         targetUserId: target?.id ?? null,

@@ -1,6 +1,6 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { getSupabaseClient } from '@/lib/supabase';
-import type { StaffRole } from '@/config/adminAccess';
+import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
 import { ApiRequestError } from './apiErrors';
 
 const API_BASE = '/api';
@@ -13,6 +13,7 @@ export type AuthUser = {
   email?: string;
   role?: string;
   staffRole?: StaffRole;
+  accountViewAccess?: AccountViewAccessLevel;
   staffTitle?: string;
   bio?: string;
   location?: string;
@@ -108,6 +109,9 @@ export const realAuthAPI = {
     const { error } = await getSupabaseClient().auth.signOut();
     if (error) throw error;
   },
+
+  endAccountView: (token: string) =>
+    apiCall<{ success: boolean }>('/account-view/end', 'POST', {}, token),
 
   async sendPasswordReset(email: string) {
     const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email.trim().toLowerCase(), {

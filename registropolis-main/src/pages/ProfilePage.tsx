@@ -51,7 +51,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle?: stri
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, updateUser, signOut, refreshUser } = useAuth();
+  const { user, updateUser, signOut, refreshUser, isAccountView } = useAuth();
   const { t } = useLocalization();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -124,6 +124,7 @@ export default function ProfilePage() {
   };
 
   const handleChangePassword = async () => {
+    if (isAccountView) return toast.error('Password changes are disabled during read-only account view');
     if (!newPw) return toast.error(t('Enter a new password'));
     if (newPw.length < 6) return toast.error(t('At least 6 characters'));
     if (newPw !== confirmPw) return toast.error(t("Passwords don't match"));
@@ -365,6 +366,7 @@ export default function ProfilePage() {
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.16 }}>
             <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
               <button
+                disabled={isAccountView}
                 className="w-full flex items-center justify-between px-5 py-4 transition-colors hover:bg-slate-50"
                 style={{ borderBottom: pwSection ? '1px solid #F0EBE1' : 'none' }}
                 onClick={() => setPwSection(s => !s)}
@@ -382,9 +384,13 @@ export default function ProfilePage() {
                     </p>
                   </div>
                 </div>
-                <span className="text-xs font-semibold px-3 py-1 rounded-full transition-all" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>
-                  {pwSection ? t('Cancel') : t('Change')}
-                </span>
+                {isAccountView ? (
+                  <span className="text-xs text-[#778596]">Disabled in read-only view</span>
+                ) : (
+                  <span className="text-xs font-semibold px-3 py-1 rounded-full transition-all" style={{ backgroundColor: '#F0EBE1', color: '#1A3353' }}>
+                    {pwSection ? t('Cancel') : t('Change')}
+                  </span>
+                )}
               </button>
 
               {pwSection && (

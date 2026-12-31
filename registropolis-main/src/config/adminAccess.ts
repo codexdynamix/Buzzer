@@ -1,6 +1,7 @@
 export const STAFF_ROLES = ['superadmin', 'operations', 'moderator', 'support'] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
+export type AccountViewAccessLevel = 'none' | 'customers-sellers';
 
 export type AdminPermission =
   | 'overview:read'

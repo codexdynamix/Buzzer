@@ -1,7 +1,8 @@
 import { toast } from 'sonner';
 import type { CreateReelPayload, ReelComment, ReelRecord, UploadedReelMedia } from '@/types/reelTypes';
 import type { AdminStaffMember, UserRestriction } from '@/types/adminTypes';
-import type { StaffRole } from '@/config/adminAccess';
+import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
+import type { AuthUser } from './authService';
 import { getSupabaseClient } from '@/lib/supabase';
 import { ApiRequestError } from './apiErrors';
 
@@ -60,6 +61,7 @@ type ApiSuccessResponse<T> = {
   timeline?: Array<{ id: string; type: string; timestamp: string; summary: string; status: string }>;
   user?: any;
   token?: string;
+  expiresAt?: string;
   messages?: any[];
   groups?: any[];
   stories?: any[];
@@ -170,6 +172,7 @@ export type AdminAccountProfileData = {
     phoneNumber?: string;
     role: string;
     staffRole?: string;
+    accountViewAccess?: AccountViewAccessLevel;
     staffTitle?: string;
     staffSetupPending?: boolean;
     createdAt?: string;
@@ -227,6 +230,28 @@ export type AdminAccountProfileData = {
 };
 
 export const adminAPI = {
+  async startAccountView(userId: string, reason: string) {
+    const response = await apiRequest<{ user: AuthUser }>(
+      `/admin/users/${encodeURIComponent(userId)}/account-view`,
+      'POST',
+      { reason },
+    );
+    if (
+      typeof response.token !== 'string' ||
+      typeof response.expiresAt !== 'string' ||
+      !response.user ||
+      typeof response.user.id !== 'string'
+    ) {
+      throw new Error('The server returned an invalid account-view session');
+    }
+    return {
+      token: response.token,
+      expiresAt: response.expiresAt,
+      user: response.user,
+    };
+  },
+  updateAccountViewAccess: (userId: string, accessLevel: AccountViewAccessLevel) =>
+    apiRequest(`/admin/users/${encodeURIComponent(userId)}/account-view-access`, 'PATCH', { accessLevel }),
   async getAccountProfile(userId: string, includePii = false): Promise<AdminAccountProfileData> {
     const response = await apiRequest<AdminAccountProfileData>(
       `/admin/users/${encodeURIComponent(userId)}/profile${includePii ? '?includePii=true' : ''}`,

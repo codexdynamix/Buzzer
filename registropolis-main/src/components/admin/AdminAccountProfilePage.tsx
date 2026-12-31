@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Ban, Building2, Clock3, ExternalLink, LoaderCircle, Save, Shield, UserRound } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Ban, Building2, Clock3, ExternalLink, LoaderCircle, LogIn, Save, Shield, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { STAFF_ROLES, STAFF_ROLE_DETAILS, isStaffRole, type StaffRole } from '@/config/adminAccess';
+import { STAFF_ROLES, STAFF_ROLE_DETAILS, isStaffRole, type AccountViewAccessLevel, type StaffRole } from '@/config/adminAccess';
 import { useAuth } from '@/context/AuthContext';
 import { adminAPI, type AdminAccountProfileData, type AdminAccountProfileUpdate } from '@/services/apiService';
 import { userManagementService } from '@/services/admin';
@@ -67,21 +67,28 @@ const AccountProfileField = ({
 const AdminAccountProfilePage: React.FC<{
   accountId: string;
   includePii: boolean;
+  canEnterCustomerSellerAccounts: boolean;
+  canEnterStaffAccounts: boolean;
   canManageUsers: boolean;
   canManageStaff: boolean;
   canRestrictUsers: boolean;
   canManageCrm: boolean;
-}> = ({ accountId, includePii, canManageUsers, canManageStaff, canRestrictUsers, canManageCrm }) => {
+}> = ({ accountId, includePii, canEnterCustomerSellerAccounts, canEnterStaffAccounts, canManageUsers, canManageStaff, canRestrictUsers, canManageCrm }) => {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  const location = useLocation();
+  const { user: currentUser, startAccountView, isAccountView } = useAuth();
   const [data, setData] = useState<ProfileData | null>(null);
   const [draft, setDraft] = useState<AdminAccountProfileUpdate>({});
   const [activity, setActivity] = useState<AccountActivity[]>([]);
   const [staffRoleDraft, setStaffRoleDraft] = useState<StaffRole | ''>('');
+  const [accountViewAccessDraft, setAccountViewAccessDraft] = useState<AccountViewAccessLevel>('none');
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isStartingAccountView, setIsStartingAccountView] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [showCrm, setShowCrm] = useState(false);
+  const [showAccountViewDialog, setShowAccountViewDialog] = useState(false);
+  const [accountViewReason, setAccountViewReason] = useState('');
   const [confirmStatusChange, setConfirmStatusChange] = useState(false);
   const [confirmStaffRevoke, setConfirmStaffRevoke] = useState(false);
 
@@ -99,6 +106,7 @@ const AdminAccountProfilePage: React.FC<{
         String(profile.account[field as keyof AccountProfile] ?? ''),
       ])) as AdminAccountProfileUpdate);
       setStaffRoleDraft(isStaffRole(profile.account.staffRole) ? profile.account.staffRole : '');
+      setAccountViewAccessDraft(profile.account.accountViewAccess === 'customers-sellers' ? 'customers-sellers' : 'none');
       setActivity((historyResponse.timeline ?? []) as AccountActivity[]);
     } catch (error) {
       console.error('Could not load full account profile:', error);
@@ -194,6 +202,43 @@ const AdminAccountProfilePage: React.FC<{
     }
   };
 
+  const saveAccountViewAccess = async () => {
+    if (!data || !canManageStaff || data.accountType !== 'staff') return;
+    try {
+      setIsSaving(true);
+      await adminAPI.updateAccountViewAccess(accountId, accountViewAccessDraft);
+      toast.success('Staff account-view access updated');
+      await loadProfile();
+    } catch (error) {
+      console.error('Could not update staff account-view access:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not update staff account-view access');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const beginAccountView = async () => {
+    if (accountViewReason.trim().length < 10) {
+      toast.error('Enter a reason with at least 10 characters');
+      return;
+    }
+    try {
+      setIsStartingAccountView(true);
+      await startAccountView(
+        accountId,
+        accountViewReason,
+        `${location.pathname}${location.search}${location.hash}`,
+      );
+      setShowAccountViewDialog(false);
+      navigate('/', { replace: true });
+    } catch (error) {
+      console.error('Could not open account view:', error);
+      toast.error(error instanceof Error ? error.message : 'Could not open account view');
+    } finally {
+      setIsStartingAccountView(false);
+    }
+  };
+
   if (isLoading) {
     return <AdminPage eyebrow="People & access" title="Account profile"><div className="flex min-h-64 items-center justify-center gap-2 text-sm text-[#778596]"><LoaderCircle className="h-4 w-4 animate-spin" /> Loading full account profile…</div></AdminPage>;
   }
@@ -212,6 +257,8 @@ const AdminAccountProfilePage: React.FC<{
 
   const { account, summary } = data;
   const isSelf = account.id === currentUser?.id;
+  const canEnterThisAccount = !isAccountView && !isSelf && !account.deletedAt && !account.staffSetupPending &&
+    (data.accountType === 'staff' ? canEnterStaffAccounts : canEnterCustomerSellerAccounts);
   const sellerProfileAvailable = data.accountType === 'seller' || Boolean(
     account.storeName || account.storeSlug || account.storeDescription || data.businesses.length,
   );
@@ -232,6 +279,7 @@ const AdminAccountProfilePage: React.FC<{
       description="Full account details, activity, and administrative controls."
       actions={
         <>
+          {canEnterThisAccount && <Button type="button" onClick={() => setShowAccountViewDialog(true)}><LogIn className="mr-2 h-4 w-4" /> Enter account</Button>}
           {canManageCrm && <Button type="button" variant="outline" onClick={() => setShowCrm(true)}><UserRound className="mr-2 h-4 w-4" /> CRM profile</Button>}
           <Button type="button" variant="outline" onClick={() => navigate('/admin?tab=users')}><ArrowLeft className="mr-2 h-4 w-4" /> Account directory</Button>
         </>
@@ -370,6 +418,34 @@ const AdminAccountProfilePage: React.FC<{
                   {!isStaffRole(account.staffRole) && <p className="text-[11px] text-[#778596]">This legacy admin account needs staff setup in Staff Accounts & Access.</p>}
                 </div>
               )}
+              {canManageStaff && data.accountType === 'staff' && account.staffRole !== 'superadmin' && (
+                <div className="space-y-2 border-b border-[#E8EDF2] pb-4">
+                  <label className="block space-y-1.5 text-xs font-medium text-[#526273]">
+                    <span>Customer & seller account view</span>
+                    <select
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                      value={accountViewAccessDraft}
+                      disabled={isSaving}
+                      onChange={event => setAccountViewAccessDraft(
+                        event.target.value === 'customers-sellers' ? 'customers-sellers' : 'none',
+                      )}
+                    >
+                      <option value="none">Not granted</option>
+                      <option value="customers-sellers">Granted · customers and sellers</option>
+                    </select>
+                  </label>
+                  <p className="text-[11px] text-[#778596]">Granted staff can open customer and seller accounts in read-only mode for 15 minutes. Staff accounts remain superadmin-only.</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void saveAccountViewAccess()}
+                    disabled={isSaving || accountViewAccessDraft === (account.accountViewAccess ?? 'none')}
+                  >
+                    Save account access
+                  </Button>
+                </div>
+              )}
               {canManageUsers && (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div><p className="text-sm font-medium text-[#34475A]">Account status</p><p className="text-xs text-[#778596]">{account.deletedAt ? `Deactivated ${formatDate(account.deletedAt)}` : 'This account can sign in.'}</p></div>
@@ -420,6 +496,35 @@ const AdminAccountProfilePage: React.FC<{
         canManageCrm={canManageCrm}
         onOpenChange={setShowCrm}
       />
+      <AlertDialog
+        open={showAccountViewDialog}
+        onOpenChange={open => {
+          setShowAccountViewDialog(open);
+          if (!open) setAccountViewReason('');
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Enter {account.name}&apos;s account?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You will enter a read-only account view for up to 15 minutes. Changes, messages, and other actions are blocked. Your access and reason will be recorded in the audit log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Textarea
+            value={accountViewReason}
+            maxLength={500}
+            placeholder="Reason for account access (at least 10 characters)"
+            onChange={event => setAccountViewReason(event.target.value)}
+            disabled={isStartingAccountView}
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isStartingAccountView}>Cancel</AlertDialogCancel>
+            <Button type="button" onClick={() => void beginAccountView()} disabled={isStartingAccountView}>
+              {isStartingAccountView ? 'Opening…' : 'Enter read-only account'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirmStatusChange} onOpenChange={setConfirmStatusChange}>
         <AlertDialogContent>
           <AlertDialogHeader>
