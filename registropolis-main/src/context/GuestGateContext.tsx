@@ -23,6 +23,7 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [name, setName] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [emailVerificationStatus, setEmailVerificationStatus] = useState<'idle' | 'pending' | 'confirmed'>('idle');
@@ -49,6 +50,7 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
       localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
       setVerificationCode('');
       setPassword('');
+      setPasswordConfirmation('');
       setEmailVerificationStatus('confirmed');
       setMode('signin');
       toast.success('Email confirmed. Your Buzzer account is approved. Sign in to continue.');
@@ -83,6 +85,10 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
     }
     if (mode === 'signup' && password.length < 8) {
       toast.error('Password must be at least 8 characters');
+      return;
+    }
+    if (mode === 'signup' && password !== passwordConfirmation) {
+      toast.error('Passwords do not match.');
       return;
     }
 
@@ -157,7 +163,10 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
           <div className="flex gap-2 mt-4 p-1 bg-[#FAFAF7] rounded-xl border border-[#E8E2D8]">
             <button
               type="button"
-              onClick={() => setMode('signin')}
+              onClick={() => {
+                setMode('signin');
+                setPasswordConfirmation('');
+              }}
               className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
                 mode === 'signin'
                   ? 'bg-white text-[#1A3353] shadow-xs'
@@ -169,7 +178,10 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
             </button>
             <button
               type="button"
-              onClick={() => setMode('signup')}
+              onClick={() => {
+                setMode('signup');
+                setPasswordConfirmation('');
+              }}
               className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
                 mode === 'signup'
                   ? 'bg-white text-[#1A3353] shadow-xs'
@@ -286,6 +298,29 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
               </button>
             </div>
           </div>
+          {mode === 'signup' && (
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6E7A8A] mb-1">
+                Confirm Password
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="new-password"
+                value={passwordConfirmation}
+                onChange={e => setPasswordConfirmation(e.target.value)}
+                placeholder="Re-enter your password"
+                aria-invalid={Boolean(passwordConfirmation && password !== passwordConfirmation)}
+                aria-describedby={passwordConfirmation && password !== passwordConfirmation ? 'guest-signup-password-match' : undefined}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D8] bg-white text-sm font-medium text-[#0F1923] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1A3353]"
+              />
+              {passwordConfirmation && password !== passwordConfirmation && (
+                <p id="guest-signup-password-match" className="mt-1 text-xs text-red-500" role="status">
+                  Passwords do not match.
+                </p>
+              )}
+            </div>
+          )}
           {mode === 'signup' && (
             <p className="text-[11px] text-[#6E7A8A]">
               Every new Buzzer account starts as a customer. You can enable seller mode later from your profile.

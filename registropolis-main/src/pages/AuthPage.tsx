@@ -71,6 +71,7 @@ export default function AuthPage() {
   );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [emailName, setEmailName] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
   const [emailVerificationStatus, setEmailVerificationStatus] = useState<'idle' | 'pending' | 'confirmed'>('idle');
@@ -103,6 +104,7 @@ export default function AuthPage() {
     setAuthMode(mode);
     setEmailMode(mode === 'signup' ? 'signup' : 'login');
     setEmailStep('form');
+    setPasswordConfirmation('');
     if (mode === 'signup') setEmailVerificationStatus('idle');
   };
 
@@ -116,6 +118,7 @@ export default function AuthPage() {
       localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
       setVerificationCode('');
       setPassword('');
+      setPasswordConfirmation('');
       setEmailVerificationStatus('confirmed');
       setAuthMode('signin');
       setEmailMode('login');
@@ -145,6 +148,7 @@ export default function AuthPage() {
     if (!email.trim() || !password.trim()) return toast.error(t('Please fill in your email and password.'));
     if (emailMode === 'signup' && !emailName.trim()) return toast.error(t('Please enter your full name.'));
     if (emailMode === 'signup' && password.length < 8) return toast.error(t('Password must be at least 8 characters long.'));
+    if (emailMode === 'signup' && password !== passwordConfirmation) return toast.error(t('Passwords do not match.'));
     
     setLoading(true);
     try {
@@ -532,6 +536,30 @@ export default function AuthPage() {
                           </div>
                         )}
                       </div>
+
+                      {authMode === 'signup' && (
+                        <div>
+                          <label className="block text-xs font-bold uppercase tracking-wider text-[#6E7A8A] mb-1.5">
+                            {t('Confirm password')}
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            autoComplete="new-password"
+                            value={passwordConfirmation}
+                            onChange={e => setPasswordConfirmation(e.target.value)}
+                            placeholder={t('Re-enter your password')}
+                            aria-invalid={Boolean(passwordConfirmation && password !== passwordConfirmation)}
+                            aria-describedby={passwordConfirmation && password !== passwordConfirmation ? 'signup-password-match' : undefined}
+                            className={inputCls}
+                          />
+                          {passwordConfirmation && password !== passwordConfirmation && (
+                            <p id="signup-password-match" className="mt-1 text-xs text-red-500" role="status">
+                              {t('Passwords do not match.')}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       {authMode === 'signin' && (
                         <div className="flex items-center gap-2 pt-1">
