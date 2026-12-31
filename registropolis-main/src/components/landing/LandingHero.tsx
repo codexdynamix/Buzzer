@@ -188,6 +188,17 @@ export default function LandingHero() {
               </h1>
 
               <div className="mt-6 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => navigate('/dashboard/home')}
+                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#DFC07A] hover:bg-[#E9CE8E] text-[#0B1623] text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[50px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
+                >
+                  <span>{t('Explore your city')}</span>
+                  <ArrowRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="mt-4 md:hidden">
                 <LandingHeroSearch idPrefix="mobile-hero" />
               </div>
 
@@ -201,7 +212,7 @@ export default function LandingHero() {
                 <button
                   type="button"
                   onClick={() => navigate('/dashboard/home')}
-                  className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#DFC07A] hover:bg-[#E9CE8E] text-[#0B1623] text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[50px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
+                  className="hidden md:inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-xl bg-[#DFC07A] hover:bg-[#E9CE8E] text-[#0B1623] text-[15px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[50px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E5C37E]"
                 >
                   <span>{t('Explore your city')}</span>
                   <ArrowRight size={17} aria-hidden="true" />
