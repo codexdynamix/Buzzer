@@ -145,7 +145,7 @@ export default function ProfilePage() {
 
   return (
     <AppLayout withSidebar maxWidth="2xl">
-      <div className="max-w-2xl mx-auto px-4 py-8">
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
 
         {/* Header */}
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22 }} className="mb-7">
@@ -160,10 +160,10 @@ export default function ProfilePage() {
           <p className="text-sm mt-1" style={{ color: '#6E7A8A' }}>{t('Manage your identity, contact details, and security')}</p>
         </motion.div>
 
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
 
           {/* ── Avatar card ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
+          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.04 }}>
             <div className="rounded-2xl p-5" style={{ backgroundColor: '#fff', border: '1px solid #E8E2D8' }}>
               <div className="flex items-center gap-4">
                 <div className="relative shrink-0">
