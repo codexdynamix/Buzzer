@@ -316,7 +316,7 @@ export default function ProfilePage() {
                     </div>
                     <div>
                       <p className="text-sm font-bold" style={{ color: '#0F1923' }}>
-                        {user.sellerModeEnabled ? 'Seller mode is on' : 'Seller mode is off'}
+                        {user.sellerModeEnabled ? 'Enabled' : 'Not enabled'}
                       </p>
                       <p className="mt-1 max-w-2xl text-xs leading-5" style={{ color: '#6E7A8A' }}>
                         {user.sellerModeEnabled
@@ -358,7 +358,7 @@ export default function ProfilePage() {
 
           {/* ── Contact / Phone ── */}
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.12 }}>
-            <Section title={t('Contact Details')} subtitle="Public contact details shown to buyers">
+            <Section title={t('Contact Details')}>
               <div className="space-y-4">
                 {/* Registered account phone (read-only) */}
                 {user?.phoneNumber && (
@@ -439,9 +439,11 @@ export default function ProfilePage() {
                     <p className="font-bold text-sm" style={{ color: '#0F1923' }}>
                       {hasPassword ? t('Change Password') : t('Set a Password')}
                     </p>
-                    <p className="text-xs mt-0.5" style={{ color: '#6E7A8A' }}>
-                      {hasPassword ? t('Update your account password') : t('Add email/password login to your account')}
-                    </p>
+                    {!hasPassword && (
+                      <p className="text-xs mt-0.5" style={{ color: '#6E7A8A' }}>
+                        {t('Add email/password login to your account')}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {isAccountView ? (
