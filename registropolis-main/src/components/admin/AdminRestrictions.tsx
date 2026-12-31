@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { RefreshCw, Search, Ban, UserX, Clock, Check, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -56,6 +57,7 @@ const AdminRestrictions: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [dialogOpen, setDialogOpen] = useState<boolean>(false);
   const [appealNotes, setAppealNotes] = useState<Record<string, string>>({});
+  const [liftTarget, setLiftTarget] = useState<UserRestriction | null>(null);
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -102,11 +104,12 @@ const AdminRestrictions: React.FC = () => {
     }
   };
 
-  const liftRestriction = async (restriction: UserRestriction) => {
-    if (!window.confirm(`Lift the ${restriction.type} for ${restriction.userName || restriction.userId}?`)) return;
+  const confirmLiftRestriction = async () => {
+    if (!liftTarget) return;
     try {
-      await userManagementService.liftRestriction(restriction.id);
+      await userManagementService.liftRestriction(liftTarget.id);
       toast.success('Restriction lifted');
+      setLiftTarget(null);
       await fetchRestrictions();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to lift restriction');
@@ -405,7 +408,7 @@ const AdminRestrictions: React.FC = () => {
                         {restriction.createdBy}
                       </TableCell>
                       <TableCell>
-                        <Button variant="outline" size="sm" onClick={() => void liftRestriction(restriction)}>
+                        <Button variant="outline" size="sm" onClick={() => setLiftTarget(restriction)}>
                           Lift
                         </Button>
                       </TableCell>
@@ -423,6 +426,21 @@ const AdminRestrictions: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <AlertDialog open={Boolean(liftTarget)} onOpenChange={open => !open && setLiftTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Lift account restriction?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will immediately lift the <strong>{liftTarget?.type}</strong> for <strong>{liftTarget?.userName || liftTarget?.userId}</strong> and restore their access.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirmLiftRestriction()}>Lift restriction</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminPage>
   );
 };

@@ -32,56 +32,76 @@ test('CRM profile access is limited to operations and superadmins', () => {
   assert.equal(hasAdminPermission('operations', 'users:crm'), true);
   assert.equal(hasAdminPermission('support', 'users:crm'), false);
   assert.equal(hasAdminPermission('moderator', 'users:crm'), false);
+  assert.equal(hasAdminPermission('it', 'users:crm'), false);
 });
 
-test('operations retain CRM and advertising but not outreach or export', () => {
+test('operations retain CRM, orders, and advertising but not outreach or export', () => {
   assert.equal(hasAdminPermission('operations', 'users:crm'), true);
+  assert.equal(hasAdminPermission('operations', 'orders:manage'), true);
   assert.equal(hasAdminPermission('operations', 'ads:manage'), true);
   assert.equal(hasAdminPermission('operations', 'ads:pricing'), true);
   assert.equal(hasAdminPermission('operations', 'users:outreach'), false);
   assert.equal(hasAdminPermission('operations', 'system:export'), false);
 });
 
-test('moderators can review and restrict but cannot delete listings', () => {
+test('moderators can review listings and UGC and restrict users but cannot delete listings', () => {
   assert.equal(hasAdminPermission('moderator', 'listings:review'), true);
+  assert.equal(hasAdminPermission('moderator', 'ugc:moderate'), true);
   assert.equal(hasAdminPermission('moderator', 'verification:review'), true);
   assert.equal(hasAdminPermission('moderator', 'users:ban'), true);
   assert.equal(hasAdminPermission('moderator', 'listings:delete'), false);
 });
 
-test('support retains basic account lookup and ticket handling without CRM access', () => {
+test('support retains basic account lookup, orders, and ticket handling without CRM access', () => {
   assert.equal(hasAdminPermission('support', 'users:read'), true);
+  assert.equal(hasAdminPermission('support', 'orders:manage'), true);
   assert.equal(hasAdminPermission('support', 'support:reply'), true);
   assert.equal(hasAdminPermission('support', 'support:escalate'), true);
   assert.equal(hasAdminPermission('support', 'users:crm'), false);
 });
 
-test('IT can access non-superadmin operations without destructive or staff-management actions', () => {
+test('IT is scoped strictly to technical health, flags, logs, and non-superadmin staff read', () => {
   assert.equal(STAFF_ROLES.includes('it'), true);
   assert.equal(hasAdminPermission('it', 'overview:read'), true);
   assert.equal(hasAdminPermission('it', 'system:health'), true);
   assert.equal(hasAdminPermission('it', 'system:flags'), true);
   assert.equal(hasAdminPermission('it', 'system:audit_logs'), true);
-  assert.equal(hasAdminPermission('it', 'users:read'), true);
-  assert.equal(hasAdminPermission('it', 'users:write'), true);
-  assert.equal(hasAdminPermission('it', 'users:crm'), true);
-  assert.equal(hasAdminPermission('it', 'listings:review'), true);
-  assert.equal(hasAdminPermission('it', 'verification:review'), true);
-  assert.equal(hasAdminPermission('it', 'support:reply'), true);
-  assert.equal(hasAdminPermission('it', 'users:outreach'), true);
-  assert.equal(hasAdminPermission('it', 'system:export'), true);
   assert.equal(hasAdminPermission('it', 'staff:read'), true);
+  assert.equal(hasAdminPermission('it', 'users:pii'), false);
+  assert.equal(hasAdminPermission('it', 'users:crm'), false);
+  assert.equal(hasAdminPermission('it', 'users:write'), false);
+  assert.equal(hasAdminPermission('it', 'users:outreach'), false);
+  assert.equal(hasAdminPermission('it', 'messaging:audit'), false);
+  assert.equal(hasAdminPermission('it', 'system:export'), false);
   assert.equal(hasAdminPermission('it', 'staff:manage'), false);
   assert.equal(hasAdminPermission('it', 'users:deactivate'), false);
   assert.equal(hasAdminPermission('it', 'users:ban'), false);
   assert.equal(hasAdminPermission('it', 'listings:delete'), false);
 });
 
-test('consent-based outreach is limited to superadmins', () => {
+test('specialized roles get least-privilege access to their domains', () => {
+  assert.equal(hasAdminPermission('fraud_analyst', 'risk:manage'), true);
+  assert.equal(hasAdminPermission('fraud_analyst', 'messaging:audit'), true);
+  assert.equal(hasAdminPermission('fraud_analyst', 'cms:manage'), false);
+  assert.equal(hasAdminPermission('catalog_manager', 'catalog:manage'), true);
+  assert.equal(hasAdminPermission('catalog_manager', 'cms:manage'), true);
+  assert.equal(hasAdminPermission('catalog_manager', 'users:pii'), false);
+  assert.equal(hasAdminPermission('marketing', 'ads:manage'), true);
+  assert.equal(hasAdminPermission('marketing', 'cms:manage'), true);
+  assert.equal(hasAdminPermission('marketing', 'users:outreach'), true);
+  assert.equal(hasAdminPermission('marketing', 'users:pii'), false);
+  assert.equal(hasAdminPermission('compliance', 'compliance:manage'), true);
+  assert.equal(hasAdminPermission('compliance', 'approvals:review'), true);
+  assert.equal(hasAdminPermission('compliance', 'system:export'), true);
+});
+
+test('consent-based outreach is limited to superadmins and marketing', () => {
   assert.equal(hasAdminPermission('superadmin', 'users:outreach'), true);
+  assert.equal(hasAdminPermission('marketing', 'users:outreach'), true);
   assert.equal(hasAdminPermission('operations', 'users:outreach'), false);
   assert.equal(hasAdminPermission('support', 'users:outreach'), false);
   assert.equal(hasAdminPermission('moderator', 'users:outreach'), false);
+  assert.equal(hasAdminPermission('it', 'users:outreach'), false);
 });
 
 test('overview metrics are scoped to each staff role', () => {
@@ -99,7 +119,11 @@ test('overview metrics are scoped to each staff role', () => {
   assert.deepEqual(STAFF_OVERVIEW_METRICS.operations, ['totalUsers', 'overdueFollowUps', 'sponsoredBusinesses']);
   assert.deepEqual(STAFF_OVERVIEW_METRICS.moderator, ['totalUsers', 'activeListings', 'pendingModeration', 'pendingVerifications']);
   assert.deepEqual(STAFF_OVERVIEW_METRICS.support, ['openTickets', 'ticketsAging24h', 'ticketsAging72h']);
-  assert.deepEqual(STAFF_OVERVIEW_METRICS.it, STAFF_OVERVIEW_METRICS.superadmin);
+  assert.deepEqual(STAFF_OVERVIEW_METRICS.it, ['totalUsers', 'activeListings', 'openTickets']);
+  assert.deepEqual(STAFF_OVERVIEW_METRICS.fraud_analyst, ['totalUsers', 'pendingModeration', 'pendingVerifications']);
+  assert.deepEqual(STAFF_OVERVIEW_METRICS.catalog_manager, ['activeListings', 'pendingModeration']);
+  assert.deepEqual(STAFF_OVERVIEW_METRICS.marketing, ['totalUsers', 'sponsoredBusinesses']);
+  assert.deepEqual(STAFF_OVERVIEW_METRICS.compliance, ['totalUsers', 'pendingVerifications']);
 });
 
 test('staff visibility follows role while non-superadmin assignment options stay restricted', () => {

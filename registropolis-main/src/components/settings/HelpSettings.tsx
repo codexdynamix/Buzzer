@@ -181,6 +181,36 @@ const HelpSettings: React.FC = () => {
                   <p className="mt-1 text-xs text-muted-foreground">{new Date(response.createdAt).toLocaleString()}</p>
                 </div>
               ))}
+              {(ticket.status === 'resolved' || ticket.status === 'closed') && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-xs">
+                  <span className="text-muted-foreground">
+                    {ticket.csatRating ? `You rated this support experience ${ticket.csatRating}/5` : 'How was our support?'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map(score => (
+                      <button
+                        key={score}
+                        type="button"
+                        onClick={() => {
+                          void supportService.submitCsat(ticket.ticketId, score)
+                            .then(() => {
+                              setTickets(prev => prev.map(t => (t.ticketId === ticket.ticketId ? { ...t, csatRating: score } : t)));
+                            })
+                            .catch(() => {});
+                        }}
+                        className={`h-7 w-7 rounded-md border text-xs font-semibold transition ${
+                          (ticket.csatRating ?? 0) >= score
+                            ? 'border-[#43877F] bg-[#EAF4F2] text-[#246D65]'
+                            : 'border-border bg-background text-muted-foreground hover:bg-muted'
+                        }`}
+                        aria-label={`Rate support ${score} out of 5`}
+                      >
+                        {score}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

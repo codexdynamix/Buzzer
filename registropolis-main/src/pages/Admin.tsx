@@ -4,17 +4,25 @@ import {
   Activity,
   BarChart3,
   BriefcaseBusiness,
+  CheckSquare,
   CircleHelp,
+  ClipboardList,
   Eye,
   EyeOff,
+  FileText,
+  Film,
   Flag,
+  FolderTree,
   LayoutDashboard,
   LockKeyhole,
   LogOut,
   Megaphone,
+  MessageSquareWarning,
+  Scale,
   Search,
   Settings2,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   Users,
   Zap,
@@ -26,15 +34,25 @@ import AdminFeatures from '@/components/admin/AdminFeatures';
 import AdminUserActivity from '@/components/admin/AdminUserActivity';
 import AdminRestrictions from '@/components/admin/AdminRestrictions';
 import AdminSupport from '@/components/admin/AdminSupport';
+import AdminMessages from '@/components/admin/AdminMessages';
 import { AdminModerationQueue } from '@/components/admin/AdminModerationQueue';
 import { AdminListingReports } from '@/components/admin/AdminListingReports';
 import { AdminVerificationDesk } from '@/components/admin/AdminVerificationDesk';
 import { AdminMerchantPortal } from '@/components/admin/AdminMerchantPortal';
+import AdminAllListings from '@/components/admin/AdminAllListings';
+import AdminOrdersDisputes from '@/components/admin/AdminOrdersDisputes';
+import AdminUgcModeration from '@/components/admin/AdminUgcModeration';
+import AdminCatalogManager from '@/components/admin/AdminCatalogManager';
+import AdminRiskCenter from '@/components/admin/AdminRiskCenter';
+import AdminCmsCenter from '@/components/admin/AdminCmsCenter';
+import AdminApprovals from '@/components/admin/AdminApprovals';
+import AdminCompliance from '@/components/admin/AdminCompliance';
 import AdminTeam from '@/components/admin/AdminTeam';
 import AdminAccountProfilePage from '@/components/admin/AdminAccountProfilePage';
 import { AdminMetric, AdminPage, AdminPanel } from '@/components/admin/AdminPage';
 import { useAuth } from '@/context/AuthContext';
-import { adminCRMAPI } from '@/services/apiService';
+import { adminBackofficeAPI, adminCRMAPI } from '@/services/apiService';
+import { getSocket } from '@/services/socketService';
 import {
   ADMIN_TAB_PERMISSIONS,
   hasAdminPermission,
@@ -62,7 +80,7 @@ type AdminKpis = Partial<Record<StaffOverviewMetric, number>> & {
 type NavigationItem = {
   id: AdminTab;
   label: string;
-  group: 'OPERATIONS' | 'ADMINISTRATION';
+  group: 'OPERATIONS' | 'CATALOG & CONTENT' | 'TRUST & COMPLIANCE' | 'ADMINISTRATION';
   icon: LucideIcon;
 };
 
@@ -77,13 +95,22 @@ type OverviewCard = {
 const NAVIGATION: NavigationItem[] = [
   { id: 'overview', label: 'Overview', group: 'OPERATIONS', icon: LayoutDashboard },
   { id: 'users', label: 'Account directory', group: 'OPERATIONS', icon: Users },
-  { id: 'moderation', label: 'Catalog & Moderation', group: 'OPERATIONS', icon: BriefcaseBusiness },
-  { id: 'reports', label: 'Customer Reports', group: 'OPERATIONS', icon: Flag },
-  { id: 'merchants', label: 'Business & Advertising', group: 'OPERATIONS', icon: Megaphone },
-  { id: 'verification', label: 'Verification Desk', group: 'OPERATIONS', icon: ShieldCheck },
-  { id: 'restrictions', label: 'Trust, Safety & Bans', group: 'OPERATIONS', icon: LockKeyhole },
+  { id: 'orders', label: 'Orders & Disputes', group: 'OPERATIONS', icon: ClipboardList },
   { id: 'support', label: 'Help Desk & Support', group: 'OPERATIONS', icon: CircleHelp },
-  { id: 'analytics', label: 'Audit & Analytics', group: 'ADMINISTRATION', icon: BarChart3 },
+  { id: 'catalog', label: 'All Listings', group: 'CATALOG & CONTENT', icon: BriefcaseBusiness },
+  { id: 'moderation', label: 'Moderation Queue', group: 'CATALOG & CONTENT', icon: Zap },
+  { id: 'categories', label: 'Categories & Schemas', group: 'CATALOG & CONTENT', icon: FolderTree },
+  { id: 'ugc', label: 'UGC Moderation', group: 'CATALOG & CONTENT', icon: Film },
+  { id: 'reports', label: 'Customer Reports', group: 'CATALOG & CONTENT', icon: Flag },
+  { id: 'merchants', label: 'Business & Campaigns', group: 'CATALOG & CONTENT', icon: Megaphone },
+  { id: 'cms', label: 'CMS & Templates', group: 'CATALOG & CONTENT', icon: FileText },
+  { id: 'verification', label: 'Verification Desk', group: 'TRUST & COMPLIANCE', icon: ShieldCheck },
+  { id: 'risk', label: 'Risk & Fraud Center', group: 'TRUST & COMPLIANCE', icon: ShieldAlert },
+  { id: 'messaging', label: 'Messaging Safety', group: 'TRUST & COMPLIANCE', icon: MessageSquareWarning },
+  { id: 'restrictions', label: 'Trust, Safety & Bans', group: 'TRUST & COMPLIANCE', icon: LockKeyhole },
+  { id: 'approvals', label: 'Four-Eyes Approvals', group: 'TRUST & COMPLIANCE', icon: CheckSquare },
+  { id: 'compliance', label: 'Privacy & GDPR', group: 'TRUST & COMPLIANCE', icon: Scale },
+  { id: 'analytics', label: 'Audit & BI Analytics', group: 'ADMINISTRATION', icon: BarChart3 },
   { id: 'team', label: 'Staff Accounts & Access', group: 'ADMINISTRATION', icon: Shield },
   { id: 'features', label: 'System Configuration', group: 'ADMINISTRATION', icon: Settings2 },
 ];
@@ -114,6 +141,7 @@ const Admin = () => {
     : allowedNavigation[0]?.id ?? 'overview';
   const [piiMasked, setPiiMasked] = useState(true);
   const [kpis, setKpis] = useState<AdminKpis>(EMPTY_KPIS);
+  const [badges, setBadges] = useState<Record<string, number>>({});
   const [isLoadingKpis, setIsLoadingKpis] = useState(true);
   const [globalSearch, setGlobalSearch] = useState('');
   const [searchResults, setSearchResults] = useState<Array<{
@@ -159,6 +187,42 @@ const Admin = () => {
 
     void fetchOverview();
     return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const fetchBadges = async () => {
+      try {
+        const res = await adminBackofficeAPI.getBadgeCounts();
+        if (active && res.success && res.badges && typeof res.badges === 'object') {
+          setBadges(res.badges as Record<string, number>);
+        }
+      } catch {
+        // Keep last known badge counts on transient errors.
+      }
+    };
+
+    void fetchBadges();
+
+    const socket = getSocket();
+    const joinOps = () => {
+      socket.emit('join-admin-ops');
+    };
+    const handleQueueUpdated = (payload: { module?: string; action?: string; id?: string }) => {
+      void fetchBadges();
+      window.dispatchEvent(new CustomEvent('admin:queue_updated', { detail: payload }));
+    };
+
+    if (socket.connected) joinOps();
+    socket.on('connect', joinOps);
+    socket.on('admin:queue_updated', handleQueueUpdated);
+
+    return () => {
+      active = false;
+      socket.emit('leave-admin-ops');
+      socket.off('connect', joinOps);
+      socket.off('admin:queue_updated', handleQueueUpdated);
+    };
   }, []);
 
   useEffect(() => {
@@ -215,7 +279,8 @@ const Admin = () => {
   const canManageCrm = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:crm');
   const canExport = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'system:export');
   const canOutreach = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'users:outreach');
-  const sections = (['OPERATIONS', 'ADMINISTRATION'] as const).map(group => ({
+  const canDeleteListings = !isAccountView && !!staffRole && hasAdminPermission(staffRole, 'listings:delete');
+  const sections = (['OPERATIONS', 'CATALOG & CONTENT', 'TRUST & COMPLIANCE', 'ADMINISTRATION'] as const).map(group => ({
     group,
     items: allowedNavigation.filter(item => item.group === group),
   })).filter(section => section.items.length > 0);
@@ -337,9 +402,29 @@ const Admin = () => {
                       >
                         <Icon size={15} className={`shrink-0 ${isActive ? 'text-[#43877F]' : 'text-[#8996A4]'}`} />
                         <span className="min-w-0 truncate">{item.label}</span>
-                        {item.id === 'support' && kpis.openTickets > 0 && (
-                          <span className="ml-auto rounded-full bg-[#FFF3D7] px-1.5 py-0.5 text-[10px] font-bold text-[#806221]">{kpis.openTickets}</span>
-                        )}
+                        {(() => {
+                          const badgeMap: Partial<Record<AdminTab, number | undefined>> = {
+                            moderation: badges.moderation,
+                            support: badges.support ?? kpis.openTickets,
+                            reports: badges.reports,
+                            orders: badges.orders,
+                            verification: badges.verification,
+                            approvals: badges.approvals,
+                            compliance: badges.compliance,
+                          };
+                          const count = badgeMap[item.id] ?? 0;
+                          if (count <= 0) return null;
+                          const isUrgent = item.id === 'approvals' || item.id === 'compliance' || item.id === 'reports';
+                          return (
+                            <span
+                              className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                isUrgent ? 'bg-[#FCECE9] text-[#A14635]' : 'bg-[#FFF3D7] text-[#806221]'
+                              }`}
+                            >
+                              {count}
+                            </span>
+                          );
+                        })()}
                       </button>
                     );
                   })}
@@ -476,11 +561,20 @@ const Admin = () => {
               canExport={canExport}
               canOutreach={canOutreach}
             />}
+            {activeTab === 'orders' && <AdminOrdersDisputes />}
+            {activeTab === 'catalog' && <AdminAllListings canDeleteListings={canDeleteListings} />}
             {activeTab === 'moderation' && <AdminModerationQueue />}
+            {activeTab === 'categories' && <AdminCatalogManager />}
+            {activeTab === 'ugc' && <AdminUgcModeration />}
             {activeTab === 'reports' && <AdminListingReports />}
             {activeTab === 'merchants' && <AdminMerchantPortal />}
+            {activeTab === 'cms' && <AdminCmsCenter />}
             {activeTab === 'verification' && <AdminVerificationDesk />}
+            {activeTab === 'risk' && <AdminRiskCenter />}
+            {activeTab === 'messaging' && <AdminMessages />}
             {activeTab === 'restrictions' && <AdminRestrictions />}
+            {activeTab === 'approvals' && <AdminApprovals />}
+            {activeTab === 'compliance' && <AdminCompliance />}
             {activeTab === 'support' && <AdminSupport />}
             {activeTab === 'team' && <AdminTeam canManageStaff={canManageStaff} />}
             {activeTab === 'features' && <AdminFeatures />}

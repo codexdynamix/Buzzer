@@ -53,9 +53,10 @@ class SupportService {
     await apiFetch(`/support/tickets/${ticketId}`, 'PATCH', updates);
   }
 
-  async addResponse(response: Pick<TicketResponse, 'ticketId' | 'message'>): Promise<TicketResponse> {
+  async addResponse(response: Pick<TicketResponse, 'ticketId' | 'message' | 'isInternal'>): Promise<TicketResponse> {
     const data = await apiFetch(`/support/tickets/${encodeURIComponent(response.ticketId)}/responses`, 'POST', {
       message: response.message,
+      isInternal: Boolean(response.isInternal),
     });
     return { ...data.response, ticketId: response.ticketId };
   }
@@ -67,6 +68,10 @@ class SupportService {
 
   async issueWarning(warning: Omit<UserWarning, 'createdAt'>): Promise<void> {
     await this.updateTicket(warning.ticketId, { userWarned: true });
+  }
+
+  async submitCsat(ticketId: string, rating: number): Promise<void> {
+    await apiFetch(`/support/tickets/${encodeURIComponent(ticketId)}/csat`, 'POST', { rating });
   }
 
   async getUserWarnings(_userId: string): Promise<UserWarning[]> {

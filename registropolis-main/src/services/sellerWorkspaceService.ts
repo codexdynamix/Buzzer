@@ -20,6 +20,18 @@ export interface SellerOrder {
     changedBy: string;
     changedAt: string;
   }>;
+  buyerReview?: {
+    rating: number;
+    comment: string;
+    authorId: string;
+    createdAt: string;
+  };
+  sellerReview?: {
+    rating: number;
+    comment: string;
+    authorId: string;
+    createdAt: string;
+  };
 }
 
 export interface PublicStore {
@@ -98,6 +110,15 @@ export const sellerWorkspaceAPI = {
     const order = response.order as SellerOrder | undefined;
     if (!order || typeof order.id !== 'string') {
       throw new Error('The server did not return the updated order');
+    }
+    return order;
+  },
+
+  async submitOrderReview(orderId: string, rating: number, comment: string): Promise<SellerOrder> {
+    const response = await apiRequest(`/orders/${encodeURIComponent(orderId)}/review`, 'POST', { rating, comment });
+    const order = response.order as SellerOrder | undefined;
+    if (!order || typeof order.id !== 'string') {
+      throw new Error('The server did not return the reviewed order');
     }
     return order;
   },

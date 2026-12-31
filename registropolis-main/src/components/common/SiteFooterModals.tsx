@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { X, ShieldCheck, FileText, Send, CheckCircle2, Lock, MessageSquare, AlertCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, ShieldCheck, FileText, Send, CheckCircle2, Lock, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
+import { publicContentAPI } from '@/services/apiService';
+import type { CmsItem } from '@/types/adminTypes';
 
 export type FooterModalType = 'terms' | 'privacy' | 'contact' | null;
 
@@ -21,6 +23,24 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [cmsPolicies, setCmsPolicies] = useState<CmsItem[]>([]);
+
+  useEffect(() => {
+    if (activeModal !== 'terms' && activeModal !== 'privacy') return;
+    let cancelled = false;
+    publicContentAPI.getCms({ type: 'legal_policy' })
+      .then(res => {
+        if (!cancelled && Array.isArray(res.items)) {
+          setCmsPolicies(res.items as CmsItem[]);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeModal]);
+
+  const activePolicy = cmsPolicies.find(item =>
+    activeModal === 'terms' ? item.slug === 'terms-of-service' : item.slug === 'privacy-policy',
+  );
 
   if (!activeModal) return null;
 
@@ -100,6 +120,15 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
         <div className="flex-1 overflow-y-auto px-6 py-5 text-sm leading-relaxed space-y-4">
           {activeModal === 'terms' && (
             <div className="space-y-4 text-[#4A5568]">
+              {activePolicy && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>{activePolicy.title}</span>
+                    <span className="text-[10px] opacity-75">v{activePolicy.version}</span>
+                  </div>
+                  <p className="whitespace-pre-wrap leading-relaxed">{activePolicy.body}</p>
+                </div>
+              )}
               <div className="p-3.5 rounded-xl bg-amber-500/10 border border-[#C9A96E]/30 text-xs text-[#0F1923]">
                 <strong className="text-[#0F1923] font-semibold">Core Principle:</strong> Buzzer charges <strong>0% commission</strong> on peer-to-peer marketplace sales and services. We empower local commerce without taking a cut from neighborhood sellers.
               </div>
@@ -140,6 +169,15 @@ export default function SiteFooterModals({ activeModal, onClose }: SiteFooterMod
 
           {activeModal === 'privacy' && (
             <div className="space-y-4 text-[#4A5568]">
+              {activePolicy && (
+                <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>{activePolicy.title}</span>
+                    <span className="text-[10px] opacity-75">v{activePolicy.version}</span>
+                  </div>
+                  <p className="whitespace-pre-wrap leading-relaxed">{activePolicy.body}</p>
+                </div>
+              )}
               <div className="flex items-center gap-3 p-3.5 rounded-xl bg-[#1A3353]/10 border border-[#1A3353]/20 text-xs text-[#1A3353]">
                 <ShieldCheck size={20} className="shrink-0 text-[#1A3353]" />
                 <span>

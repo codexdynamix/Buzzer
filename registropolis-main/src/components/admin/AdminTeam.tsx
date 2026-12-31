@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, ExternalLink, RefreshCw, ShieldCheck, UserMinus, UserPlus, UserRound } from 'lucide-react';
+import { Building2, ExternalLink, LogOut, RefreshCw, ShieldCheck, SlidersHorizontal, UserMinus, UserPlus, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { STAFF_ROLE_DETAILS, STAFF_ROLES, isStaffRole, type StaffRole } from '@/config/adminAccess';
+import { hasAdminPermission, STAFF_ROLE_DETAILS, STAFF_ROLES, isStaffRole, type StaffRole } from '@/config/adminAccess';
 import { useAuth } from '@/context/AuthContext';
 import { adminAPI } from '@/services/apiService';
 import type { AdminStaffMember } from '@/types/adminTypes';
@@ -21,7 +22,20 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   moderator: 'Trust Moderator',
   support: 'Support Specialist',
   it: 'IT Department',
+  fraud_analyst: 'Fraud Analyst',
+  catalog_manager: 'Catalog Manager',
+  marketing: 'Marketing & Growth',
+  compliance: 'Compliance / DPO',
 };
+
+const MODERATION_VERTICALS = [
+  { id: 'marketplace', label: 'Marketplace' },
+  { id: 'real-estate', label: 'Real Estate' },
+  { id: 'job', label: 'Jobs' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'service', label: 'Services' },
+  { id: 'event', label: 'Events' },
+] as const;
 
 const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) => {
   const { user: currentUser } = useAuth();
@@ -38,6 +52,9 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
   const [loadError, setLoadError] = useState('');
   const [grantFeedback, setGrantFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<AdminStaffMember | null>(null);
+  const [scopeTarget, setScopeTarget] = useState<AdminStaffMember | null>(null);
+  const [scopeSelection, setScopeSelection] = useState<string[]>([]);
+  const [forceLogoutTarget, setForceLogoutTarget] = useState<AdminStaffMember | null>(null);
   const [profileAccount, setProfileAccount] = useState<{
     id: string;
     name: string;
@@ -143,6 +160,41 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
     }
   };
 
+  const openScopeEditor = (member: AdminStaffMember) => {
+    setScopeTarget(member);
+    setScopeSelection(Array.isArray(member.moderationVerticals) ? [...member.moderationVerticals] : []);
+  };
+
+  const saveModerationScope = async () => {
+    if (!scopeTarget) return;
+    try {
+      setIsSaving(true);
+      await adminAPI.updateStaffModerationScope(scopeTarget.id, scopeSelection);
+      toast.success(`Moderation vertical scope updated for ${scopeTarget.name || scopeTarget.email || 'staff member'}`);
+      setScopeTarget(null);
+      await loadStaff();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not update moderation scope');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const confirmForceLogout = async () => {
+    if (!forceLogoutTarget) return;
+    try {
+      setIsSaving(true);
+      await adminAPI.forceLogoutStaff(forceLogoutTarget.id);
+      toast.success(`Active sessions revoked for ${forceLogoutTarget.name || forceLogoutTarget.email || 'staff member'}`);
+      setForceLogoutTarget(null);
+      await loadStaff();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not revoke sessions');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   return (
     <AdminPage
       eyebrow="Administration"
@@ -151,7 +203,7 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
         ? 'Assign each teammate a role with a defined department and minimum permissions. Department membership follows the staff role.'
         : 'Read-only visibility into non-superadmin staff accounts. Staff access is managed by superadmins.'}
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {STAFF_ROLES.map(role => (
           <Card key={role}>
             <CardHeader className="pb-2">
@@ -237,8 +289,22 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
                               {member.setupPending && <Badge variant="outline">Awaiting sign-in</Badge>}
                             </div>
                             <div className="text-xs text-muted-foreground">{member.email || 'Email unavailable'}</div>
+                            {Array.isArray(member.moderationVerticals) && member.moderationVerticals.length > 0 && (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {member.moderationVerticals.map(vertical => (
+                                  <Badge key={vertical} variant="outline" className="text-[10px]">
+                                    {vertical}
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                            {member.sessionsRevokedAt && (
+                              <div className="mt-1 text-[10px] text-[#778596]">
+                                Sessions revoked {new Date(member.sessionsRevokedAt).toLocaleString()}
+                              </div>
+                            )}
                           </TableCell>
-                          <TableCell className="min-w-48 text-xs">{STAFF_ROLE_DETAILS[member.staffRole].department}</TableCell>
+                          <TableCell className="min-w-44 text-xs">{STAFF_ROLE_DETAILS[member.staffRole].department}</TableCell>
                           <TableCell>
                             {canManageStaff ? (
                               <select
@@ -256,7 +322,7 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
                             ) : <Badge variant="secondary">{ROLE_LABELS[member.staffRole]}</Badge>}
                           </TableCell>
                           {canManageStaff && <TableCell>
-                            <div className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-1">
                               <Button
                                 type="button"
                                 size="sm"
@@ -270,8 +336,31 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
                                 type="button"
                                 size="sm"
                                 variant="ghost"
+                                disabled={isSaving}
+                                onClick={() => openScopeEditor(member)}
+                                title="Edit moderation vertical scope"
+                                aria-label={`Edit moderation scope for ${member.name || member.email || member.id}`}
+                              >
+                                <SlidersHorizontal className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                disabled={isSelf || isSaving}
+                                onClick={() => setForceLogoutTarget(member)}
+                                title="Force logout active sessions"
+                                aria-label={`Force logout ${member.name || member.email || member.id}`}
+                              >
+                                <LogOut className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
                                 disabled={isSelf || isSaving}
                                 onClick={() => setRevokeTarget(member)}
+                                title="Revoke staff access"
                                 aria-label={`Revoke staff access for ${member.name || member.email || member.id}`}
                               >
                                 <UserMinus className="h-4 w-4" />
@@ -415,10 +504,79 @@ const AdminTeam: React.FC<{ canManageStaff: boolean }> = ({ canManageStaff }) =>
       <AdminCrmAccountDialog
         account={profileAccount}
         open={Boolean(profileAccount)}
-        includePii={currentUser?.staffRole === 'superadmin' || currentUser?.staffRole === 'it'}
+        includePii={isStaffRole(currentUser?.staffRole) ? hasAdminPermission(currentUser.staffRole, 'users:pii') : false}
         canManageCrm={canManageStaff}
         onOpenChange={open => { if (!open) setProfileAccount(null); }}
       />
+      {canManageStaff && (
+        <Dialog open={!!scopeTarget} onOpenChange={open => { if (!open) setScopeTarget(null); }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Moderation vertical scope</DialogTitle>
+              <DialogDescription>
+                Limit {scopeTarget?.name || scopeTarget?.email || 'this staff member'} to specific listing verticals. Leave all unchecked to allow all verticals.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-2 gap-2 py-2">
+              {MODERATION_VERTICALS.map(vertical => {
+                const checked = scopeSelection.includes(vertical.id);
+                return (
+                  <label
+                    key={vertical.id}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition ${
+                      checked ? 'border-[#43877F] bg-[#EAF4F2] text-[#246D65]' : 'border-[#E2E8EE] bg-white text-[#526273]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setScopeSelection(prev =>
+                          prev.includes(vertical.id)
+                            ? prev.filter(item => item !== vertical.id)
+                            : [...prev, vertical.id],
+                        );
+                      }}
+                      className="accent-[#43877F]"
+                    />
+                    <span>{vertical.label}</span>
+                  </label>
+                );
+              })}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setScopeTarget(null)} disabled={isSaving}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => void saveModerationScope()} disabled={isSaving}>
+                Save scope
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+      {canManageStaff && <AlertDialog open={!!forceLogoutTarget} onOpenChange={open => { if (!open) setForceLogoutTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Force logout active sessions?</AlertDialogTitle>
+            <AlertDialogDescription>
+              All active sessions for {forceLogoutTarget?.name || forceLogoutTarget?.email || 'this staff member'} will be marked revoked and recorded in the audit log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isSaving}
+              onClick={event => {
+                event.preventDefault();
+                void confirmForceLogout();
+              }}
+            >
+              Force logout
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>}
       {canManageStaff && <AlertDialog open={!!revokeTarget} onOpenChange={open => { if (!open) setRevokeTarget(null); }}>
         <AlertDialogContent>
           <AlertDialogHeader>

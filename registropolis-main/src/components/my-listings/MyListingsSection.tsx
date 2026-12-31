@@ -6,7 +6,7 @@ import {
   ArrowUpRight, Package, BedDouble, CheckCircle2, Zap, Trash2, Pencil,
   PauseCircle, PlayCircle, Tag, Heart, Bookmark, Share2, MessageCircle,
   Store, Search, Plus, BarChart3, Eye, CheckSquare, Square,
-  SlidersHorizontal, Check, X,
+  SlidersHorizontal, Check, X, Copy,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useUserListings, ListingSection, ListingStatus, UserListing } from '@/context/UserListingsContext';
@@ -353,9 +353,6 @@ export default function MyListingsSection() {
 
   const handleBulkDelete = async () => {
     if (!selectedIds.size) return;
-    if (!window.confirm(`Are you sure you want to delete ${selectedIds.size} listings? This cannot be undone.`)) {
-      return;
-    }
     setBulkProcessing(true);
     try {
       await Promise.all(Array.from(selectedIds).map(id => removeListing(id)));
@@ -365,6 +362,20 @@ export default function MyListingsSection() {
       toast.error('Could not delete all selected listings');
     } finally {
       setBulkProcessing(false);
+    }
+  };
+
+  const handleDuplicateListing = async (listing: UserListing) => {
+    try {
+      const copyTitle = `${listing.data?.title || listing.data?.name || 'Listing'} (Copy)`;
+      await addListing(listing.section, {
+        ...listing.data,
+        id: `u_${Date.now()}`,
+        title: copyTitle,
+      });
+      toast.success('Listing duplicated — ready to review or publish');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not duplicate listing');
     }
   };
 
@@ -836,12 +847,21 @@ export default function MyListingsSection() {
                             Mark Sold
                           </button>
                         )}
+                        {/* Duplicate / Relist */}
+                        <button
+                          type="button"
+                          onClick={() => void handleDuplicateListing(listing)}
+                          className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#52606D] hover:bg-[#F5F2EC]"
+                          title="Duplicate or relist this item"
+                          aria-label="Duplicate or relist"
+                        >
+                          <Copy size={13} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
-                            if (window.confirm('Delete this listing?')) {
-                              removeListing(listing.id);
-                            }
+                            void removeListing(listing.id);
+                            toast.success('Listing removed');
                           }}
                           className="rounded-lg p-1.5 text-red-600 hover:bg-red-50"
                           title="Delete listing"

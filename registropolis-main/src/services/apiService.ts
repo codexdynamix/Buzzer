@@ -1,6 +1,19 @@
 import { toast } from 'sonner';
 import type { CreateReelPayload, ReelComment, ReelRecord, UploadedReelMedia } from '@/types/reelTypes';
-import type { AdminStaffMember, UserRestriction } from '@/types/adminTypes';
+import type {
+  AdCampaign,
+  AdminDispute,
+  AdminOrder,
+  AdminStaffMember,
+  ApprovalRequest,
+  BiAnalyticsResponse,
+  CategoryDefinition,
+  CmsItem,
+  GdprRequest,
+  NotificationTemplate,
+  RiskRule,
+  UserRestriction,
+} from '@/types/adminTypes';
 import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
 import type { AuthUser } from './authService';
 import { getSupabaseClient } from '@/lib/supabase';
@@ -90,6 +103,18 @@ type ApiSuccessResponse<T> = {
   notes?: unknown[];
   tasks?: unknown[];
   summary?: Record<string, number>;
+  disputes?: AdminDispute[];
+  categories?: CategoryDefinition[];
+  rules?: RiskRule[];
+  signals?: unknown;
+  campaigns?: AdCampaign[];
+  templates?: NotificationTemplate[];
+  approvals?: ApprovalRequest[];
+  consentSummary?: Record<string, number>;
+  bundle?: unknown;
+  bi?: BiAnalyticsResponse;
+  badges?: Record<string, number>;
+  logs?: Array<{ id?: string; action: string; performedBy: string; timestamp: string; details: Record<string, unknown> }>;
   insights?: {
     newAccounts30d: number;
     activeAccounts30d: number;
@@ -380,8 +405,14 @@ export const adminAPI = {
   restoreUser: (userId: string) =>
     apiRequest(`/admin/users/${encodeURIComponent(userId)}/restore`, 'POST'),
   getDashboardStats: () => apiRequest('/admin/stats'),
-  getMessages: () => apiRequest('/admin/messages'),
+  getMessages: (reason: string) => apiRequest(`/admin/messages?reason=${encodeURIComponent(reason)}`),
+  deleteMessage: (messageId: string) => apiRequest(`/admin/messages/${encodeURIComponent(messageId)}`, 'DELETE'),
   getGroups: () => apiRequest('/admin/groups'),
+  deleteGroup: (groupId: string) => apiRequest(`/admin/groups/${encodeURIComponent(groupId)}`, 'DELETE'),
+  updateStaffModerationScope: (userId: string, verticals: string[]) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/moderation-scope`, 'PATCH', { verticals }),
+  forceLogoutStaff: (userId: string) =>
+    apiRequest(`/admin/staff/${encodeURIComponent(userId)}/force-logout`, 'POST'),
   addAdminRole: (email: string) =>
     apiRequest('/admin/users/add-admin', 'POST', { email, name: email.split('@')[0] }),
   async getUserTimeline(userId: string, page = 1) {
@@ -582,4 +613,158 @@ export const businessesAPI = {
     apiRequest(`/businesses/${encodeURIComponent(id)}/sponsor`, 'PATCH', adDetails),
   trackBusinessEvent: (id: string, event: 'impression' | 'click') =>
     apiRequest(`/businesses/${encodeURIComponent(id)}/track`, 'POST', { event }, false),
+};
+
+export const adminBackofficeAPI = {
+  // Orders & non-payment disputes
+  getOrders: (status = 'all') =>
+    apiRequest<{ orders: AdminOrder[] }>(`/admin/orders?status=${encodeURIComponent(status)}`),
+  updateOrderStatus: (orderId: string, status: AdminOrder['status'], note?: string) =>
+    apiRequest(`/admin/orders/${encodeURIComponent(orderId)}/status`, 'PATCH', { status, note }),
+  getDisputes: () => apiRequest<{ disputes: AdminDispute[] }>('/admin/disputes'),
+  createDispute: (payload: { orderId: string; reason: AdminDispute['reason']; details: string }) =>
+    apiRequest('/admin/disputes', 'POST', payload),
+  updateDispute: (id: string, payload: Partial<Pick<AdminDispute, 'status' | 'resolutionNote' | 'assignedTo'>>) =>
+    apiRequest(`/admin/disputes/${encodeURIComponent(id)}`, 'PATCH', payload),
+
+  // Full catalog (all statuses & verticals)
+  getAllListings: (params: { status?: string; section?: string; search?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.set('status', params.status);
+    if (params.section) query.set('section', params.section);
+    if (params.search) query.set('search', params.search);
+    return apiRequest(`/admin/listings?${query.toString()}`);
+  },
+  updateListing: (id: string, payload: { status?: string; featured?: boolean }) =>
+    apiRequest(`/admin/listings/${encodeURIComponent(id)}`, 'PATCH', payload),
+  deleteListing: (id: string) =>
+    apiRequest(`/admin/listings/${encodeURIComponent(id)}`, 'DELETE'),
+
+  // UGC moderation
+  getUgcReels: () => apiRequest('/admin/ugc/reels'),
+  deleteUgcReel: (id: string) => apiRequest(`/admin/ugc/reels/${encodeURIComponent(id)}`, 'DELETE'),
+  getUgcReelComments: () => apiRequest('/admin/ugc/reel-comments'),
+  deleteUgcReelComment: (id: string) => apiRequest(`/admin/ugc/reel-comments/${encodeURIComponent(id)}`, 'DELETE'),
+  getUgcStories: () => apiRequest('/admin/ugc/stories'),
+  expireUgcStory: (id: string) => apiRequest(`/admin/ugc/stories/${encodeURIComponent(id)}/expire`, 'PATCH'),
+  deleteUgcStory: (id: string) => apiRequest(`/admin/ugc/stories/${encodeURIComponent(id)}`, 'DELETE'),
+
+  // Categories & attribute schemas
+  getCategories: () => apiRequest<{ categories: CategoryDefinition[] }>('/admin/categories'),
+  createCategory: (payload: Omit<CategoryDefinition, 'id' | 'updatedAt'>) =>
+    apiRequest('/admin/categories', 'POST', payload),
+  updateCategory: (id: string, payload: Partial<Omit<CategoryDefinition, 'id' | 'updatedAt'>>) =>
+    apiRequest(`/admin/categories/${encodeURIComponent(id)}`, 'PATCH', payload),
+  deleteCategory: (id: string) => apiRequest(`/admin/categories/${encodeURIComponent(id)}`, 'DELETE'),
+
+  // Risk & fraud rules + signals
+  getRiskRules: () => apiRequest<{ rules: RiskRule[] }>('/admin/risk-rules'),
+  createRiskRule: (payload: Omit<RiskRule, 'id' | 'hitCount' | 'updatedAt'>) =>
+    apiRequest('/admin/risk-rules', 'POST', payload),
+  updateRiskRule: (id: string, payload: Partial<Omit<RiskRule, 'id' | 'hitCount' | 'updatedAt'>>) =>
+    apiRequest(`/admin/risk-rules/${encodeURIComponent(id)}`, 'PATCH', payload),
+  deleteRiskRule: (id: string) => apiRequest(`/admin/risk-rules/${encodeURIComponent(id)}`, 'DELETE'),
+  getRiskSignals: () => apiRequest('/admin/risk/signals'),
+
+  // Non-payment ad campaigns
+  getAdCampaigns: () => apiRequest<{ campaigns: AdCampaign[] }>('/admin/ad-campaigns'),
+  createAdCampaign: (payload: Omit<AdCampaign, 'id' | 'businessName' | 'impressions' | 'clicks' | 'updatedAt'>) =>
+    apiRequest('/admin/ad-campaigns', 'POST', payload),
+  updateAdCampaign: (id: string, payload: Partial<Omit<AdCampaign, 'id' | 'businessName' | 'impressions' | 'clicks' | 'updatedAt'>>) =>
+    apiRequest(`/admin/ad-campaigns/${encodeURIComponent(id)}`, 'PATCH', payload),
+  deleteAdCampaign: (id: string) => apiRequest(`/admin/ad-campaigns/${encodeURIComponent(id)}`, 'DELETE'),
+
+  // CMS & notification templates
+  getCmsItems: () => apiRequest<{ items: CmsItem[] }>('/admin/cms'),
+  createCmsItem: (payload: Omit<CmsItem, 'id' | 'version' | 'updatedBy' | 'updatedAt'>) =>
+    apiRequest('/admin/cms', 'POST', payload),
+  updateCmsItem: (id: string, payload: Partial<Omit<CmsItem, 'id' | 'version' | 'updatedBy' | 'updatedAt'>>) =>
+    apiRequest(`/admin/cms/${encodeURIComponent(id)}`, 'PATCH', payload),
+  deleteCmsItem: (id: string) => apiRequest(`/admin/cms/${encodeURIComponent(id)}`, 'DELETE'),
+  getNotificationTemplates: () => apiRequest('/admin/notification-templates'),
+  saveNotificationTemplate: (key: string, payload: Pick<NotificationTemplate, 'subject' | 'body' | 'channel'>) =>
+    apiRequest(`/admin/notification-templates/${encodeURIComponent(key)}`, 'PUT', payload),
+
+  // Four-eyes approvals
+  getApprovals: () => apiRequest<{ approvals: ApprovalRequest[] }>('/admin/approvals'),
+  requestApproval: (payload: { actionType: ApprovalRequest['actionType']; summary: string; targetId?: string }) =>
+    apiRequest('/admin/approvals', 'POST', payload),
+  decideApproval: (id: string, decision: 'approved' | 'rejected', note?: string) =>
+    apiRequest(`/admin/approvals/${encodeURIComponent(id)}/decide`, 'PATCH', { decision, note }),
+
+  // Compliance / GDPR
+  getGdprRequests: () => apiRequest<{ requests: GdprRequest[] }>('/admin/compliance/requests'),
+  createGdprRequest: (payload: { userId: string; type: GdprRequest['type']; reason?: string }) =>
+    apiRequest('/admin/compliance/requests', 'POST', payload),
+  updateGdprRequest: (id: string, payload: { status: GdprRequest['status']; note?: string }) =>
+    apiRequest(`/admin/compliance/requests/${encodeURIComponent(id)}`, 'PATCH', payload),
+  exportUserBundle: (userId: string) =>
+    apiRequest(`/admin/compliance/users/${encodeURIComponent(userId)}/export`),
+
+  // Business intelligence charts
+  getBiAnalytics: () => apiRequest<{ bi: BiAnalyticsResponse }>('/admin/analytics/bi') as Promise<{ success: boolean; message: string; bi?: BiAnalyticsResponse }>,
+
+  // Live sidebar badge counts
+  getBadgeCounts: () => apiRequest('/admin/ops/badge-counts'),
+
+  // Filtered & paginated admin logs
+  getAuditLogs: (params: { actor?: string; action?: string; from?: string; to?: string; page?: number; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.actor) query.set('actor', params.actor);
+    if (params.action) query.set('action', params.action);
+    if (params.from) query.set('from', params.from);
+    if (params.to) query.set('to', params.to);
+    if (params.page) query.set('page', String(params.page));
+    if (params.limit) query.set('limit', String(params.limit));
+    return apiRequest(`/admin/logs?${query.toString()}`);
+  },
+};
+
+export const publicContentAPI = {
+  getCms: (params: { type?: string; slug?: string } = {}) => {
+    const query = new URLSearchParams();
+    if (params.type) query.set('type', params.type);
+    if (params.slug) query.set('slug', params.slug);
+    return apiRequest(`/public/cms?${query.toString()}`, 'GET', undefined, false);
+  },
+  getCategories: (vertical?: string) =>
+    apiRequest(vertical ? `/public/categories?vertical=${encodeURIComponent(vertical)}` : '/public/categories', 'GET', undefined, false),
+  getCampaigns: (vertical?: string) =>
+    apiRequest(vertical ? `/public/campaigns?vertical=${encodeURIComponent(vertical)}` : '/public/campaigns', 'GET', undefined, false),
+};
+
+export interface SavedSearchRecord {
+  id: string;
+  label: string;
+  section: string;
+  query: string;
+  category?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  area?: string;
+  createdAt: string;
+}
+
+export const savedSearchesAPI = {
+  list: () => apiRequest('/saved-searches') as Promise<{ success: boolean; message: string; savedSearches?: SavedSearchRecord[] }>,
+  create: (payload: Omit<SavedSearchRecord, 'id' | 'createdAt'>) =>
+    apiRequest('/saved-searches', 'POST', payload) as Promise<{ success: boolean; message: string; savedSearch?: SavedSearchRecord; savedSearches?: SavedSearchRecord[] }>,
+  remove: (id: string) =>
+    apiRequest(`/saved-searches/${encodeURIComponent(id)}`, 'DELETE') as Promise<{ success: boolean; message: string; savedSearches?: SavedSearchRecord[] }>,
+};
+
+export interface SellerResponsivenessInfo {
+  medianMinutes: number | null;
+  responseRate: number | null;
+  sampleSize: number;
+  label: string;
+}
+
+export const sellerTrustAPI = {
+  getResponsiveness: (sellerId: string) =>
+    apiRequest(`/sellers/${encodeURIComponent(sellerId)}/responsiveness`, 'GET', undefined, false) as Promise<{
+      success: boolean;
+      message: string;
+      responsiveness?: SellerResponsivenessInfo;
+    }>,
 };

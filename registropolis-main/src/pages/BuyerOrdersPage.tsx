@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Package, RotateCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Package, RotateCw, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import AppLayout from '@/components/layout/AppLayout';
 import { useAuth } from '@/context/AuthContext';
@@ -18,6 +18,8 @@ export default function BuyerOrdersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [reviewDrafts, setReviewDrafts] = useState<Record<string, { rating: number; comment: string }>>({});
 
   const loadOrders = useCallback(async () => {
     setIsLoading(true);
@@ -36,14 +38,32 @@ export default function BuyerOrdersPage() {
   }, [loadOrders]);
 
   const cancelOrder = async (order: SellerOrder) => {
-    if (!window.confirm('Cancel this pending order? This action cannot be undone.')) return;
     setUpdatingId(order.id);
     try {
       const updated = await sellerWorkspaceAPI.updateOrderStatus(order.id, 'cancelled');
       setOrders(current => current.map(item => item.id === updated.id ? updated : item));
+      setConfirmCancelId(null);
       toast.success('Order cancelled');
     } catch (cancelError) {
       toast.error(cancelError instanceof Error ? cancelError.message : 'Could not cancel this order');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const submitReview = async (order: SellerOrder) => {
+    const draft = reviewDrafts[order.id];
+    if (!draft?.rating) {
+      toast.error('Select a star rating from 1 to 5');
+      return;
+    }
+    setUpdatingId(order.id);
+    try {
+      const updated = await sellerWorkspaceAPI.submitOrderReview(order.id, draft.rating, draft.comment.trim());
+      setOrders(current => current.map(item => item.id === updated.id ? updated : item));
+      toast.success('Thanks for reviewing your order!');
+    } catch (reviewErr) {
+      toast.error(reviewErr instanceof Error ? reviewErr.message : 'Could not save review');
     } finally {
       setUpdatingId(null);
     }
@@ -88,6 +108,7 @@ export default function BuyerOrdersPage() {
                 const history = order.statusHistory?.length
                   ? order.statusHistory
                   : [{ status: order.status, changedBy: order.sellerId, changedAt: order.updatedAt }];
+                const draft = reviewDrafts[order.id] ?? { rating: 0, comment: '' };
                 return (
                   <article key={order.id} className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm sm:p-5">
                     <div className="flex flex-wrap items-start gap-3">
@@ -103,9 +124,20 @@ export default function BuyerOrdersPage() {
                         <p className="mt-1 text-sm font-semibold text-[#34475A]">{order.price.toLocaleString(undefined, { style: 'currency', currency: 'USD' })}</p>
                       </div>
                       {order.status === 'new' && (
-                        <button type="button" disabled={updatingId === order.id} onClick={() => void cancelOrder(order)} className="rounded-lg border border-[#E7D2D2] px-3 py-2 text-xs font-semibold text-[#8A4545] hover:bg-[#FBF5F5] disabled:opacity-60">
-                          {updatingId === order.id ? 'Cancelling…' : 'Cancel pending order'}
-                        </button>
+                        confirmCancelId === order.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button type="button" disabled={updatingId === order.id} onClick={() => void cancelOrder(order)} className="rounded-lg bg-[#A14635] px-3 py-2 text-xs font-semibold text-white hover:bg-[#8C3B2C] disabled:opacity-60">
+                              {updatingId === order.id ? 'Cancelling…' : 'Confirm cancel'}
+                            </button>
+                            <button type="button" onClick={() => setConfirmCancelId(null)} className="rounded-lg border border-[#E1E7ED] px-2.5 py-2 text-xs font-semibold text-[#526273]">
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <button type="button" onClick={() => setConfirmCancelId(order.id)} className="rounded-lg border border-[#E7D2D2] px-3 py-2 text-xs font-semibold text-[#8A4545] hover:bg-[#FBF5F5]">
+                            Cancel pending order
+                          </button>
+                        )
                       )}
                     </div>
                     <ol className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-[#EEF1F4] pt-3">
@@ -117,6 +149,56 @@ export default function BuyerOrdersPage() {
                         </li>
                       ))}
                     </ol>
+
+                    {order.status === 'fulfilled' && (
+                      <div className="mt-4 rounded-xl border border-[#E2E8EE] bg-[#FAFBFD] p-3">
+                        {order.buyerReview ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#243447]">
+                              <Star size={13} className="fill-amber-400 text-amber-400" />
+                              Your rating: {order.buyerReview.rating}/5
+                            </span>
+                            {order.buyerReview.comment && <span className="text-[#66798D]">“{order.buyerReview.comment}”</span>}
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold text-[#34475A]">Rate your experience with this seller</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-1" role="radiogroup" aria-label="Order rating">
+                                {[1, 2, 3, 4, 5].map(star => (
+                                  <button
+                                    key={star}
+                                    type="button"
+                                    aria-label={`${star} star${star === 1 ? '' : 's'}`}
+                                    aria-checked={draft.rating === star}
+                                    onClick={() => setReviewDrafts(prev => ({ ...prev, [order.id]: { ...draft, rating: star } }))}
+                                    className="rounded p-0.5 transition hover:scale-110"
+                                  >
+                                    <Star size={18} className={star <= draft.rating ? 'fill-amber-400 text-amber-400' : 'text-[#CBD5E1]'} />
+                                  </button>
+                                ))}
+                              </div>
+                              <input
+                                type="text"
+                                value={draft.comment}
+                                onChange={e => setReviewDrafts(prev => ({ ...prev, [order.id]: { ...draft, comment: e.target.value } }))}
+                                placeholder="Optional quick note about communication or pickup…"
+                                className="h-8 min-w-[200px] flex-1 rounded-lg border border-[#E1E7ED] bg-white px-2.5 text-xs"
+                                maxLength={600}
+                              />
+                              <button
+                                type="button"
+                                disabled={updatingId === order.id || draft.rating === 0}
+                                onClick={() => void submitReview(order)}
+                                className="h-8 rounded-lg bg-[#1A3353] px-3 text-xs font-semibold text-white hover:bg-[#142842] disabled:opacity-50"
+                              >
+                                Submit review
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}

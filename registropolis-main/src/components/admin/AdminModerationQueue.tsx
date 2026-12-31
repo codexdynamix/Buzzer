@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Layers,
   CheckCheck,
+  History,
   RefreshCw
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -44,6 +45,16 @@ export interface ModerationItem {
     description?: string;
     [key: string]: string | number | boolean | undefined;
   };
+  editHistory?: Array<{
+    editedAt: string;
+    editedBy: string;
+    previousTitle?: string;
+    newTitle?: string;
+    previousPrice?: number | string;
+    newPrice?: number | string;
+    previousStatus?: string;
+    newStatus?: string;
+  }>;
 }
 
 export const AdminModerationQueue: React.FC = () => {
@@ -72,7 +83,15 @@ export const AdminModerationQueue: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchQueue();
+    void fetchQueue();
+    const handleLiveUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ module?: string }>).detail;
+      if (detail?.module === 'moderation') {
+        void fetchQueue();
+      }
+    };
+    window.addEventListener('admin:queue_updated', handleLiveUpdate);
+    return () => window.removeEventListener('admin:queue_updated', handleLiveUpdate);
   }, [fetchQueue]);
 
   // Filter items by vertical
@@ -120,29 +139,36 @@ export const AdminModerationQueue: React.FC = () => {
     }
   };
 
-  // Keyboard shortcut listener (A = Approve, R = Reject, F = Flag)
+  // Keyboard shortcut listener (A = Approve, R = Reject, F = Flag, J/→ = Next, K/← = Prev)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is typing in an input
-      if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return;
-      if (!currentItem) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!currentItem || viewMode !== 'speed') return;
 
-      if (e.key === 'a' || e.key === 'A') {
-        handleDecision(currentItem.id, 'approve');
-      } else if (e.key === 'r' || e.key === 'R') {
-        handleDecision(currentItem.id, 'reject');
-      } else if (e.key === 'f' || e.key === 'F') {
-        handleDecision(currentItem.id, 'flag');
-      } else if (e.key === 'ArrowRight') {
+      const key = e.key.toLowerCase();
+      if (key === 'a') {
+        e.preventDefault();
+        void handleDecision(currentItem.id, 'approve');
+      } else if (key === 'r') {
+        e.preventDefault();
+        void handleDecision(currentItem.id, 'reject');
+      } else if (key === 'f') {
+        e.preventDefault();
+        void handleDecision(currentItem.id, 'flag');
+      } else if (e.key === 'ArrowRight' || key === 'j') {
+        e.preventDefault();
         if (currentIndex < filteredItems.length - 1) setCurrentIndex(prev => prev + 1);
-      } else if (e.key === 'ArrowLeft') {
+      } else if (e.key === 'ArrowLeft' || key === 'k') {
+        e.preventDefault();
         if (currentIndex > 0) setCurrentIndex(prev => prev - 1);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentItem, currentIndex, filteredItems.length]);
+  }, [currentItem, currentIndex, filteredItems.length, viewMode, cannedReason]);
 
   return (
     <AdminPage
@@ -161,7 +187,7 @@ export const AdminModerationQueue: React.FC = () => {
               onChange={event => { setSelectedVertical(event.target.value); setCurrentIndex(0); }}
               className="h-9 rounded-md border border-input bg-background px-2.5 text-xs capitalize"
             >
-              {['all', 'marketplace', 'real-estate', 'job', 'transport', 'service'].map(section => (
+              {['all', 'marketplace', 'real-estate', 'job', 'transport', 'service', 'event'].map(section => (
                 <option key={section} value={section}>{section === 'all' ? 'All categories' : section.replace('-', ' ')}</option>
               ))}
             </select>
@@ -280,7 +306,7 @@ export const AdminModerationQueue: React.FC = () => {
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">A</span> Approve
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">R</span> Reject
                 <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">F</span> Escalate
-                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">←/→</span> Browse
+                <span className="rounded border border-[#E1E7ED] bg-white px-1.5 py-0.5 font-mono font-bold text-[#526273]">J/K · ←/→</span> Browse
               </div>
 
               <div className="flex items-center gap-2">
@@ -366,6 +392,35 @@ export const AdminModerationQueue: React.FC = () => {
                 Selecting a canned reason will automatically notify the seller via in-app message with policy details.
               </p>
             </div>
+
+            {currentItem.editHistory && currentItem.editHistory.length > 0 && (
+              <div className="rounded-xl border border-[#E2E8EE] bg-white p-4 shadow-sm">
+                <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-[#34475A]">
+                  <History size={15} className="text-[#43877F]" /> Edit history ({currentItem.editHistory.length})
+                </h4>
+                <div className="max-h-56 space-y-2 overflow-y-auto pr-1 text-[11px]">
+                  {[...currentItem.editHistory].reverse().slice(0, 5).map((snap, idx) => (
+                    <div key={`${snap.editedAt}-${idx}`} className="rounded-lg border border-[#E8EDF2] bg-[#FAFBFC] p-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[#66798D]">
+                        <span className="truncate font-semibold">{snap.editedBy}</span>
+                        <span className="shrink-0 text-[10px]">{new Date(snap.editedAt).toLocaleString()}</span>
+                      </div>
+                      <div className="mt-1 space-y-0.5 text-[#425467]">
+                        {snap.previousTitle !== snap.newTitle && (snap.previousTitle || snap.newTitle) && (
+                          <p>Title: <span className="line-through text-[#8995A2]">{snap.previousTitle ?? '—'}</span> → <strong>{snap.newTitle ?? '—'}</strong></p>
+                        )}
+                        {String(snap.previousPrice ?? '') !== String(snap.newPrice ?? '') && (snap.previousPrice !== undefined || snap.newPrice !== undefined) && (
+                          <p>Price: <span className="line-through text-[#8995A2]">{String(snap.previousPrice ?? '—')}</span> → <strong>{String(snap.newPrice ?? '—')}</strong></p>
+                        )}
+                        {snap.previousStatus !== snap.newStatus && (snap.previousStatus || snap.newStatus) && (
+                          <p>Status: <span className="line-through text-[#8995A2]">{snap.previousStatus ?? '—'}</span> → <strong>{snap.newStatus ?? '—'}</strong></p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : (

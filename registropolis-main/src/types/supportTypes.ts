@@ -13,6 +13,7 @@ export interface SupportTicket {
   assignedToOtherStaff?: boolean;
   resolution?: string;
   userWarned?: boolean;
+  csatRating?: number;
   responses?: TicketResponse[];
 }
 
@@ -23,6 +24,7 @@ export interface TicketResponse {
   message: string;
   createdAt: Date;
   isAdminResponse: boolean;
+  isInternal?: boolean;
 }
 
 export interface UserWarning {

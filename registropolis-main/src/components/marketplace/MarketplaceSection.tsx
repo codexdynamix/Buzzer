@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Heart, MessageCircle, MapPin, CheckCircle2, Star, SlidersHorizontal, X, ChevronDown, Pin, Bell, BellOff } from 'lucide-react';
+import { Search, Plus, Heart, MessageCircle, MapPin, CheckCircle2, Star, SlidersHorizontal, X, ChevronDown, Pin, Bell, BellOff, Bookmark, LayoutGrid, Map as MapIcon, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import CreateListingModal from '@/components/shared/CreateListingModal';
 import { useUserListings } from '@/context/UserListingsContext';
@@ -11,6 +12,9 @@ import { useReviews } from '@/context/ReviewsContext';
 import { useSellerCompare, buildPinnedSeller } from '@/context/SellerCompareContext';
 import { usePriceAlerts } from '@/context/PriceAlertContext';
 import { useLocalization } from '@/i18n/LocalizationContext';
+import { useAuth } from '@/context/AuthContext';
+import { savedSearchesAPI, type SavedSearchRecord } from '@/services/apiService';
+import MarketplaceMapView from './MarketplaceMapView';
 
 const CATEGORIES = ['All', 'Electronics', 'Clothing', 'Home & Living', 'Sports', 'Vehicles', 'Books'];
 const CONDITIONS = ['New', 'Like New', 'Good', 'Fair'];
@@ -42,21 +46,109 @@ function formatTimeAgo(value?: Date | string): string {
 
 export default function MarketplaceSection() {
   const { t } = useLocalization();
-  const [searchParams] = useSearchParams();
-  const [activeCat, setActiveCat] = useState('All');
+  const { isAuthenticated } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeCat, setActiveCat] = useState(() => searchParams.get('cat') || 'All');
   const [search, setSearch] = useState(() => searchParams.get('search') || '');
-
-  useEffect(() => {
-    const q = searchParams.get('search');
-    if (q !== null) setSearch(q);
-  }, [searchParams]);
+  const [viewMode, setViewMode] = useState<'grid' | 'map'>(() => searchParams.get('view') === 'map' ? 'map' : 'grid');
+  const [selectedArea, setSelectedArea] = useState<string>(() => searchParams.get('area') || 'all');
+  const [savedSearches, setSavedSearches] = useState<SavedSearchRecord[]>([]);
+  const [savingSearch, setSavingSearch] = useState(false);
 
   const [showModal, setShowModal] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
-  const [priceRange, setPriceRange] = useState<[number, number]>([0, 5000]);
-  const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
-  const [sortBy, setSortBy] = useState('newest');
+  const [priceRange, setPriceRange] = useState<[number, number]>(() => [
+    Number(searchParams.get('min') || 0),
+    Number(searchParams.get('max') || 5000),
+  ]);
+  const [selectedConditions, setSelectedConditions] = useState<string[]>(() => {
+    const raw = searchParams.get('cond');
+    return raw ? raw.split(',').filter(Boolean) : [];
+  });
+  const [sortBy, setSortBy] = useState(() => searchParams.get('sort') || 'newest');
   const [activeFiltersCount, setActiveFiltersCount] = useState(0);
+
+  // Sync active filters into URL query params so searches are shareable & survive refresh
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (search.trim()) next.set('search', search.trim());
+    if (activeCat !== 'All') next.set('cat', activeCat);
+    if (priceRange[0] > 0) next.set('min', String(priceRange[0]));
+    if (priceRange[1] < 5000) next.set('max', String(priceRange[1]));
+    if (selectedConditions.length > 0) next.set('cond', selectedConditions.join(','));
+    if (sortBy !== 'newest') next.set('sort', sortBy);
+    if (viewMode === 'map') next.set('view', 'map');
+    if (selectedArea !== 'all') next.set('area', selectedArea);
+    setSearchParams(next, { replace: true });
+    let count = 0;
+    if (priceRange[0] > 0 || priceRange[1] < 5000) count++;
+    if (selectedConditions.length > 0) count++;
+    if (sortBy !== 'newest') count++;
+    if (selectedArea !== 'all') count++;
+    setActiveFiltersCount(count);
+  }, [search, activeCat, priceRange, selectedConditions, sortBy, viewMode, selectedArea, setSearchParams]);
+
+  // Load saved searches for signed-in users
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setSavedSearches([]);
+      return;
+    }
+    let active = true;
+    savedSearchesAPI.list()
+      .then(res => {
+        if (active && Array.isArray(res.savedSearches)) {
+          setSavedSearches(res.savedSearches.filter(s => s.section === 'marketplace'));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [isAuthenticated]);
+
+  const handleSaveCurrentSearch = async () => {
+    if (!isAuthenticated) {
+      toast.error('Sign in to save searches');
+      return;
+    }
+    try {
+      setSavingSearch(true);
+      const res = await savedSearchesAPI.create({
+        label: [search.trim() || activeCat, selectedArea !== 'all' ? selectedArea : ''].filter(Boolean).join(' · ') || 'Marketplace search',
+        section: 'marketplace',
+        query: search.trim(),
+        category: activeCat !== 'All' ? activeCat : undefined,
+        minPrice: priceRange[0] > 0 ? priceRange[0] : undefined,
+        maxPrice: priceRange[1] < 5000 ? priceRange[1] : undefined,
+        area: selectedArea !== 'all' ? selectedArea : undefined,
+      });
+      if (Array.isArray(res.savedSearches)) {
+        setSavedSearches(res.savedSearches.filter(s => s.section === 'marketplace'));
+      }
+      toast.success('Search saved — reopen it anytime with one click');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not save search');
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
+  const applySavedSearch = (saved: SavedSearchRecord) => {
+    setSearch(saved.query || '');
+    setActiveCat(saved.category || 'All');
+    setPriceRange([saved.minPrice ?? 0, saved.maxPrice ?? 5000]);
+    setSelectedArea(saved.area || 'all');
+  };
+
+  const removeSavedSearch = async (id: string) => {
+    try {
+      const res = await savedSearchesAPI.remove(id);
+      if (Array.isArray(res.savedSearches)) {
+        setSavedSearches(res.savedSearches.filter(s => s.section === 'marketplace'));
+      }
+    } catch {
+      toast.error('Could not remove saved search');
+    }
+  };
 
   const { getListingsForSection, addListing } = useUserListings();
   const { openChatWithListing, getUnreadForListing } = useChatContext();
@@ -70,11 +162,6 @@ export default function MarketplaceSection() {
   const allProducts = userListings;
 
   const applyFilters = () => {
-    let count = 0;
-    if (priceRange[0] > 0 || priceRange[1] < 5000) count++;
-    if (selectedConditions.length > 0) count++;
-    if (sortBy !== 'newest') count++;
-    setActiveFiltersCount(count);
     setFilterOpen(false);
   };
 
@@ -82,6 +169,7 @@ export default function MarketplaceSection() {
     setPriceRange([0, 5000]);
     setSelectedConditions([]);
     setSortBy('newest');
+    setSelectedArea('all');
     setActiveFiltersCount(0);
     setFilterOpen(false);
   };
@@ -94,7 +182,8 @@ export default function MarketplaceSection() {
     (activeCat === 'All' || p.category === activeCat) &&
     p.title.toLowerCase().includes(search.toLowerCase()) &&
     p.price >= priceRange[0] && p.price <= priceRange[1] &&
-    (selectedConditions.length === 0 || selectedConditions.includes(p.condition))
+    (selectedConditions.length === 0 || selectedConditions.includes(p.condition)) &&
+    (selectedArea === 'all' || (p.location || 'Local Area').trim().toLowerCase() === selectedArea.toLowerCase())
   );
 
   filtered = [...filtered].sort((a, b) => {
@@ -319,8 +408,65 @@ export default function MarketplaceSection() {
               </span>
             )}
           </button>
+
+          {/* Save current search */}
+          <button
+            type="button"
+            onClick={() => void handleSaveCurrentSearch()}
+            disabled={savingSearch}
+            title="Save this search filter"
+            aria-label="Save current search"
+            className="flex h-10 items-center gap-1.5 rounded-xl border border-[#E8E2D8] bg-white px-3 text-xs font-semibold text-[#1A3353] transition hover:border-[#C9A96E] hover:bg-[#FAF8F4] disabled:opacity-60"
+          >
+            <Bookmark size={14} className="text-[#C9A96E]" aria-hidden="true" />
+            <span className="hidden md:inline">Save search</span>
+          </button>
+
+          {/* Grid | Map View Toggle */}
+          <div className="flex h-10 items-center gap-0.5 rounded-xl border border-[#E8E2D8] bg-white p-1" role="group" aria-label="View mode">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'grid'}
+              aria-label="Grid view"
+              onClick={() => setViewMode('grid')}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === 'grid' ? 'bg-[#1A3353] text-white' : 'text-[#6E7A8A] hover:bg-[#F5F2EC]'}`}
+            >
+              <LayoutGrid size={14} />
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'map'}
+              aria-label="Map view"
+              onClick={() => setViewMode('map')}
+              className={`flex h-8 w-8 items-center justify-center rounded-lg transition ${viewMode === 'map' ? 'bg-[#1A3353] text-white' : 'text-[#6E7A8A] hover:bg-[#F5F2EC]'}`}
+            >
+              <MapIcon size={14} />
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Saved searches quick bar */}
+      {savedSearches.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E7A8A]">Saved searches:</span>
+          {savedSearches.map(saved => (
+            <span key={saved.id} className="inline-flex items-center gap-1 rounded-full border border-[#E8D9BC] bg-[#FBF8F1] pl-3 pr-1.5 py-1 text-xs font-medium text-[#1A3353]">
+              <button type="button" onClick={() => applySavedSearch(saved)} className="hover:underline">
+                {saved.label}
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete saved search ${saved.label}`}
+                onClick={() => void removeSavedSearch(saved.id)}
+                className="rounded-full p-0.5 text-[#8995A2] hover:bg-[#E8D9BC]/60 hover:text-[#1A3353]"
+              >
+                <Trash2 size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Active filter summary */}
       {activeFiltersCount > 0 && (
@@ -353,7 +499,15 @@ export default function MarketplaceSection() {
 
       <p className="text-xs font-medium" style={{ color:'#6E7A8A' }}>{filtered.length} items</p>
 
-      {/* Grid */}
+      {/* Map view or Grid */}
+      {viewMode === 'map' ? (
+        <MarketplaceMapView
+          listings={filtered}
+          section="marketplace"
+          selectedArea={selectedArea}
+          onSelectArea={setSelectedArea}
+        />
+      ) : (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {filtered.map(p => {
           const cond = COND[p.condition] ?? { bg:'#F5F2EC', text:'#6E7A8A', border:'#E8E2D8' };
@@ -526,8 +680,9 @@ export default function MarketplaceSection() {
           );
         })}
       </div>
+      )}
 
-      {filtered.length === 0 && (
+      {filtered.length === 0 && viewMode === 'grid' && (
         <div className="text-center py-20">
           <div className="empty-state-icon"><Search size={26} style={{ color:'#6E7A8A' }} /></div>
           <h3 className="font-semibold mb-1" style={{ color:'#0F1923' }}>No results found</h3>

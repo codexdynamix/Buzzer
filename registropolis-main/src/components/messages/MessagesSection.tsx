@@ -9,6 +9,7 @@ import {
   MoreVertical, ArrowLeft, Check, CheckCheck, MapPin, PlusCircle, Info, Edit2,
   Tag, ChevronUp, ChevronDown, X as XIcon, Play, Pause, Forward,
   DollarSign, CheckCircle, XCircle, Clock, RefreshCw, Star,
+  ShieldAlert, CalendarClock,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,8 @@ import {
   getChatFontSize,
   type ChatFontSize,
 } from '@/lib/chatPreferences';
+import { analyzeMessageSafety, QUICK_REPLIES, SAFE_MEETUP_TIPS } from '@/lib/chatSafety';
+import { sellerTrustAPI, type SellerResponsivenessInfo } from '@/services/apiService';
 
 interface ListingCard {
   id: string;
@@ -858,6 +861,12 @@ const MessagesSection: React.FC = () => {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const swipeTouchRef = useRef<{ startX: number; startY: number; msgId: string; el: HTMLDivElement; hapticFired: boolean } | null>(null);
   const [showStarred, setShowStarred] = useState(false);
+  const [showMeetupModal, setShowMeetupModal] = useState(false);
+  const [meetupDate, setMeetupDate] = useState('');
+  const [meetupTime, setMeetupTime] = useState('');
+  const [meetupLocation, setMeetupLocation] = useState('');
+  const [showSafetyTips, setShowSafetyTips] = useState(false);
+  const [sellerResponsiveness, setSellerResponsiveness] = useState<SellerResponsivenessInfo | null>(null);
   const [chatFontSize, setChatFontSize] = useState<ChatFontSize>(() => getChatFontSize());
 
   useEffect(() => {
@@ -923,6 +932,37 @@ const MessagesSection: React.FC = () => {
   const filtered = search.trim()
     ? contacts.filter(c => c.name.toLowerCase().includes(search.toLowerCase()) || c.lastMessage.toLowerCase().includes(search.toLowerCase()))
     : contacts;
+
+  useEffect(() => {
+    let active = true;
+    const targetId = selected?.id;
+    if (!targetId) {
+      setSellerResponsiveness(null);
+      return () => { active = false; };
+    }
+    sellerTrustAPI.getResponsiveness(targetId)
+      .then(result => {
+        if (active && result.responsiveness) setSellerResponsiveness(result.responsiveness);
+      })
+      .catch(() => {
+        if (active) setSellerResponsiveness(null);
+      });
+    return () => { active = false; };
+  }, [selected?.id]);
+
+  const activeSafetyNudges = useMemo(() => {
+    const draftNudges = analyzeMessageSafety(input);
+    const lastIncoming = selected?.messages
+      ? [...selected.messages].reverse().find(m => m.sender === 'them' && m.type === 'text')
+      : undefined;
+    const incomingNudges = lastIncoming ? analyzeMessageSafety(lastIncoming.content) : [];
+    const seen = new Set<string>();
+    return [...draftNudges, ...incomingNudges].filter(nudge => {
+      if (seen.has(nudge.code)) return false;
+      seen.add(nudge.code);
+      return true;
+    });
+  }, [input, selected?.messages]);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [selected?.messages.length]);
 
@@ -1272,8 +1312,8 @@ const MessagesSection: React.FC = () => {
     setCounteringMsgId(null);
   }, [selectedId, contacts]);
 
-  const handleSend = async () => {
-    const text = input.trim();
+  const sendTextMessage = async (rawText: string, clearComposer = false) => {
+    const text = rawText.trim();
     if ((!text && !pendingListing) || !selectedId) return;
     if (!user?.id) {
       toast.error('Sign in to send messages');
@@ -1297,7 +1337,7 @@ const MessagesSection: React.FC = () => {
     setPendingListing(null);
     setReplyingTo(null);
     setContacts(prev => prev.map(c => c.id === contactIdSnapshot ? { ...c, messages: [...c.messages, msg], lastMessage: lastMsg, time: 'now' } : c));
-    setInput('');
+    if (clearComposer) setInput('');
 
     try {
       const response = await fetch('/api/messages', {
@@ -1326,7 +1366,31 @@ const MessagesSection: React.FC = () => {
       }));
       toast.error(error instanceof Error ? error.message : 'Could not send this message');
     }
+  };
 
+  const handleSend = () => {
+    void sendTextMessage(input, true);
+  };
+
+  const handleSendMeetupProposal = (event: React.FormEvent) => {
+    event.preventDefault();
+    const cleanLocation = meetupLocation.trim();
+    if (!meetupDate || !meetupTime || !cleanLocation) {
+      toast.error('Please enter a date, time, and public meeting place.');
+      return;
+    }
+    const proposal = [
+      'Meetup proposal',
+      `Date: ${meetupDate}`,
+      `Time: ${meetupTime}`,
+      `Place: ${cleanLocation}`,
+      'Does this work for you? (Public location recommended)',
+    ].join('\n');
+    setShowMeetupModal(false);
+    setMeetupDate('');
+    setMeetupTime('');
+    setMeetupLocation('');
+    void sendTextMessage(proposal, false);
   };
 
   const offerModalListing = useMemo(() => {
@@ -1773,6 +1837,15 @@ const MessagesSection: React.FC = () => {
                     >
                       {selected.category}
                     </span>
+                    {sellerResponsiveness && (
+                      <div className="mt-2.5 flex items-center gap-1.5 text-xs font-medium" style={{ color: '#1A3353' }}>
+                        <Clock size={12} style={{ color: '#C9A96E' }} />
+                        <span>{sellerResponsiveness.label}</span>
+                        {sellerResponsiveness.responseRate !== null && (
+                          <span style={{ color: '#6E7A8A' }}>· {sellerResponsiveness.responseRate}% reply rate</span>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {selected.messages.map((msg, _msgIdx) => {
@@ -2096,7 +2169,62 @@ const MessagesSection: React.FC = () => {
                   </button>
                 </div>
               )}
-              <div className="p-4 px-5">
+              <div className="p-4 px-5 space-y-2.5">
+                  {activeSafetyNudges.length > 0 && (
+                    <div
+                      role="status"
+                      className="rounded-xl border px-3 py-2 text-xs space-y-1.5"
+                      style={{
+                        backgroundColor: activeSafetyNudges.some(n => n.severity === 'warning') ? '#FFFBEB' : '#EFF6FF',
+                        borderColor: activeSafetyNudges.some(n => n.severity === 'warning') ? '#FDE68A' : '#BFDBFE',
+                        color: activeSafetyNudges.some(n => n.severity === 'warning') ? '#92400E' : '#1E40AF',
+                      }}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <ShieldAlert size={14} className="shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            {activeSafetyNudges.map(nudge => (
+                              <p key={nudge.code} className="leading-snug font-medium">{nudge.message}</p>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowSafetyTips(v => !v)}
+                          className="shrink-0 underline font-semibold text-[11px]"
+                        >
+                          {showSafetyTips ? 'Hide tips' : 'Safety tips'}
+                        </button>
+                      </div>
+                      {showSafetyTips && (
+                        <ul className="pl-5 list-disc space-y-0.5 text-[11px] opacity-90">
+                          {SAFE_MEETUP_TIPS.map(tip => (
+                            <li key={tip}>{tip}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+
+                  {!input.trim() && (
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      {QUICK_REPLIES.map(reply => (
+                        <button
+                          key={reply}
+                          type="button"
+                          onClick={() => setInput(reply)}
+                          className="shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                          style={{ backgroundColor: '#F5F2EC', borderColor: '#E8E2D8', color: '#1A3353' }}
+                          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.backgroundColor = '#EAE2D3'; }}
+                          onMouseLeave={e => { (e.currentTarget as HTMLElement).style.backgroundColor = '#F5F2EC'; }}
+                        >
+                          {reply}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
                   <div
                     className="flex items-center gap-2 px-4 py-2 rounded-xl border transition-shadow focus-within:border-[#C9A96E]"
                     style={{ backgroundColor: '#FAFAF7', borderColor: '#E8E2D8' }}
@@ -2132,6 +2260,17 @@ const MessagesSection: React.FC = () => {
                       onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = '#6E7A8A'; (e.currentTarget as HTMLElement).style.backgroundColor = ''; }}
                     >
                       <Smile size={15} />
+                    </button>
+
+                    {/* Meetup proposal button */}
+                    <button
+                      type="button"
+                      onClick={() => setShowMeetupModal(true)}
+                      className="h-8 shrink-0 px-2.5 rounded-lg hidden sm:flex items-center gap-1.5 text-xs font-semibold transition-all"
+                      style={{ backgroundColor: '#F5F2EC', color: '#1A3353', border: '1px solid #E8E2D8' }}
+                      title="Propose a safe meetup"
+                    >
+                      <CalendarClock size={12} /> Meetup
                     </button>
 
                     {/* Make an Offer button — Marketplace conversations only */}
@@ -2197,6 +2336,79 @@ const MessagesSection: React.FC = () => {
           />
         ) : null;
       })()}
+
+      {showMeetupModal && selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(15,25,35,0.45)' }}
+          onClick={() => setShowMeetupModal(false)}
+        >
+          <form
+            onSubmit={handleSendMeetupProposal}
+            onClick={e => e.stopPropagation()}
+            className="w-full max-w-sm rounded-2xl border p-5 space-y-4 shadow-xl"
+            style={{ backgroundColor: '#fff', borderColor: '#E8E2D8' }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold" style={{ color: '#0F1923' }}>Propose a Meetup</h3>
+                <p className="text-xs mt-0.5" style={{ color: '#6E7A8A' }}>Pick a time and public place with {selected.name}.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMeetupModal(false)}
+                className="h-7 w-7 rounded-full flex items-center justify-center"
+                style={{ backgroundColor: '#F5F2EC', color: '#6E7A8A' }}
+              >
+                <XIcon size={14} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs font-medium space-y-1" style={{ color: '#1A3353' }}>
+                Date
+                <Input type="date" value={meetupDate} onChange={e => setMeetupDate(e.target.value)} required />
+              </label>
+              <label className="text-xs font-medium space-y-1" style={{ color: '#1A3353' }}>
+                Time
+                <Input type="time" value={meetupTime} onChange={e => setMeetupTime(e.target.value)} required />
+              </label>
+            </div>
+            <label className="block text-xs font-medium space-y-1" style={{ color: '#1A3353' }}>
+              Public meeting spot
+              <Input
+                value={meetupLocation}
+                onChange={e => setMeetupLocation(e.target.value)}
+                placeholder="e.g. Central Mall main lobby"
+                maxLength={140}
+                required
+              />
+            </label>
+            <div className="rounded-xl p-2.5 text-[11px] space-y-1" style={{ backgroundColor: '#F5F2EC', color: '#4A5A6A' }}>
+              <p className="font-semibold" style={{ color: '#1A3353' }}>Safe meetup checklist</p>
+              {SAFE_MEETUP_TIPS.slice(0, 2).map(tip => (
+                <p key={tip}>• {tip}</p>
+              ))}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMeetupModal(false)}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold border"
+                style={{ borderColor: '#E8E2D8', color: '#6E7A8A' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold"
+                style={{ backgroundColor: '#1A3353', color: '#fff' }}
+              >
+                Send Proposal
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

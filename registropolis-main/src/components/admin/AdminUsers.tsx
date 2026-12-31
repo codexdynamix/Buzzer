@@ -112,6 +112,10 @@ const ROLE_LABELS: Record<StaffRole, string> = {
   moderator: 'Trust Moderator',
   support: 'Support Specialist',
   it: 'IT Department',
+  fraud_analyst: 'Fraud Analyst',
+  catalog_manager: 'Catalog Manager',
+  marketing: 'Marketing & Growth',
+  compliance: 'Compliance / DPO',
 };
 
 const AdminUsers: React.FC<AdminUsersProps> = ({

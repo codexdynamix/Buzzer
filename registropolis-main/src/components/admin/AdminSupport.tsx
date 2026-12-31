@@ -36,10 +36,18 @@ const AdminSupport = () => {
   const queryClient = useQueryClient();
   const [selectedTicket, setSelectedTicket] = useState<SupportTicket | null>(null);
   const [reply, setReply] = useState('');
+  const [isInternalNote, setIsInternalNote] = useState(false);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [ownerFilter, setOwnerFilter] = useState('');
+
+  const CANNED_REPLIES = [
+    'Thank you for contacting Buzzer Support. We are reviewing your request and will update you shortly.',
+    'Reminder: Buzzer connects buyers and sellers directly and does not process peer-to-peer payments.',
+    'Could you share the listing ID or a screenshot so we can investigate this further?',
+    'This issue has been resolved. Please let us know if you need any further help.',
+  ];
 
   const { data: tickets, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['support-tickets'],
@@ -144,13 +152,18 @@ const AdminSupport = () => {
       const response = await supportService.addResponse({
         ticketId: selectedTicket.ticketId,
         message: reply.trim(),
+        isInternal: isInternalNote,
       });
       setSelectedTicket(current => current?.ticketId === selectedTicket.ticketId
         ? { ...current, responses: [...(current.responses ?? []), response] }
         : current);
       setReply('');
+      setIsInternalNote(false);
       await queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
-      toast({ title: 'Response sent', description: 'Your reply was added to the support ticket.' });
+      toast({
+        title: isInternalNote ? 'Internal note added' : 'Response sent',
+        description: isInternalNote ? 'Saved privately for staff only.' : 'Your reply was added to the support ticket.',
+      });
     } catch (error) {
       toast({
         title: 'Error',
@@ -258,13 +271,22 @@ const AdminSupport = () => {
                 </Badge>
               </TableCell>
               <TableCell>
-                <span className="inline-flex items-center gap-1 text-xs text-[#66798D]">
-                  <Clock3 className="h-3 w-3" aria-hidden="true" />
-                  {(() => {
-                    const age = ticketAgeHours(ticket.createdAt);
-                    return age === null ? 'Unknown' : age >= 72 ? `${Math.floor(age / 24)}d` : `${Math.floor(age)}h`;
-                  })()}
-                </span>
+                {(() => {
+                  const age = ticketAgeHours(ticket.createdAt);
+                  const slaClass = age === null
+                    ? 'text-[#66798D]'
+                    : age >= 72
+                      ? 'text-red-700 font-semibold'
+                      : age >= 24
+                        ? 'text-amber-700 font-medium'
+                        : 'text-[#34776F]';
+                  return (
+                    <span className={`inline-flex items-center gap-1 text-xs ${slaClass}`}>
+                      <Clock3 className="h-3 w-3" aria-hidden="true" />
+                      {age === null ? 'Unknown' : age >= 72 ? `${Math.floor(age / 24)}d (SLA breach)` : age >= 24 ? `${Math.floor(age)}h (At risk)` : `${Math.floor(age)}h`}
+                    </span>
+                  );
+                })()}
               </TableCell>
               <TableCell className="text-xs text-[#66798D]">
                 {ticket.assignedToOtherStaff
@@ -313,22 +335,48 @@ const AdminSupport = () => {
                       <div className="space-y-2">
                         <h3 className="font-semibold">Conversation</h3>
                         {selectedTicket?.responses?.map(response => (
-                          <div key={response.responseId} className="rounded-md border p-3">
+                          <div
+                            key={response.responseId}
+                            className={`rounded-md border p-3 ${response.isInternal ? 'border-amber-200 bg-amber-50/70' : ''}`}
+                          >
                             <p>{response.message}</p>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              {response.isAdminResponse ? 'Staff' : 'Customer'} · {new Date(response.createdAt).toLocaleString()}
+                              {response.isInternal ? 'Internal staff note' : response.isAdminResponse ? 'Staff reply' : 'Customer'} · {new Date(response.createdAt).toLocaleString()}
                             </p>
                           </div>
                         ))}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <select
+                            aria-label="Insert canned reply macro"
+                            value=""
+                            onChange={event => {
+                              if (event.target.value) setReply(event.target.value);
+                            }}
+                            className="h-8 rounded-md border border-[#E1E7ED] bg-white px-2 text-xs text-[#526273]"
+                          >
+                            <option value="">Insert macro…</option>
+                            {CANNED_REPLIES.map((macro, idx) => (
+                              <option key={idx} value={macro}>{macro.slice(0, 48)}…</option>
+                            ))}
+                          </select>
+                          <label className="flex items-center gap-1.5 text-xs font-medium text-[#526273]">
+                            <input
+                              type="checkbox"
+                              checked={isInternalNote}
+                              onChange={event => setIsInternalNote(event.target.checked)}
+                            />
+                            Internal staff-only note
+                          </label>
+                        </div>
                         <Textarea
                           value={reply}
                           onChange={event => setReply(event.target.value)}
-                          placeholder="Write a reply to the customer"
+                          placeholder={isInternalNote ? 'Write a private note for other staff…' : 'Write a reply to the customer'}
                           maxLength={4000}
                         />
-                        <Button onClick={handleReply} disabled={!reply.trim()}>
+                        <Button onClick={handleReply} disabled={!reply.trim()} variant={isInternalNote ? 'secondary' : 'default'}>
                           <Send className="mr-2 h-4 w-4" />
-                          Send reply
+                          {isInternalNote ? 'Save internal note' : 'Send reply'}
                         </Button>
                       </div>
                       <div className="flex space-x-2">

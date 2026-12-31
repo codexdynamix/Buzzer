@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, Pencil, Camera } from 'lucide-react';
+import { X, Check, Pencil, Camera, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useGuestGate } from '@/context/GuestGateContext';
 import { useAuth } from '@/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { formatBytes, optimizeImageFile } from '@/lib/imageOptimizer';
+import { publicContentAPI } from '@/services/apiService';
 
 export type ListingType = 'marketplace' | 'job' | 'service' | 'real-estate' | 'transport' | 'event';
 
@@ -80,15 +82,33 @@ function PhotoUploadField({ images, onChange, max = 4 }: {
     const slots = max - images.length;
     const picked = Array.from(files).slice(0, Math.max(0, slots));
     const dataUrls: string[] = [];
+    let savedBytes = 0;
     for (const f of picked) {
-      const url = await new Promise<string>(res => {
-        const r = new FileReader();
-        r.onload = e => res(e.target?.result as string ?? '');
-        r.readAsDataURL(f);
-      });
-      if (url) dataUrls.push(url);
+      try {
+        const optimized = await optimizeImageFile(f);
+        dataUrls.push(optimized.dataUrl);
+        savedBytes += Math.max(0, optimized.originalBytes - optimized.optimizedBytes);
+      } catch {
+        const fallback = await new Promise<string>(res => {
+          const r = new FileReader();
+          r.onload = e => res((e.target?.result as string) ?? '');
+          r.readAsDataURL(f);
+        });
+        if (fallback) dataUrls.push(fallback);
+      }
+    }
+    if (savedBytes > 10_000) {
+      toast.success(`Photos optimized (${formatBytes(savedBytes)} saved)`);
     }
     onChange([...images, ...dataUrls]);
+  };
+
+  const makeCover = (index: number) => {
+    if (index === 0) return;
+    const next = [...images];
+    const [picked] = next.splice(index, 1);
+    next.unshift(picked);
+    onChange(next);
   };
 
   return (
@@ -100,21 +120,30 @@ function PhotoUploadField({ images, onChange, max = 4 }: {
         {images.map((src, i) => (
           <div
             key={i}
-            className="relative rounded-xl overflow-hidden"
+            className="relative rounded-xl overflow-hidden group"
             style={{ paddingBottom: '100%', position: 'relative' }}
           >
             <div className="absolute inset-0">
               <img src={src} alt="" className="w-full h-full object-cover" />
-              {i === 0 && (
+              {i === 0 ? (
                 <span
                   className="absolute bottom-1 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded"
                   style={{ backgroundColor: '#1A3353', color: '#FAFAF7' }}
                 >
                   Cover
                 </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => makeCover(i)}
+                  className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-semibold text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100"
+                >
+                  Set cover
+                </button>
               )}
               <button
                 type="button"
+                aria-label={`Remove photo ${i + 1}`}
                 onClick={() => onChange(images.filter((_, j) => j !== i))}
                 className="absolute top-1 right-1 w-5 h-5 rounded-full flex items-center justify-center"
                 style={{ backgroundColor: 'rgba(15,25,35,0.7)', color: '#FAFAF7' }}
@@ -472,15 +501,92 @@ const CreateListingModal: React.FC<CreateListingModalProps> = ({ type, open, onC
   const isEdit = !!editId;
   const cfg = CONFIG[type];
   const Form = FORMS[type];
+  const draftKey = `buzzer_listing_draft_${type}`;
+  const [hasDraftBanner, setHasDraftBanner] = useState(false);
+  const [draftSeed, setDraftSeed] = useState<any>(null);
+  const [schemaAttributes, setSchemaAttributes] = useState<Array<{ key: string; label: string; type: string; options?: string[]; required?: boolean }>>([]);
+  const [customAttrs, setCustomAttrs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) {
       setFormData({});
       setSubmitting(false);
+      setHasDraftBanner(false);
+      setDraftSeed(null);
+      setCustomAttrs({});
     } else if (!requireAuth()) {
       onClose();
+    } else if (!isEdit) {
+      try {
+        const raw = localStorage.getItem(draftKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && Object.values(parsed).some(Boolean)) {
+            setHasDraftBanner(true);
+          }
+        }
+      } catch {
+        // ignore invalid draft JSON
+      }
     }
-  }, [open, onClose, requireAuth]);
+  }, [open, onClose, requireAuth, isEdit, draftKey]);
+
+  // Load dynamic attribute schema configured in Admin Categories
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    publicContentAPI.getCategories(type)
+      .then(res => {
+        if (!active) return;
+        const cats = Array.isArray((res as { categories?: unknown }).categories)
+          ? ((res as { categories: Array<{ attributes?: Array<{ key: string; label: string; type: string; options?: string[]; required?: boolean }> }> }).categories)
+          : [];
+        const attrs = cats.flatMap(c => Array.isArray(c.attributes) ? c.attributes : []);
+        const seen = new Set<string>();
+        setSchemaAttributes(attrs.filter(a => {
+          if (!a?.key || seen.has(a.key)) return false;
+          seen.add(a.key);
+          return true;
+        }));
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [open, type]);
+
+  // Auto-save unfinished new listings as a local draft
+  useEffect(() => {
+    if (!open || isEdit) return;
+    const hasContent = Object.values(formData).some(v => typeof v === 'string' ? v.trim().length > 0 : false);
+    if (!hasContent) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const { imageUrl: _i, galleryImages: _g, ...textOnly } = formData;
+        localStorage.setItem(draftKey, JSON.stringify(textOnly));
+      } catch {
+        // storage quota full
+      }
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [open, isEdit, formData, draftKey]);
+
+  const resumeDraft = () => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      if (raw) {
+        setDraftSeed(JSON.parse(raw));
+        setHasDraftBanner(false);
+        toast.success('Draft restored');
+      }
+    } catch {
+      setHasDraftBanner(false);
+    }
+  };
+
+  const discardDraft = () => {
+    localStorage.removeItem(draftKey);
+    setHasDraftBanner(false);
+    setDraftSeed(null);
+  };
 
   useEffect(() => {
     if (!open || isEdit || user?.sellerModeEnabled !== false) return;
@@ -508,7 +614,11 @@ const CreateListingModal: React.FC<CreateListingModalProps> = ({ type, open, onC
     }
     setSubmitting(true);
     try {
-      await onSubmit(formData);
+      const payload = Object.keys(customAttrs).length > 0
+        ? { ...formData, attributes: { ...(formData.attributes || {}), ...customAttrs } }
+        : formData;
+      await onSubmit(payload);
+      if (!isEdit) localStorage.removeItem(draftKey);
       onClose();
       toast.success(
         isEdit
@@ -585,8 +695,45 @@ const CreateListingModal: React.FC<CreateListingModalProps> = ({ type, open, onC
               </div>
 
               {/* Scrollable form body */}
-              <div className="flex-1 overflow-y-auto px-6 py-5" style={{ scrollbarWidth: 'thin' }}>
-                <Form key={editId ?? 'new'} onData={setFormData} initialData={initialData} />
+              <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4" style={{ scrollbarWidth: 'thin' }}>
+                {hasDraftBanner && !isEdit && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E8D9BC] bg-[#FBF8F1] px-3.5 py-2.5 text-xs text-[#1A3353]">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                      <RotateCcw size={13} className="text-[#C9A96E]" aria-hidden="true" />
+                      Resume your saved draft?
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={resumeDraft} className="font-bold text-[#1A3353] hover:underline">Resume</button>
+                      <button type="button" onClick={discardDraft} className="text-[#8995A2] hover:text-[#0F1923]">Discard</button>
+                    </div>
+                  </div>
+                )}
+                <Form key={draftSeed ? 'draft-restored' : (editId ?? 'new')} onData={setFormData} initialData={draftSeed ?? initialData} />
+                {schemaAttributes.length > 0 && (
+                  <div className="space-y-3 border-t border-[#E8E2D8] pt-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#6E7A8A]">Category details</p>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {schemaAttributes.map(attr => (
+                        <Field key={attr.key} label={`${attr.label}${attr.required ? ' *' : ''}`}>
+                          {attr.type === 'select' && Array.isArray(attr.options) && attr.options.length > 0 ? (
+                            <SelectInput
+                              value={customAttrs[attr.key] ?? ''}
+                              onChange={val => setCustomAttrs(prev => ({ ...prev, [attr.key]: val }))}
+                              options={['', ...attr.options]}
+                            />
+                          ) : (
+                            <TextInput
+                              type={attr.type === 'number' ? 'number' : 'text'}
+                              value={customAttrs[attr.key] ?? ''}
+                              onChange={val => setCustomAttrs(prev => ({ ...prev, [attr.key]: val }))}
+                              placeholder={attr.label}
+                            />
+                          )}
+                        </Field>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Footer */}

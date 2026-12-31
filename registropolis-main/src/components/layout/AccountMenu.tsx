@@ -24,6 +24,7 @@ import NotificationBell from './NotificationBell';
 import { useLocalization } from '@/i18n/LocalizationContext';
 import GlobalSearchModal from '@/components/common/GlobalSearchModal';
 import LanguageSelector from '@/components/common/LanguageSelector';
+import PWAInstallButton from '@/components/common/PWAInstallButton';
 
 const AccountMenu: React.FC = () => {
   const { user, signOut } = useAuth();
@@ -135,6 +136,11 @@ const AccountMenu: React.FC = () => {
 
         {/* Right Side: CTAs & Actions */}
         <div className="flex items-center gap-1 sm:gap-1.5 lg:gap-2">
+          {/* PWA Install Button (hidden automatically when already installed) */}
+          <div className="hidden lg:block">
+            <PWAInstallButton variant="compact" />
+          </div>
+
           {/* Post Listing CTA:
               - Mobile: Compact '+ Post' badge
               - Tablet & Desktop: '+ Post Listing' button
@@ -303,6 +309,7 @@ const AccountMenu: React.FC = () => {
                       </button>
                     </div>
                     <LanguageSelector variant="inline" />
+                    <PWAInstallButton variant="menu" />
                   </div>
 
                   {/* Sign Out */}

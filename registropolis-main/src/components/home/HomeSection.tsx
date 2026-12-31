@@ -5,7 +5,8 @@ import StoriesStrip from '@/components/social/StoriesStrip';
 import { listingDetailPath } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
 import { useUserListings } from '@/context/UserListingsContext';
-import { businessesAPI } from '@/services/apiService';
+import { businessesAPI, publicContentAPI } from '@/services/apiService';
+import type { CmsItem } from '@/types/adminTypes';
 import { useLocalization } from '@/i18n/LocalizationContext';
 
 const SECTION_META: Record<string, { bg: string; text: string; label: string }> = {
@@ -43,10 +44,19 @@ export default function HomeSection() {
   const { getAllListings } = useUserListings();
   const [activeCategory, setActiveCategory] = useState('all');
   const [sponsoredAds, setSponsoredAds] = useState<any[]>([]);
+  const [announcements, setAnnouncements] = useState<CmsItem[]>([]);
+  const [liveCampaigns, setLiveCampaigns] = useState<any[]>([]);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
 
   useEffect(() => {
     businessesAPI.getAdvertisements()
       .then(res => setSponsoredAds(res.advertisements || res.data || []))
+      .catch(() => {});
+    publicContentAPI.getCms({ type: 'announcement_bar' })
+      .then(res => setAnnouncements(Array.isArray(res.items) ? (res.items as CmsItem[]) : []))
+      .catch(() => {});
+    publicContentAPI.getCampaigns()
+      .then(res => setLiveCampaigns(Array.isArray(res.campaigns) ? res.campaigns : []))
       .catch(() => {});
   }, []);
 
@@ -77,6 +87,38 @@ export default function HomeSection() {
 
   return (
     <div className="section-padding space-y-8">
+      {announcements.filter(item => !dismissedIds.includes(item.id)).slice(0, 1).map(banner => (
+        <div
+          key={banner.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C9A96E]/40 bg-[#FAF6EC] px-4 py-3 text-sm text-[#243447]"
+        >
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{banner.title}</p>
+            {banner.body && <p className="mt-0.5 text-xs text-[#526273]">{banner.body}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            {banner.ctaLabel && banner.ctaUrl && /^(\/(?!\/)|https?:\/\/)/i.test(banner.ctaUrl) && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (banner.ctaUrl!.startsWith('/')) navigate(banner.ctaUrl!);
+                }}
+                className="rounded-lg bg-[#243447] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+              >
+                {banner.ctaLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDismissedIds(prev => [...prev, banner.id])}
+              className="rounded-md px-2 py-1 text-xs text-[#6E7A8A] hover:bg-black/5"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ))}
+
       <div>
         <div className="gold-accent mb-3" />
         <h1 className="text-2xl font-bold text-foreground" style={{ letterSpacing: '-0.03em' }}>
@@ -89,6 +131,27 @@ export default function HomeSection() {
           </div>
         )}
       </div>
+
+      {liveCampaigns.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {liveCampaigns.slice(0, 2).map(camp => (
+            <div
+              key={camp.id}
+              onClick={() => {
+                businessesAPI.trackBusinessEvent(camp.businessId, 'click').catch(() => {});
+                navigate('/dashboard/business');
+              }}
+              className="cursor-pointer rounded-2xl border border-[#DCE7E5] bg-[#F4F9F8] p-4 transition hover:border-[#43877F]"
+            >
+              <span className="inline-block rounded-md bg-[#EAF4F2] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#246D65]">
+                {camp.tag || 'Sponsored Partner'}
+              </span>
+              <p className="mt-2 text-sm font-bold text-[#243447]">{camp.headline}</p>
+              <p className="mt-1 text-xs text-[#66798D]">{camp.businessName}{camp.businessLocation ? ` · ${camp.businessLocation}` : ''}</p>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="rounded-2xl border border-border bg-card px-4 py-3">
         <div className="flex items-center gap-2 mb-3">

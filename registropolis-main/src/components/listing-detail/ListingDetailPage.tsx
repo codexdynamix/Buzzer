@@ -20,6 +20,79 @@ import ShareModal from '@/components/shared/ShareModal';
 import { useAuth } from '@/context/AuthContext';
 import { useGuestGate } from '@/context/GuestGateContext';
 import { listingEngagementAPI, type ListingEngagementStats } from '@/services/listingEngagementService';
+import { applyPageSeo, clearDynamicJsonLd } from '@/lib/seo';
+import { sellerTrustAPI, type SellerResponsivenessInfo } from '@/services/apiService';
+
+function formatFreshness(listing: any): string {
+  const raw = listing?.updatedAt ?? listing?.createdAt;
+  if (raw) {
+    const ms = new Date(raw).getTime();
+    if (Number.isFinite(ms)) {
+      const diffMins = Math.max(0, Math.round((Date.now() - ms) / 60_000));
+      if (diffMins < 60) return diffMins <= 1 ? 'Updated just now' : `Updated ${diffMins}m ago`;
+      const diffHours = Math.round(diffMins / 60);
+      if (diffHours < 24) return `Updated ${diffHours}h ago`;
+      const diffDays = Math.round(diffHours / 24);
+      if (diffDays < 30) return `Updated ${diffDays}d ago`;
+      return `Updated ${new Date(ms).toLocaleDateString()}`;
+    }
+  }
+  return listing?.timeAgo || listing?.posted || 'Recently listed';
+}
+
+function buildListingJsonLd(sec: string, listing: any, description: string): Record<string, unknown> {
+  const title = listing?.title ?? listing?.name ?? 'Buzzer Listing';
+  const image = listing?.image || undefined;
+  const location = listing?.location ?? listing?.address ?? undefined;
+  if (sec === 'jobs') {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      title,
+      description: description || `${title} role on Buzzer`,
+      hiringOrganization: { '@type': 'Organization', name: listing?.company ?? listing?.seller ?? 'Buzzer Employer' },
+      employmentType: listing?.type ?? undefined,
+      jobLocation: location ? { '@type': 'Place', address: location } : undefined,
+    };
+  }
+  if (sec === 'events') {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Event',
+      name: title,
+      description: description || `${title} event on Buzzer`,
+      image,
+      location: location ? { '@type': 'Place', name: location } : undefined,
+      startDate: listing?.date ?? undefined,
+    };
+  }
+  if (sec === 'services') {
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      name: title,
+      description: description || `${title} service on Buzzer`,
+      provider: { '@type': 'LocalBusiness', name: listing?.name ?? listing?.seller ?? 'Buzzer Provider' },
+      areaServed: location,
+    };
+  }
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: title,
+    description: description || `${title} listed on Buzzer`,
+    image,
+    category: listing?.category ?? sec,
+    offers: typeof listing?.price === 'number'
+      ? {
+          '@type': 'Offer',
+          price: listing.price,
+          priceCurrency: 'USD',
+          availability: 'https://schema.org/InStock',
+        }
+      : undefined,
+  };
+}
 
 function generateDescription(listing: any): string {
   return typeof listing.description === 'string' ? listing.description : '';
@@ -136,6 +209,7 @@ export default function ListingDetailPage() {
   const [engagement, setEngagement] = useState<ListingEngagementStats>({
     views: 0, likes: 0, saves: 0, shares: 0, inquiries: 0, liked: false, saved: false,
   });
+  const [sellerResponsiveness, setSellerResponsiveness] = useState<SellerResponsivenessInfo | null>(null);
 
   const listing: any = state?.listing ?? decodeListingData(searchParams.get('d') ?? '');
   const sec = normalizeListingSection(section ?? 'marketplace');
@@ -149,6 +223,39 @@ export default function ListingDetailPage() {
       }
     }
   }, [listing?.id, sec, isAuthenticated, user?.id]);
+
+  useEffect(() => {
+    if (!listing) return;
+    const title = listing.title ?? listing.name ?? 'Listing';
+    const desc = generateDescription(listing);
+    const priceLabel = typeof listing.price === 'number' ? ` · $${listing.price.toLocaleString()}` : '';
+    applyPageSeo({
+      title: `${title}${priceLabel} | Buzzer`,
+      description: desc || `Explore ${title} on Buzzer local marketplace.`,
+      image: listing.image,
+      jsonLd: buildListingJsonLd(sec, listing, desc),
+    });
+    return () => {
+      clearDynamicJsonLd();
+    };
+  }, [listing?.id, listing?.title, listing?.name, listing?.price, listing?.image, sec]);
+
+  useEffect(() => {
+    let active = true;
+    const sellerId = listing?.userId;
+    if (!sellerId) {
+      setSellerResponsiveness(null);
+      return () => { active = false; };
+    }
+    sellerTrustAPI.getResponsiveness(sellerId)
+      .then(result => {
+        if (active && result.responsiveness) setSellerResponsiveness(result.responsiveness);
+      })
+      .catch(() => {
+        if (active) setSellerResponsiveness(null);
+      });
+    return () => { active = false; };
+  }, [listing?.userId]);
 
   useEffect(() => {
     if (!listing?.id) return;
@@ -262,7 +369,7 @@ export default function ListingDetailPage() {
               <h3 className="text-sm font-bold mb-1" style={{ color: '#0F1923' }}>Item Details</h3>
               <Spec icon={<Tag size={14} style={{ color: '#C9A96E' }} />} label="Category" value={listing.category} />
               <Spec icon={<MapPin size={14} style={{ color: '#C9A96E' }} />} label="Location" value={listing.location} />
-              <Spec icon={<Clock size={14} style={{ color: '#C9A96E' }} />} label="Listed" value={listing.timeAgo} />
+              <Spec icon={<Clock size={14} style={{ color: '#C9A96E' }} />} label="Freshness" value={formatFreshness(listing)} />
               {discount > 0 && (
                 <Spec icon={<Tag size={14} style={{ color: '#C9A96E' }} />} label="Discount" value={`${discount}% off original price`} />
               )}
@@ -402,7 +509,16 @@ export default function ListingDetailPage() {
                 rating={listing.sellerRating}
                 verified={listing.verified}
                 subtitle="Community Seller"
-                stats={[{ label: 'Active listings', value: String(sellerListingCount) }]}
+                responsiveness={sellerResponsiveness}
+                stats={[
+                  { label: 'Active listings', value: String(sellerListingCount) },
+                  {
+                    label: 'Reply rate',
+                    value: sellerResponsiveness?.responseRate !== null && sellerResponsiveness?.responseRate !== undefined
+                      ? `${sellerResponsiveness.responseRate}%`
+                      : 'New',
+                  },
+                ]}
                 onViewProfile={() => navigate(`/dashboard/seller/${encodeURIComponent(listing.userId ?? listing.seller)}`)}
               />
               <ListingMap location={listing.location} />
@@ -536,6 +652,7 @@ export default function ListingDetailPage() {
                 name={listing.company}
                 subtitle="Hiring Company"
                 verified={listing.verified}
+                responsiveness={sellerResponsiveness}
                 avatarLetter={listing.logo}
                 avatarBg={listing.color}
               />
@@ -669,9 +786,12 @@ export default function ListingDetailPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {[{ label: 'Response', value: '< 2 hrs' }, { label: 'Listings', value: '18 active' }].map(s => (
+                  {[
+                    { label: 'Response', value: sellerResponsiveness?.label ?? 'New agent' },
+                    { label: 'Reply rate', value: sellerResponsiveness?.responseRate !== null && sellerResponsiveness?.responseRate !== undefined ? `${sellerResponsiveness.responseRate}%` : '—' },
+                  ].map(s => (
                     <div key={s.label} className="rounded-xl p-3 text-center" style={{ backgroundColor: '#F5F2EC' }}>
-                      <p className="text-sm font-bold" style={{ color: '#0F1923' }}>{s.value}</p>
+                      <p className="text-xs font-bold leading-tight" style={{ color: '#0F1923' }}>{s.value}</p>
                       <p className="text-[10px]" style={{ color: '#6E7A8A' }}>{s.label}</p>
                     </div>
                   ))}
@@ -729,7 +849,7 @@ export default function ListingDetailPage() {
               <h3 className="text-sm font-bold mb-1" style={{ color: '#0F1923' }}>Provider Info</h3>
               <Spec icon={<MapPin size={14} style={{ color: '#C9A96E' }} />} label="Location" value={listing.location} />
               <Spec icon={<Briefcase size={14} style={{ color: '#C9A96E' }} />} label="Jobs Completed" value={`${listing.jobs}+ projects`} />
-              <Spec icon={<Timer size={14} style={{ color: '#C9A96E' }} />} label="Response Time" value="Usually within 2 hours" />
+              <Spec icon={<Timer size={14} style={{ color: '#C9A96E' }} />} label="Response Time" value={sellerResponsiveness?.label ?? 'New provider'} />
               <Spec icon={<Clock size={14} style={{ color: '#C9A96E' }} />} label="Availability" value={listing.available ? 'Currently available' : 'Currently busy'} />
             </div>
 
@@ -1460,7 +1580,7 @@ function ListingMap({ location }: { location?: string }) {
 }
 
 function SellerCard({
-  name, subtitle, verified, avatarLetter, avatarBg, rating, stats, onViewProfile,
+  name, subtitle, verified, avatarLetter, avatarBg, rating, stats, onViewProfile, responsiveness,
 }: {
   name: string;
   subtitle: string;
@@ -1470,6 +1590,7 @@ function SellerCard({
   rating?: number;
   stats?: { label: string; value: string }[];
   onViewProfile?: () => void;
+  responsiveness?: SellerResponsivenessInfo | null;
 }) {
   return (
     <div className="rounded-2xl p-4 space-y-3" style={{ backgroundColor: '#fff', border: '1px solid #E8E2D8' }}>
@@ -1505,6 +1626,12 @@ function SellerCard({
               <span className="text-xs font-semibold" style={{ color: '#0F1923' }}>{rating}</span>
             </div>
           )}
+          {responsiveness && (
+            <div className="flex items-center gap-1 mt-1 text-[11px] font-medium" style={{ color: '#1A3353' }}>
+              <Clock size={11} style={{ color: '#C9A96E' }} />
+              <span>{responsiveness.label}</span>
+            </div>
+          )}
         </div>
         {onViewProfile && (
           <button
@@ -1518,6 +1645,11 @@ function SellerCard({
           </button>
         )}
       </div>
+      {verified && (
+        <p className="text-[11px] rounded-lg px-2.5 py-1.5" style={{ backgroundColor: '#F5F2EC', color: '#4A5A6A' }}>
+          Identity and contact details verified by Buzzer Trust & Safety. Meet in public and inspect items before settling off-platform.
+        </p>
+      )}
       {stats && (
         <div className="grid grid-cols-2 gap-2">
           {stats.map(s => (
