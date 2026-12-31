@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Confirm your Buzzer account</title>
+  </head>
+  <body style="margin:0;padding:32px 16px;background:#f3f5f7;font-family:Arial,Helvetica,sans-serif;color:#14283f;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e3e8ed;border-radius:16px;overflow:hidden;">
+      <tr>
+        <td style="padding:24px 32px;background:#153653;">
+          <div style="font-size:20px;font-weight:800;letter-spacing:1px;color:#ffffff;">BUZZER<span style="color:#d4ad6a;">&#8226;</span></div>
+          <div style="margin-top:5px;font-size:11px;font-weight:700;letter-spacing:1.6px;color:#c9d5df;">YOUR COMMUNITY, CONNECTED</div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:36px 32px 18px;">
+          <p style="margin:0 0 10px;font-size:11px;font-weight:700;letter-spacing:1.4px;color:#a17b3d;">ACCOUNT SECURITY</p>
+          <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:#14283f;">Confirm your email</h1>
+          <p style="margin:0;font-size:15px;line-height:1.65;color:#526476;">You are one step away from joining Buzzer. Enter the verification code below in the app, or confirm your address with the button.</p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:8px 32px 24px;">
+          <div style="padding:18px 16px;text-align:center;border:1px solid #e7e1d5;border-radius:12px;background:#faf8f3;">
+            <div style="margin-bottom:8px;font-size:11px;font-weight:700;letter-spacing:1.2px;color:#687888;">YOUR VERIFICATION CODE</div>
+            <div style="font-size:30px;font-weight:700;letter-spacing:8px;color:#153653;">{{ .Token }}</div>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 32px 28px;">
+          <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#526476;">Prefer to confirm with one tap?</p>
+          <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#153653;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;">Confirm email address</a>
+          <p style="margin:20px 0 0;font-size:12px;line-height:1.6;color:#718091;">If the button does not work, copy this link into your browser:<br><a href="{{ .ConfirmationURL }}" style="color:#153653;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:20px 32px;border-top:1px solid #edf0f2;background:#fafbfc;">
+          <p style="margin:0;font-size:12px;line-height:1.6;color:#718091;">If you did not start this request, you can safely ignore this message. We will never ask you to share your verification code.</p>
+          <p style="margin:12px 0 0;font-size:11px;color:#96a1ab;">Buzzer - Local connections, made simpler</p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

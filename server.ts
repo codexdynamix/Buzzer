@@ -13,6 +13,7 @@ import { createServer as createViteServer } from 'vite';
 import { SEED_USERS as ACCOUNTS_DATA, SEED_LISTINGS as LISTINGS_DATA, SEED_BUSINESSES as BUSINESSES_DATA, SeedBusiness } from './registropolis-main/src/data/seedAccounts';
 import { SupabaseCollection, type RecordCollection } from './supabaseStore';
 import { getFirstAdminBootstrapBlockReason } from './adminBootstrapPolicy';
+import { resolveStaffInviteRedirectTo } from './staffInviteRedirect';
 import {
   buildAdminAccountPage,
   CRM_SEGMENTS,
@@ -5304,8 +5305,23 @@ app.post('/api/admin/users/add-admin', adminMiddleware, requirePermission('staff
       if (!supabaseAdmin) {
         return res.status(503).json({ message: 'Staff invitations require Supabase Auth administration to be configured' });
       }
+      const redirectTo = resolveStaffInviteRedirectTo({
+        configuredAppUrl: process.env.PUBLIC_APP_URL,
+        requestOrigin: req.get('origin'),
+        requestHost: req.get('host'),
+        allowedOrigins,
+        production: process.env.NODE_ENV === 'production',
+      });
+      if (!redirectTo) {
+        return res.status(503).json({
+          success: false,
+          code: 'STAFF_INVITE_REDIRECT_NOT_CONFIGURED',
+          message: 'Staff invitations need a trusted public app URL. Set PUBLIC_APP_URL or allow the Buzzer site origin in CORS_ORIGIN.',
+        });
+      }
       const { data, error } = await supabaseAdmin.auth.admin.inviteUserByEmail(email, {
         data: { name },
+        redirectTo,
       });
       let profileId: string;
       if (error) {
