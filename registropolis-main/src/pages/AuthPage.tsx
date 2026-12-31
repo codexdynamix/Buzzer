@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowRight, ArrowLeft, Loader2, Eye, EyeOff, Check,
+  ArrowRight, ArrowLeft, Loader2, Eye, EyeOff, Check, CheckCircle,
   ShoppingBag, Home, Briefcase, Wrench, ShieldCheck, Sparkles, MessageSquare
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { realAuthAPI } from '@/services/authService';
+import { PENDING_EMAIL_CONFIRMATION_KEY, realAuthAPI } from '@/services/authService';
 import { toast } from 'sonner';
 import { useLocalization } from '@/i18n/LocalizationContext';
 
@@ -72,16 +72,72 @@ export default function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [emailName, setEmailName] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [emailVerificationStatus, setEmailVerificationStatus] = useState<'idle' | 'pending' | 'confirmed'>('idle');
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [emailStep, setEmailStep] = useState<'form' | 'forgot'>('form');
   const [resetEmailSent, setResetEmailSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    const pendingEmail = localStorage.getItem(PENDING_EMAIL_CONFIRMATION_KEY);
+    if (pendingEmail && searchParams.get('email_verified') !== '1') {
+      setEmail(pendingEmail);
+      setEmailVerificationStatus('pending');
+      setAuthMode('signup');
+      setEmailMode('signup');
+    }
+
+    if (searchParams.get('email_verified') === '1') {
+      if (pendingEmail) setEmail(pendingEmail);
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+      setEmailVerificationStatus('confirmed');
+      setAuthMode('signin');
+      setEmailMode('login');
+      setPassword('');
+    }
+  }, [searchParams]);
+
   const switchAuthMode = (mode: 'signin' | 'signup') => {
     setAuthMode(mode);
     setEmailMode(mode === 'signup' ? 'signup' : 'login');
     setEmailStep('form');
+    if (mode === 'signup') setEmailVerificationStatus('idle');
+  };
+
+  const handleEmailVerification = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!email.trim()) return toast.error(t('Enter your email address first.'));
+    if (verificationCode.trim().length < 6) return toast.error(t('Enter the verification code from your email.'));
+    setLoading(true);
+    try {
+      await realAuthAPI.verifySignupOtp(email, verificationCode);
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+      setVerificationCode('');
+      setPassword('');
+      setEmailVerificationStatus('confirmed');
+      setAuthMode('signin');
+      setEmailMode('login');
+      toast.success(t('Email confirmed. Your Buzzer account is approved. Sign in to continue.'));
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, t('Could not verify the code. Check it and try again.')));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!email.trim()) return toast.error(t('Enter your email address first.'));
+    setLoading(true);
+    try {
+      await realAuthAPI.resendSignupVerification(email);
+      toast.success(t('A new Buzzer verification email has been sent.'));
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, t('Could not resend the verification email.')));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleEmailSubmit = async (e?: React.FormEvent) => {
@@ -97,7 +153,8 @@ export default function AuthPage() {
         : await realAuthAPI.emailLogin(email, password);
 
       if (result.requiresEmailConfirmation) {
-        toast.success(t('Account created! Please check your email to confirm your account before signing in.'));
+        setEmailVerificationStatus('pending');
+        setVerificationCode('');
         return;
       }
       const { user: profile } = await realAuthAPI.getCurrentUser(result.token ?? undefined);
@@ -282,6 +339,73 @@ export default function AuthPage() {
                       </button>
                     </form>
                   </motion.div>
+                ) : emailVerificationStatus === 'pending' ? (
+                  <motion.div
+                    key="email-verification"
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -20 }}
+                    transition={{ duration: 0.2 }}
+                    className="p-6 sm:p-8"
+                  >
+                    <div className="flex items-center gap-3 mb-5">
+                      <div className="w-11 h-11 rounded-2xl bg-[#F5F0E8] flex items-center justify-center">
+                        <CheckCircle size={21} className="text-[#1A3353]" />
+                      </div>
+                      <div>
+                        <h2 className="text-xl font-bold tracking-tight text-[#0F1923]">{t('Check your Buzzer email')}</h2>
+                        <p className="text-sm text-[#6E7A8A]">{t('A confirmation code was sent to')} {email}.</p>
+                      </div>
+                    </div>
+
+                    <p className="text-sm text-[#6E7A8A] mb-5">
+                      {t('Enter the code to approve your account. After confirmation, sign in with the email and password you created.')}
+                    </p>
+
+                    <form onSubmit={handleEmailVerification} className="space-y-4">
+                      <div>
+                        <label htmlFor="signup-verification-code" className="block text-xs font-bold uppercase tracking-wider text-[#6E7A8A] mb-1.5">
+                          {t('Email verification code')}
+                        </label>
+                        <input
+                          id="signup-verification-code"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={8}
+                          required
+                          value={verificationCode}
+                          onChange={event => setVerificationCode(event.target.value.trim())}
+                          placeholder="000000"
+                          className={`${inputCls} text-center text-lg tracking-[0.3em]`}
+                        />
+                      </div>
+                      <button type="submit" disabled={loading || verificationCode.trim().length < 6} className={btnPrimary}>
+                        {loading ? <Loader2 size={16} className="animate-spin" /> : <>{t('Verify email')} <ArrowRight size={15} /></>}
+                      </button>
+                    </form>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleResendVerification()}
+                      disabled={loading}
+                      className="w-full text-center text-xs font-semibold text-[#1A3353] hover:underline mt-4 disabled:opacity-50"
+                    >
+                      {t('Resend verification code')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+                        setEmailVerificationStatus('idle');
+                        setAuthMode('signup');
+                        setEmailMode('signup');
+                      }}
+                      className="w-full text-center text-xs font-semibold text-[#6E7A8A] hover:text-[#0F1923] mt-3"
+                    >
+                      {t('Back to account creation')}
+                    </button>
+                  </motion.div>
                 ) : (
                   /* ── Real Sign In / Sign Up View ── */
                   <motion.div
@@ -328,6 +452,13 @@ export default function AuthPage() {
 
                     {/* Form Container */}
                     <form onSubmit={handleEmailSubmit} className="p-6 sm:p-8 space-y-4">
+                      {emailVerificationStatus === 'confirmed' && (
+                        <div role="status" className="flex gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                          <CheckCircle size={18} className="mt-0.5 shrink-0" />
+                          <span>{t('Email confirmed. Your Buzzer account is approved. Sign in below with your email and password.')}</span>
+                        </div>
+                      )}
+
                       {authMode === 'signup' && (
                         <div>
                           <label className="block text-xs font-bold uppercase tracking-wider text-[#6E7A8A] mb-1.5">
@@ -418,11 +549,16 @@ export default function AuthPage() {
                       )}
 
                       {authMode === 'signup' && (
-                        <p className="text-[11px] text-[#6E7A8A] leading-relaxed pt-1">
-                          By creating an account, you agree to Buzzer's{' '}
-                          <span className="font-semibold text-[#0F1923]">Terms of Service</span> and{' '}
-                          <span className="font-semibold text-[#0F1923]">Privacy Policy</span>.
-                        </p>
+                        <>
+                          <p className="text-[11px] text-[#6E7A8A] leading-relaxed pt-1">
+                            {t('Every new Buzzer account starts as a customer. You can enable seller mode later from your profile.')}
+                          </p>
+                          <p className="text-[11px] text-[#6E7A8A] leading-relaxed">
+                            By creating an account, you agree to Buzzer's{' '}
+                            <span className="font-semibold text-[#0F1923]">Terms of Service</span> and{' '}
+                            <span className="font-semibold text-[#0F1923]">Privacy Policy</span>.
+                          </p>
+                        </>
                       )}
 
                       <div className="pt-2">

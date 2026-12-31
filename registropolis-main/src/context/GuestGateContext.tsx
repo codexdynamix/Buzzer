@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
-import { realAuthAPI } from '@/services/authService';
-import { X, LogIn, UserPlus, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
+import { PENDING_EMAIL_CONFIRMATION_KEY, realAuthAPI } from '@/services/authService';
+import { X, LogIn, UserPlus, Eye, EyeOff, Loader2, ArrowRight, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface GuestGateContextType {
@@ -24,8 +24,52 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [emailVerificationStatus, setEmailVerificationStatus] = useState<'idle' | 'pending' | 'confirmed'>('idle');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const pendingEmail = localStorage.getItem(PENDING_EMAIL_CONFIRMATION_KEY);
+    if (!pendingEmail) return;
+    setEmail(pendingEmail);
+    setEmailVerificationStatus('pending');
+  }, []);
+
+  const handleVerifyEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (verificationCode.trim().length < 6) {
+      toast.error('Enter the verification code from your email.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await realAuthAPI.verifySignupOtp(email, verificationCode);
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+      setVerificationCode('');
+      setPassword('');
+      setEmailVerificationStatus('confirmed');
+      setMode('signin');
+      toast.success('Email confirmed. Your Buzzer account is approved. Sign in to continue.');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Could not verify the code. Check it and try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setLoading(true);
+    try {
+      await realAuthAPI.resendSignupVerification(email);
+      toast.success('A new Buzzer verification email has been sent.');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Could not resend the verification email.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +93,8 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
         : await realAuthAPI.emailLogin(email, password);
 
       if (result.requiresEmailConfirmation) {
-        toast.success('Account created! Please check your email to confirm your account.');
-        onClose();
+        setEmailVerificationStatus('pending');
+        setVerificationCode('');
         return;
       }
 
@@ -66,8 +110,8 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
       toast.success(mode === 'signup' ? 'Welcome to Buzzer!' : 'Signed in successfully!');
       onClose();
       onSuccess?.();
-    } catch (err: any) {
-      toast.error(err?.message || 'Authentication failed. Please check your credentials.');
+    } catch (error: unknown) {
+      toast.error(error instanceof Error ? error.message : 'Authentication failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -119,6 +163,7 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
                   ? 'bg-white text-[#1A3353] shadow-xs'
                   : 'text-[#6E7A8A] hover:text-[#0F1923]'
               }`}
+              disabled={emailVerificationStatus === 'pending'}
             >
               Sign In
             </button>
@@ -130,14 +175,63 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
                   ? 'bg-white text-[#1A3353] shadow-xs'
                   : 'text-[#6E7A8A] hover:text-[#0F1923]'
               }`}
+              disabled={emailVerificationStatus === 'pending'}
             >
               Create Account
             </button>
           </div>
         </div>
 
-        {/* Form */}
+        {emailVerificationStatus === 'pending' ? (
+          <div className="p-6">
+            <div className="flex items-center gap-2.5 mb-3">
+              <CheckCircle size={20} className="text-[#1A3353]" />
+              <h3 className="font-bold text-[#0F1923]">Check your Buzzer email</h3>
+            </div>
+            <p className="text-xs text-[#6E7A8A] mb-4">
+              A confirmation code was sent to {email}. Enter it to approve your account, then sign in with your credentials.
+            </p>
+            <form onSubmit={handleVerifyEmail} className="space-y-3">
+              <label htmlFor="guest-signup-verification-code" className="block text-[11px] font-bold uppercase tracking-wider text-[#6E7A8A]">
+                Email verification code
+              </label>
+              <input
+                id="guest-signup-verification-code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                required
+                value={verificationCode}
+                onChange={event => setVerificationCode(event.target.value.trim())}
+                placeholder="000000"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-[#E8E2D8] bg-white text-center text-lg tracking-[0.3em] focus:outline-none focus:ring-2 focus:ring-[#1A3353]"
+              />
+              <button
+                type="submit"
+                disabled={loading || verificationCode.trim().length < 6}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-white bg-[#1A3353] hover:bg-[#24436A] disabled:opacity-50"
+              >
+                {loading ? <Loader2 size={16} className="animate-spin" /> : <>Verify email <ArrowRight size={15} /></>}
+              </button>
+            </form>
+            <button
+              type="button"
+              onClick={() => void handleResendVerification()}
+              disabled={loading}
+              className="w-full text-center text-xs font-semibold text-[#1A3353] hover:underline mt-4 disabled:opacity-50"
+            >
+              Resend verification code
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="p-6 space-y-3.5">
+          {emailVerificationStatus === 'confirmed' && (
+            <div role="status" className="flex gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+              <CheckCircle size={16} className="shrink-0" />
+              <span>Email confirmed. Your account is approved; sign in below.</span>
+            </div>
+          )}
           {mode === 'signup' && (
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6E7A8A] mb-1">
@@ -192,6 +286,11 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
               </button>
             </div>
           </div>
+          {mode === 'signup' && (
+            <p className="text-[11px] text-[#6E7A8A]">
+              Every new Buzzer account starts as a customer. You can enable seller mode later from your profile.
+            </p>
+          )}
 
           <button
             type="submit"
@@ -226,6 +325,7 @@ const GuestGateModal = ({ onClose, onSuccess }: GuestGateModalProps) => {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

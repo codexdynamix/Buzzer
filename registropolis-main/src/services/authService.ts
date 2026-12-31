@@ -1,9 +1,10 @@
-import type { User as SupabaseUser } from '@supabase/supabase-js';
-import { getSupabaseClient } from '@/lib/supabase';
+import { createClient, type User as SupabaseUser } from '@supabase/supabase-js';
+import { getSupabaseAnonKey, getSupabaseClient, getSupabaseUrl } from '@/lib/supabase';
 import type { AccountViewAccessLevel, StaffRole } from '@/config/adminAccess';
 import { ApiRequestError } from './apiErrors';
 
 const API_BASE = '/api';
+export const PENDING_EMAIL_CONFIRMATION_KEY = 'buzzer-pending-email-confirmation';
 
 export type AuthUser = {
   id: string;
@@ -69,16 +70,22 @@ async function apiCall<T>(path: string, method: string, body?: unknown, token?: 
 
 export const realAuthAPI = {
   async emailSignup(email: string, password: string, name: string, emailRedirectTo?: string) {
+    const normalizedEmail = email.trim().toLowerCase();
     const { data, error } = await getSupabaseClient().auth.signUp({
-      email: email.trim().toLowerCase(),
+      email: normalizedEmail,
       password,
       options: {
         data: { name: name.trim() },
-        ...(emailRedirectTo ? { emailRedirectTo } : {}),
+        emailRedirectTo: emailRedirectTo ?? `${window.location.origin}/auth?email_verified=1`,
       },
     });
     if (error) throw error;
     if (!data.user) throw new Error('Supabase did not return a user after signup');
+    if (data.session) {
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+    } else {
+      localStorage.setItem(PENDING_EMAIL_CONFIRMATION_KEY, normalizedEmail);
+    }
     return {
       token: data.session?.access_token ?? null,
       user: mapAuthUser(data.user),
@@ -86,13 +93,42 @@ export const realAuthAPI = {
     };
   },
 
-  async emailLogin(email: string, password: string) {
-    const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+  async verifySignupOtp(email: string, token: string) {
+    const verificationClient = createClient(getSupabaseUrl(), getSupabaseAnonKey(), {
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    });
+    const { data, error } = await verificationClient.auth.verifyOtp({
       email: email.trim().toLowerCase(),
+      token: token.trim(),
+      type: 'signup',
+    });
+    if (error) throw error;
+    if (!data.user) throw new Error('Buzzer did not return a confirmed account');
+    return { user: mapAuthUser(data.user) };
+  },
+
+  async resendSignupVerification(email: string) {
+    const { error } = await getSupabaseClient().auth.resend({
+      type: 'signup',
+      email: email.trim().toLowerCase(),
+      options: {
+        emailRedirectTo: `${window.location.origin}/auth?email_verified=1`,
+      },
+    });
+    if (error) throw error;
+  },
+
+  async emailLogin(email: string, password: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+      email: normalizedEmail,
       password,
     });
     if (error) throw error;
     if (!data.user || !data.session) throw new Error('Supabase did not return an authenticated session');
+    if (localStorage.getItem(PENDING_EMAIL_CONFIRMATION_KEY) === normalizedEmail) {
+      localStorage.removeItem(PENDING_EMAIL_CONFIRMATION_KEY);
+    }
     return {
       token: data.session.access_token,
       user: mapAuthUser(data.user),
