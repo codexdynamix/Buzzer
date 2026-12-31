@@ -1,7 +1,7 @@
 
 export interface SupportTicket {
   ticketId: string;
-  userId: string;
+  userId?: string;
   subject: string;
   description: string;
   status: 'open' | 'in_progress' | 'resolved' | 'closed';
@@ -10,6 +10,7 @@ export interface SupportTicket {
   createdAt: Date;
   updatedAt: Date;
   assignedTo?: string;
+  assignedToOtherStaff?: boolean;
   resolution?: string;
   userWarned?: boolean;
   responses?: TicketResponse[];
@@ -18,7 +19,7 @@ export interface SupportTicket {
 export interface TicketResponse {
   ticketId: string;
   responseId: string;
-  responderId: string;
+  responderId?: string;
   message: string;
   createdAt: Date;
   isAdminResponse: boolean;

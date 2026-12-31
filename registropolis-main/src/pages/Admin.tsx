@@ -468,6 +468,7 @@ const Admin = () => {
               piiMasked={piiMasked}
               canManageUsers={canManageUsers}
               canRestrictUsers={canRestrictUsers}
+              canManageStaff={canManageStaff}
               canManageCrm={canManageCrm}
               canExport={canExport}
               canOutreach={canOutreach}

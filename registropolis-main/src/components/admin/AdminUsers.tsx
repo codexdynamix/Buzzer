@@ -39,6 +39,7 @@ interface CrmDirectoryProfile {
   segment: string;
   tags: string[];
   assignedTo?: string;
+  assignedToOtherStaff?: boolean;
   marketingConsent: 'unknown' | 'opted-in' | 'opted-out';
   consentEvidence?: string;
 }
@@ -58,6 +59,7 @@ interface AdminUsersProps {
   piiMasked?: boolean;
   canManageUsers?: boolean;
   canRestrictUsers?: boolean;
+  canManageStaff?: boolean;
   canManageCrm?: boolean;
   canExport?: boolean;
   canOutreach?: boolean;
@@ -115,6 +117,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   piiMasked = true,
   canManageUsers = true,
   canRestrictUsers = true,
+  canManageStaff = false,
   canManageCrm = true,
   canExport = false,
   canOutreach = false,
@@ -218,6 +221,13 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   useEffect(() => {
     setSelectedIds(new Set());
   }, [accessFilter, assignedToFilter, currentPage, joinedFrom, joinedTo, searchQuery, segmentFilter, tagFilter]);
+
+  useEffect(() => {
+    if (!canManageStaff && accessFilter === 'staff') {
+      setAccessFilter('customers');
+      setCurrentPage(1);
+    }
+  }, [accessFilter, canManageStaff]);
   
   const handleAccountStatusChange = async () => {
     if (!selectedUser) return;
@@ -293,11 +303,14 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
   
   const firstVisible = filteredCount ? (currentPage - 1) * pageSize + 1 : 0;
   const lastVisible = Math.min(currentPage * pageSize, filteredCount);
-  const activeTab = ACCOUNT_DIRECTORY_TABS.find(tab => tab.id === accessFilter) ?? ACCOUNT_DIRECTORY_TABS[0];
+  const visibleDirectoryTabs = canManageStaff
+    ? ACCOUNT_DIRECTORY_TABS
+    : ACCOUNT_DIRECTORY_TABS.filter(tab => tab.id !== 'staff');
+  const activeTab = visibleDirectoryTabs.find(tab => tab.id === accessFilter) ?? visibleDirectoryTabs[0];
   const canSelectAccounts = canManageCrm || canOutreach;
   const allVisibleSelected = users.length > 0 && users.every(account => selectedIds.has(account.id));
   const activateDirectoryTab = (index: number) => {
-    const tab = ACCOUNT_DIRECTORY_TABS[index];
+    const tab = visibleDirectoryTabs[index];
     if (!tab) return;
     setAccessFilter(tab.id);
     setCurrentPage(1);
@@ -507,7 +520,7 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
             aria-label="Account types"
             className="-mx-1 flex gap-1 overflow-x-auto border-b border-[#E8EDF2] px-1 pb-1"
           >
-            {ACCOUNT_DIRECTORY_TABS.map((tab, index) => (
+            {visibleDirectoryTabs.map((tab, index) => (
               <button
                 key={tab.id}
                 ref={element => { tabButtonsRef.current[index] = element; }}
@@ -520,10 +533,10 @@ const AdminUsers: React.FC<AdminUsersProps> = ({
                 onClick={() => activateDirectoryTab(index)}
                 onKeyDown={event => {
                   let nextIndex = index;
-                  if (event.key === 'ArrowRight') nextIndex = (index + 1) % ACCOUNT_DIRECTORY_TABS.length;
-                  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + ACCOUNT_DIRECTORY_TABS.length) % ACCOUNT_DIRECTORY_TABS.length;
+                  if (event.key === 'ArrowRight') nextIndex = (index + 1) % visibleDirectoryTabs.length;
+                  else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + visibleDirectoryTabs.length) % visibleDirectoryTabs.length;
                   else if (event.key === 'Home') nextIndex = 0;
-                  else if (event.key === 'End') nextIndex = ACCOUNT_DIRECTORY_TABS.length - 1;
+                  else if (event.key === 'End') nextIndex = visibleDirectoryTabs.length - 1;
                   else return;
                   event.preventDefault();
                   activateDirectoryTab(nextIndex);

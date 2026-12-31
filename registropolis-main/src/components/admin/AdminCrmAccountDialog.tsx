@@ -28,6 +28,7 @@ type CrmProfile = {
   segment: string;
   tags: string[];
   assignedTo?: string;
+  assignedToOtherStaff?: boolean;
   marketingConsent: 'unknown' | 'opted-in' | 'opted-out';
   consentEvidence?: string;
 };
@@ -131,7 +132,7 @@ const AdminCrmAccountDialog: React.FC<{
       const response = await adminAPI.updateCrmProfile(account.id, {
         segment: profile.segment,
         tags: tagsText.split(',').map(tag => tag.trim()).filter(Boolean),
-        assignedTo: profile.assignedTo || null,
+        ...(profile.assignedToOtherStaff ? {} : { assignedTo: profile.assignedTo || null }),
         marketingConsent: profile.marketingConsent,
         consentEvidence: profile.consentEvidence ?? '',
       });
@@ -160,7 +161,7 @@ const AdminCrmAccountDialog: React.FC<{
   };
 
   const addTask = async () => {
-    if (!account || !taskTitle.trim() || !taskAssignedTo) return;
+    if (!account || !taskTitle.trim()) return;
     const dueAt = new Date(taskDueAt);
     if (!taskDueAt || !Number.isFinite(dueAt.getTime())) {
       toast.error('Choose a valid follow-up date and time');
@@ -172,7 +173,7 @@ const AdminCrmAccountDialog: React.FC<{
         title: taskTitle.trim(),
         description: taskDescription.trim(),
         dueAt: dueAt.toISOString(),
-        assignedTo: taskAssignedTo,
+        assignedTo: taskAssignedTo || null,
       });
       setTaskTitle('');
       setTaskDescription('');
@@ -325,12 +326,17 @@ const AdminCrmAccountDialog: React.FC<{
                 <label className="space-y-1 text-xs font-medium text-[#526273]">
                   Account owner
                   <select
-                    value={profile.assignedTo ?? ''}
+                    value={profile.assignedTo ?? (profile.assignedToOtherStaff ? '__other_staff__' : '')}
                     disabled={!canManageCrm}
-                    onChange={event => setProfile(current => current ? { ...current, assignedTo: event.target.value || undefined } : current)}
+                    onChange={event => setProfile(current => current ? {
+                      ...current,
+                      assignedTo: event.target.value && event.target.value !== '__other_staff__' ? event.target.value : undefined,
+                      assignedToOtherStaff: false,
+                    } : current)}
                     className="h-9 w-full rounded-md border border-[#E1E7ED] bg-white px-2.5 text-xs outline-none focus:border-[#6FA49E] disabled:opacity-60"
                   >
                     <option value="">Unassigned</option>
+                    {profile.assignedToOtherStaff && <option value="__other_staff__" disabled>Assigned to another staff member</option>}
                     {staff.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
                   </select>
                 </label>
@@ -404,10 +410,10 @@ const AdminCrmAccountDialog: React.FC<{
                     className="h-9 rounded-md border border-[#E1E7ED] bg-white px-2.5 text-xs"
                     aria-label="Assign follow-up to staff"
                   >
-                    <option value="">Assign to staff…</option>
+                    <option value="">Unassigned</option>
                     {staff.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
                   </select>
-                  <Button size="sm" onClick={() => void addTask()} disabled={!taskTitle.trim() || !taskAssignedTo || !taskDueAt || !Number.isFinite(Date.parse(taskDueAt))}>
+                  <Button size="sm" onClick={() => void addTask()} disabled={!taskTitle.trim() || !taskDueAt || !Number.isFinite(Date.parse(taskDueAt))}>
                     <CalendarClock className="mr-1.5 h-3.5 w-3.5" /> Schedule follow-up
                   </Button>
                   <Textarea className="sm:col-span-2" value={taskDescription} onChange={event => setTaskDescription(event.target.value)} maxLength={1000} placeholder="Optional task details" />

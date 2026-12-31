@@ -58,7 +58,9 @@ const AdminSupport = () => {
       ? ticket.status === 'open' || ticket.status === 'in_progress'
       : ticket.status === statusFilter))
     .filter(ticket => !priorityFilter || ticket.priority === priorityFilter)
-    .filter(ticket => !ownerFilter || (ownerFilter === 'unassigned' ? !ticket.assignedTo : ticket.assignedTo === ownerFilter))
+    .filter(ticket => !ownerFilter || (ownerFilter === 'unassigned'
+      ? !ticket.assignedTo && !ticket.assignedToOtherStaff
+      : ticket.assignedTo === ownerFilter))
     .filter(ticket => {
       const query = search.trim().toLocaleLowerCase();
       return !query || ticket.subject.toLocaleLowerCase().includes(query) ||
@@ -120,7 +122,9 @@ const AdminSupport = () => {
       await supportService.updateTicket(ticketId, { assignedTo });
       await queryClient.invalidateQueries({ queryKey: ['support-tickets'] });
       const nextAssignee = assignedTo || undefined;
-      setSelectedTicket(current => current?.ticketId === ticketId ? { ...current, assignedTo: nextAssignee } : current);
+      setSelectedTicket(current => current?.ticketId === ticketId
+        ? { ...current, assignedTo: nextAssignee, assignedToOtherStaff: false }
+        : current);
       toast({
         title: 'Assignment updated',
         description: nextAssignee ? `Assigned to ${staffNames.get(nextAssignee) ?? 'staff member'}` : 'Ticket returned to the unassigned queue',
@@ -184,7 +188,7 @@ const AdminSupport = () => {
           { label: 'Active queue', value: activeTickets.length, className: 'text-[#34475A]' },
           { label: 'Open over 24 hours', value: activeTickets.filter(ticket => (ticketAgeHours(ticket.createdAt) ?? 0) >= 24).length, className: 'text-[#806221]' },
           { label: 'Open over 72 hours', value: activeTickets.filter(ticket => (ticketAgeHours(ticket.createdAt) ?? 0) >= 72).length, className: 'text-[#A14635]' },
-          { label: 'Unassigned', value: activeTickets.filter(ticket => !ticket.assignedTo).length, className: 'text-[#526273]' },
+          { label: 'Unassigned', value: activeTickets.filter(ticket => !ticket.assignedTo && !ticket.assignedToOtherStaff).length, className: 'text-[#526273]' },
         ].map(metric => (
           <div key={metric.label} className="rounded-xl border border-[#E2E8EE] bg-white p-3 shadow-sm">
             <p className="text-[11px] font-medium text-[#778596]">{metric.label}</p>
@@ -263,7 +267,9 @@ const AdminSupport = () => {
                 </span>
               </TableCell>
               <TableCell className="text-xs text-[#66798D]">
-                {ticket.assignedTo ? staffNames.get(ticket.assignedTo) ?? 'Former staff member' : 'Unassigned'}
+                {ticket.assignedToOtherStaff
+                  ? 'Assigned to another staff member'
+                  : ticket.assignedTo ? staffNames.get(ticket.assignedTo) ?? 'Former staff member' : 'Unassigned'}
               </TableCell>
               <TableCell>
                 <Dialog>
@@ -293,11 +299,14 @@ const AdminSupport = () => {
                       <label className="block space-y-1 text-sm font-medium">
                         <span className="flex items-center gap-1.5"><UserRound className="h-4 w-4" aria-hidden="true" />Ticket owner</span>
                         <select
-                          value={selectedTicket?.assignedTo ?? ''}
+                          value={selectedTicket?.assignedTo ?? (selectedTicket?.assignedToOtherStaff ? '__other_staff__' : '')}
                           onChange={event => selectedTicket && void handleAssignmentChange(selectedTicket.ticketId, event.target.value)}
                           className="h-10 w-full rounded-md border border-[#E1E7ED] bg-white px-3 text-sm"
                         >
                           <option value="">Unassigned</option>
+                          {selectedTicket?.assignedToOtherStaff && (
+                            <option value="__other_staff__" disabled>Assigned to another staff member</option>
+                          )}
                           {staff.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
                         </select>
                       </label>

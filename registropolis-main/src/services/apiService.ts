@@ -319,7 +319,7 @@ export const adminAPI = {
     title: string;
     description?: string;
     dueAt: string;
-    assignedTo: string;
+    assignedTo?: string | null;
   }) => apiRequest('/admin/crm/tasks', 'POST', task),
   updateCrmTask: (taskId: string, update: { status?: 'open' | 'completed' | 'canceled'; dueAt?: string }) =>
     apiRequest(`/admin/crm/tasks/${encodeURIComponent(taskId)}`, 'PATCH', update),

@@ -6,6 +6,12 @@ import {
   STAFF_OVERVIEW_METRICS,
   STAFF_ROLES,
 } from '../registropolis-main/src/config/adminAccess.ts';
+import {
+  canAssignToStaff,
+  canViewStaffAccount,
+  filterVisibleAccounts,
+  filterVisibleStaffOptions,
+} from '../adminStaffVisibilityPolicy.ts';
 
 test('only superadmins can manage staff access', () => {
   for (const role of STAFF_ROLES) {
@@ -69,4 +75,30 @@ test('overview metrics are scoped to each staff role', () => {
   assert.deepEqual(STAFF_OVERVIEW_METRICS.operations, ['totalUsers', 'overdueFollowUps', 'sponsoredBusinesses']);
   assert.deepEqual(STAFF_OVERVIEW_METRICS.moderator, ['totalUsers', 'activeListings', 'pendingModeration', 'pendingVerifications']);
   assert.deepEqual(STAFF_OVERVIEW_METRICS.support, ['openTickets', 'ticketsAging24h', 'ticketsAging72h']);
+});
+
+test('non-superadmins cannot discover staff accounts or other staff options', () => {
+  const accounts = [
+    { id: 'customer-1', role: 'customer' },
+    { id: 'ops-1', role: 'admin', staffRole: 'operations' },
+    { id: 'support-1', role: 'admin', staffRole: 'support' },
+    { id: 'legacy-mod', role: 'moderator' },
+  ];
+  assert.deepEqual(filterVisibleAccounts('support', accounts).map(account => account.id), ['customer-1']);
+  assert.equal(canViewStaffAccount('support', accounts[1]), false);
+  assert.deepEqual(
+    filterVisibleStaffOptions('support', 'support-1', accounts.filter(account => account.role !== 'customer')),
+    [accounts[2]],
+  );
+  assert.deepEqual(
+    filterVisibleStaffOptions('superadmin', 'support-1', accounts.filter(account => account.role !== 'customer')),
+    accounts.slice(1),
+  );
+});
+
+test('non-superadmins may only assign work to themselves or leave it unassigned', () => {
+  assert.equal(canAssignToStaff('operations', 'ops-1', 'ops-1'), true);
+  assert.equal(canAssignToStaff('operations', 'ops-1', null), true);
+  assert.equal(canAssignToStaff('operations', 'ops-1', 'support-1'), false);
+  assert.equal(canAssignToStaff('superadmin', 'admin-1', 'support-1'), true);
 });

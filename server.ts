@@ -39,6 +39,12 @@ import {
   type AccountViewAccessLevel,
 } from './adminAccountAccessPolicy';
 import {
+  canAssignToStaff,
+  canViewStaffAccount,
+  filterVisibleAccounts,
+  filterVisibleStaffOptions,
+} from './adminStaffVisibilityPolicy';
+import {
   ACCOUNT_VIEW_TOKEN_PREFIX,
   createAccountViewToken,
   verifyAccountViewToken,
@@ -251,7 +257,7 @@ type CrmTask = {
   title: string;
   description?: string;
   dueAt: string;
-  assignedTo: string;
+  assignedTo?: string;
   status: 'open' | 'completed' | 'canceled';
   createdBy: string;
   createdAt: string;
@@ -390,11 +396,12 @@ type SupportTicket = {
   createdAt: Date;
   updatedAt: Date;
   assignedTo?: string;
+  assignedToOtherStaff?: boolean;
   resolution?: string;
   userWarned?: boolean;
   responses?: Array<{
     responseId: string;
-    responderId: string;
+    responderId?: string;
     message: string;
     createdAt: Date;
     isAdminResponse: boolean;
@@ -1429,16 +1436,37 @@ async function getOrCreateCrmProfile(userId: string, updatedBy: string) {
   return profile;
 }
 
-async function getCrmStaffOptions() {
+async function getCrmStaffOptions(actorRole: string | undefined, actorId: string) {
   const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
   const staff = await users.find().toArray();
-  return staff
+  const options = staff
     .filter(user => !user.deletedAt && ((user.role === 'admin' && validRoles.includes(user.staffRole as AdminStaffRole)) || user.role === 'moderator'))
     .map(user => ({
       id: user.id,
       name: user.name || user.email || 'Staff member',
       staffRole: user.staffRole ?? 'moderator',
     }));
+  return filterVisibleStaffOptions(actorRole, actorId, options);
+}
+
+function visibleSupportTicket(ticket: SupportTicket, actorRole: string | undefined, actorId: string) {
+  const { userId, assignedTo, responses, ...visibleTicket } = ticket;
+  const assignedToOtherStaff = actorRole !== 'superadmin' && Boolean(assignedTo) && assignedTo !== actorId;
+  return {
+    ...visibleTicket,
+    ...(actorRole === 'superadmin' ? { userId } : {}),
+    ...(!assignedToOtherStaff && assignedTo ? { assignedTo } : {}),
+    ...(assignedToOtherStaff ? { assignedToOtherStaff: true } : {}),
+    ...(responses ? {
+      responses: actorRole === 'superadmin'
+        ? responses
+        : responses.map(response => {
+          const visibleResponse = { ...response };
+          delete visibleResponse.responderId;
+          return visibleResponse;
+        }),
+    } : {}),
+  };
 }
 
 async function getAccountDirectoryContext() {
@@ -3033,13 +3061,16 @@ app.get('/api/support/tickets', authMiddleware, async (req: any, res) => {
       STAFF_ROLE_PERMISSIONS[staffRole].includes('support:reply');
     const query = mayReadAllTickets ? {} : { userId: req.user.userId };
     const tickets = await supportTickets.find(query).sort({ createdAt: -1 }).toArray();
-    res.json({ success: true, tickets });
+    res.json({
+      success: true,
+      tickets: tickets.map(ticket => visibleSupportTicket(ticket, staffRole, req.user.userId)),
+    });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/support/staff', adminMiddleware, requirePermission('support:reply'), async (_req, res) => {
+app.get('/api/support/staff', adminMiddleware, requirePermission('support:reply'), async (req: any, res) => {
   try {
-    res.json({ success: true, staff: await getCrmStaffOptions() });
+    res.json({ success: true, staff: await getCrmStaffOptions(req.staffRole, req.user.userId) });
   } catch (error) {
     console.error('Support staff lookup failed:', error);
     res.status(500).json({ success: false, message: 'Could not load support staff' });
@@ -3123,6 +3154,9 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
             !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
           return res.status(400).json({ success: false, message: 'Assign the ticket to an active staff member' });
         }
+        if (!canAssignToStaff(req.staffRole, req.user.userId, owner.id)) {
+          return res.status(403).json({ success: false, message: 'You may only assign tickets to yourself or leave them unassigned' });
+        }
         updates.assignedTo = owner.id;
       } else {
         unset.assignedTo = '';
@@ -3157,11 +3191,11 @@ app.patch('/api/support/tickets/:id', adminMiddleware, requirePermission('suppor
     });
     res.json({
       success: true,
-      ticket: {
+      ticket: visibleSupportTicket({
         ...ticket,
         ...updates,
         ...(Object.keys(unset).length ? { assignedTo: undefined } : {}),
-      },
+      }, req.staffRole, req.user.userId),
     });
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
@@ -3507,7 +3541,7 @@ app.get('/api/admin/search', adminMiddleware, requirePermission('users:read'), a
     const includes = (value: unknown) => typeof value === 'string' && value.toLocaleLowerCase().includes(query);
     const maskEmail = (email?: string) => email?.replace(/^(.).+(@.*)$/, '$1••••$2');
     const results = [
-      ...allUsers.filter(user => includes(user.name) || includes(user.email) || includes(user.id)).slice(0, 8)
+      ...filterVisibleAccounts(req.staffRole, allUsers).filter(user => includes(user.name) || includes(user.email) || includes(user.id)).slice(0, 8)
         .map(user => ({ type: 'user', id: user.id, label: user.name, detail: maskEmail(user.email), href: `/admin?tab=users&user=${encodeURIComponent(user.id)}` })),
       ...allListings.filter(listing => includes(listing.id) || includes(listing.section) || includes(listing.data?.title) || includes(listing.data?.name)).slice(0, 8)
         .map(listing => ({ type: 'listing', id: listing.id, label: listing.data?.title || listing.data?.name || 'Untitled listing', detail: listing.section, href: '/admin?tab=moderation' })),
@@ -3780,7 +3814,7 @@ app.post('/api/admin/verifications/decide', adminMiddleware, requirePermission('
 app.get('/api/admin/users/:id/timeline', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const [userListings, restrictions, tickets, verifications, logs, buyerOrders, sellerOrdersForUser, interactions, sentMessages, receivedMessages] = await Promise.all([
       listings.find({ userId: req.params.id }).toArray(),
       userRestrictions.find({ userId: req.params.id }).toArray(),
@@ -3967,7 +4001,7 @@ app.get('/api/admin/staff', adminMiddleware, requirePermission('staff:manage'), 
   } catch (err: any) { res.status(500).json({ message: err.message }); }
 });
 
-app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm'), async (_req, res) => {
+app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
   try {
     const [context, profiles, tasks, interactions, recentMessages, orders, recentListings, tickets, staff] = await Promise.all([
       getAccountDirectoryContext(),
@@ -3978,7 +4012,7 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
       sellerOrders.find().toArray(),
       listings.find().toArray(),
       supportTickets.find().toArray(),
-      getCrmStaffOptions(),
+      getCrmStaffOptions(req.staffRole, req.user.userId),
     ]);
     const now = Date.now();
     const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
@@ -4002,10 +4036,11 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
     for (const ticket of tickets) {
       if (Date.parse(String(ticket.updatedAt ?? ticket.createdAt)) >= thirtyDaysAgo) activeIds.add(ticket.userId);
     }
-    const customerIds = new Set(context.allUsers
+    const visibleUsers = filterVisibleAccounts(req.staffRole, context.allUsers);
+    const customerIds = new Set(visibleUsers
       .filter(user => ['customers', 'sellers'].includes(getAdminAccountCategory(user, context.sellerIds)))
       .map(user => user.id));
-    const crmAccounts = context.allUsers.filter(user =>
+    const crmAccounts = visibleUsers.filter(user =>
       ['customers', 'sellers'].includes(getAdminAccountCategory(user, context.sellerIds)),
     );
     const segmentCounts = Object.fromEntries(CRM_SEGMENTS.map(segment => [
@@ -4027,7 +4062,7 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
       const nextMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 1).getTime();
       return {
         month: monthKey,
-        count: context.allUsers.filter(user => {
+        count: visibleUsers.filter(user => {
           const createdAt = Date.parse(user.createdAt);
           return createdAt >= monthDate.getTime() && createdAt < nextMonth;
         }).length,
@@ -4037,7 +4072,7 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
     res.json({
       success: true,
       insights: {
-        newAccounts30d: context.allUsers.filter(user => Date.parse(user.createdAt) >= thirtyDaysAgo).length,
+        newAccounts30d: visibleUsers.filter(user => Date.parse(user.createdAt) >= thirtyDaysAgo).length,
         activeAccounts30d: [...activeIds].filter(id => customerIds.has(id)).length,
         repeatBuyers: [...ordersByBuyer.values()].filter(count => count > 1).length,
         inquiryToOrderRate: inquiryUsers.size ? Math.round((buyersWithInquiry / inquiryUsers.size) * 100) : null,
@@ -4060,6 +4095,12 @@ app.get('/api/admin/crm/insights', adminMiddleware, requirePermission('users:crm
 app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
     const { allUsers, sellerIds, profilesByUser } = await getAccountDirectoryContext();
+    const visibleUsers = filterVisibleAccounts(req.staffRole, allUsers);
+    const assignedToFilter = typeof req.query.assignedTo === 'string' ? req.query.assignedTo : '';
+    if (assignedToFilter && assignedToFilter !== 'unassigned' &&
+        !canAssignToStaff(req.staffRole, req.user.userId, assignedToFilter)) {
+      return res.status(403).json({ success: false, message: 'You may only filter by your own assignment or unassigned accounts' });
+    }
     const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     const mayViewCrm = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:crm');
     const includePii = req.query.includePii === 'true';
@@ -4070,7 +4111,7 @@ app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), as
       return res.status(403).json({ success: false, message: 'Permission required: users:crm' });
     }
     const page = buildAdminAccountPage(
-      allUsers,
+      visibleUsers,
       req.query,
       sellerIds,
       mayViewCrm ? profilesByUser : new Map<string, CrmProfile>(),
@@ -4085,7 +4126,12 @@ app.get('/api/admin/users', adminMiddleware, requirePermission('users:read'), as
           return {
             segment: profile?.segment ?? 'unassigned',
             tags: profile?.tags ?? [],
-            assignedTo: profile?.assignedTo,
+            ...(profile?.assignedTo && (req.staffRole === 'superadmin' || profile.assignedTo === req.user.userId)
+              ? { assignedTo: profile.assignedTo }
+              : {}),
+            ...(profile?.assignedTo && req.staffRole !== 'superadmin' && profile.assignedTo !== req.user.userId
+              ? { assignedToOtherStaff: true }
+              : {}),
             marketingConsent: profile?.marketingConsent ?? 'unknown',
           };
         })() } : {}),
@@ -4106,7 +4152,7 @@ app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:ex
     if (result.filteredTotal > 10000) {
       return res.status(413).json({ success: false, message: 'Narrow the filters to export 10,000 accounts or fewer' });
     }
-    const staff = await getCrmStaffOptions();
+    const staff = await getCrmStaffOptions(req.staffRole, req.user.userId);
     const staffNames = new Map(staff.map(member => [member.id, member.name]));
     const csvCell = (value: unknown) => {
       let text = value == null ? '' : String(value);
@@ -4159,7 +4205,7 @@ app.get('/api/admin/users/export', adminMiddleware, requirePermission('system:ex
 app.get('/api/admin/users/:id/profile', adminMiddleware, requirePermission('users:read'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     const includePii = req.query.includePii === 'true';
     if (includePii && !mayViewPii) {
@@ -4486,7 +4532,7 @@ app.patch('/api/admin/users/:id/profile', adminMiddleware, requirePermission('us
 app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const includePii = req.query.includePii === 'true';
     const mayViewPii = STAFF_ROLE_PERMISSIONS[req.staffRole as AdminStaffRole].includes('users:pii');
     if (includePii && !mayViewPii) {
@@ -4504,7 +4550,7 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
       listingInteractions.find({ actorId: target.id }).toArray(),
       supportTickets.find({ userId: target.id }).toArray(),
       userRestrictions.find({ userId: target.id }).toArray(),
-      getCrmStaffOptions(),
+      getCrmStaffOptions(req.staffRole, req.user.userId),
     ]);
     const profile: CrmProfile = {
       ...defaultCrmProfile(target.id),
@@ -4514,18 +4560,35 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
       marketingConsent: existingProfile?.marketingConsent ?? 'unknown',
     };
     const staffNames = new Map(staff.map(member => [member.id, member.name]));
-    const notesWithAuthors = await Promise.all(notes.map(async note => ({
+    const notesWithAuthors = await Promise.all(notes.map(async ({ createdBy, ...note }) => ({
       ...note,
-      createdByName: staffNames.get(note.createdBy) ?? (await users.findOne({ id: note.createdBy }))?.name ?? 'Former staff member',
+      createdByName: staffNames.get(createdBy) ?? (req.staffRole === 'superadmin'
+        ? (await users.findOne({ id: createdBy }))?.name ?? 'Former staff member'
+        : 'Another staff member'),
     })));
+    const { updatedBy, ...profileWithoutUpdater } = profile;
+    const visibleProfile = {
+      ...profileWithoutUpdater,
+      ...(req.staffRole === 'superadmin' ? { updatedBy } : {}),
+      ...(!profile.assignedTo || req.staffRole === 'superadmin' || profile.assignedTo === req.user.userId
+        ? {}
+        : { assignedTo: undefined, assignedToOtherStaff: true }),
+    };
     res.json({
       success: true,
       account: maskAdminAccountPii(safeUser(target), includePii),
-      profile,
+      profile: visibleProfile,
       notes: notesWithAuthors,
-      tasks: tasks.map(task => ({
+      tasks: tasks.map(({ assignedTo, createdBy, ...task }) => ({
         ...task,
-        assignedToName: staffNames.get(task.assignedTo) ?? 'Former staff member',
+        ...(req.staffRole === 'superadmin' ? { createdBy } : {}),
+        ...(!assignedTo || req.staffRole === 'superadmin' || assignedTo === req.user.userId ? { assignedTo } : {}),
+        ...(assignedTo && req.staffRole !== 'superadmin' && assignedTo !== req.user.userId
+          ? { assignedToOtherStaff: true }
+          : {}),
+        assignedToName: assignedTo
+          ? staffNames.get(assignedTo) ?? (req.staffRole === 'superadmin' ? 'Former staff member' : 'Assigned to another staff member')
+          : 'Unassigned',
       })),
       staff,
       summary: {
@@ -4546,7 +4609,7 @@ app.get('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('
 app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const body = req.body as Record<string, unknown>;
     const update: Partial<CrmProfile> = {};
     if (Object.hasOwn(body, 'segment')) {
@@ -4566,8 +4629,11 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
       } else if (typeof body.assignedTo === 'string') {
         const staff = await users.findOne({ id: body.assignedTo });
         const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
-        if (!staff || !((staff.role === 'admin' && validRoles.includes(staff.staffRole as AdminStaffRole)) || staff.role === 'moderator')) {
+        if (!staff || staff.deletedAt || !((staff.role === 'admin' && validRoles.includes(staff.staffRole as AdminStaffRole)) || staff.role === 'moderator')) {
           return res.status(400).json({ success: false, message: 'Assign the account to an active staff member' });
+        }
+        if (!canAssignToStaff(req.staffRole, req.user.userId, staff.id)) {
+          return res.status(403).json({ success: false, message: 'You may only assign accounts to yourself or leave them unassigned' });
         }
         update.assignedTo = staff.id;
       } else {
@@ -4620,7 +4686,17 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
       timestamp: new Date(),
       details: { targetUserId: target.id, fields: Object.keys(update) },
     });
-    res.json({ success: true, profile: next });
+    const { updatedBy, ...visibleNext } = next;
+    res.json({
+      success: true,
+      profile: {
+        ...visibleNext,
+        ...(req.staffRole === 'superadmin' ? { updatedBy } : {}),
+        ...(!next.assignedTo || req.staffRole === 'superadmin' || next.assignedTo === req.user.userId
+          ? {}
+          : { assignedTo: undefined, assignedToOtherStaff: true }),
+      },
+    });
   } catch (error) {
     console.error('CRM account profile update failed:', error);
     res.status(500).json({ success: false, message: 'Could not update CRM account profile' });
@@ -4630,7 +4706,7 @@ app.patch('/api/admin/users/:id/crm-profile', adminMiddleware, requirePermission
 app.post('/api/admin/users/:id/crm-notes', adminMiddleware, requirePermission('users:crm'), async (req: any, res) => {
   try {
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const content = typeof req.body.content === 'string' ? req.body.content.trim() : '';
     if (!content || content.length > 2000) {
       return res.status(400).json({ success: false, message: 'A note between 1 and 2,000 characters is required' });
@@ -4666,14 +4742,21 @@ app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm')
     if (typeof dueAt !== 'string' || !Number.isFinite(Date.parse(dueAt))) {
       return res.status(400).json({ success: false, message: 'Provide a valid follow-up date and time' });
     }
+    if (assignedTo !== undefined && assignedTo !== null && typeof assignedTo !== 'string') {
+      return res.status(400).json({ success: false, message: 'Choose a valid staff owner' });
+    }
+    const requestedOwnerId = typeof assignedTo === 'string' ? assignedTo.trim() : '';
     const [target, owner] = await Promise.all([
       users.findOne({ id: userId }),
-      typeof assignedTo === 'string' ? users.findOne({ id: assignedTo }) : Promise.resolve(null),
+      requestedOwnerId ? users.findOne({ id: requestedOwnerId }) : Promise.resolve(null),
     ]);
-    if (!target) return res.status(404).json({ success: false, message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ success: false, message: 'User not found' });
     const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
-    if (!owner || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
+    if (requestedOwnerId && (!owner || owner.deletedAt || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator'))) {
       return res.status(400).json({ success: false, message: 'Assign the follow-up to an active staff member' });
+    }
+    if (!canAssignToStaff(req.staffRole, req.user.userId, owner?.id ?? null)) {
+      return res.status(403).json({ success: false, message: 'You may only assign follow-ups to yourself or leave them unassigned' });
     }
     if (typeof description !== 'undefined' && (typeof description !== 'string' || description.length > 1000)) {
       return res.status(400).json({ success: false, message: 'Task details must be 1,000 characters or fewer' });
@@ -4685,7 +4768,7 @@ app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm')
       title: title.trim(),
       ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}),
       dueAt: new Date(dueAt).toISOString(),
-      assignedTo: owner.id,
+      ...(owner ? { assignedTo: owner.id } : {}),
       status: 'open',
       createdBy: req.user.userId,
       createdAt: now,
@@ -4696,7 +4779,7 @@ app.post('/api/admin/crm/tasks', adminMiddleware, requirePermission('users:crm')
       action: 'create_crm_follow_up',
       performedBy: requestActorId(req),
       timestamp: new Date(),
-      details: { targetUserId: target.id, taskId: task.id, dueAt: task.dueAt, assignedTo: owner.id },
+      details: { targetUserId: target.id, taskId: task.id, dueAt: task.dueAt, assignedTo: owner?.id ?? null },
     });
     res.status(201).json({ success: true, task });
   } catch (error) {
@@ -4709,6 +4792,13 @@ app.patch('/api/admin/crm/tasks/:id', adminMiddleware, requirePermission('users:
   try {
     const task = await crmTasks.findOne({ id: req.params.id });
     if (!task) return res.status(404).json({ success: false, message: 'Follow-up not found' });
+    if (!canAssignToStaff(req.staffRole, req.user.userId, task.assignedTo ?? null)) {
+      return res.status(404).json({ success: false, message: 'Follow-up not found' });
+    }
+    const target = await users.findOne({ id: task.userId });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) {
+      return res.status(404).json({ success: false, message: 'Follow-up not found' });
+    }
     const update: Partial<CrmTask> = {};
     if (Object.hasOwn(req.body, 'status')) {
       if (!['open', 'completed', 'canceled'].includes(String(req.body.status))) {
@@ -4738,7 +4828,17 @@ app.patch('/api/admin/crm/tasks/:id', adminMiddleware, requirePermission('users:
       timestamp: new Date(),
       details: { targetUserId: task.userId, taskId: task.id, status: next.status },
     });
-    res.json({ success: true, task: next });
+    const { assignedTo, ...visibleTask } = next;
+    res.json({
+      success: true,
+      task: {
+        ...visibleTask,
+        ...(assignedTo && (req.staffRole === 'superadmin' || assignedTo === req.user.userId) ? { assignedTo } : {}),
+        ...(assignedTo && req.staffRole !== 'superadmin' && assignedTo !== req.user.userId
+          ? { assignedToOtherStaff: true }
+          : {}),
+      },
+    });
   } catch (error) {
     console.error('CRM follow-up update failed:', error);
     res.status(500).json({ success: false, message: 'Could not update CRM follow-up' });
@@ -4768,8 +4868,11 @@ app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('us
     if (typeof ownerId === 'string') {
       const owner = await users.findOne({ id: ownerId });
       const validRoles: AdminStaffRole[] = ['superadmin', 'operations', 'moderator', 'support'];
-      if (!owner || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
+      if (!owner || owner.deletedAt || !((owner.role === 'admin' && validRoles.includes(owner.staffRole as AdminStaffRole)) || owner.role === 'moderator')) {
         return res.status(400).json({ success: false, message: 'Assign accounts to an active staff member' });
+      }
+      if (!canAssignToStaff(req.staffRole, req.user.userId, owner.id)) {
+        return res.status(403).json({ success: false, message: 'You may only assign accounts to yourself or leave them unassigned' });
       }
     }
     if (typeof segment === 'undefined' && typeof tagAction === 'undefined' && typeof ownerId === 'undefined') {
@@ -4781,7 +4884,7 @@ app.patch('/api/admin/crm/profiles/bulk', adminMiddleware, requirePermission('us
     const now = new Date().toISOString();
     for (const userId of userIds) {
       const target = await users.findOne({ id: userId });
-      if (!target) {
+      if (!target || !canViewStaffAccount(req.staffRole, target)) {
         failedIds.push(userId);
         continue;
       }
@@ -4989,7 +5092,7 @@ app.post('/api/admin/users/:id/restrict', adminMiddleware, requirePermission('us
       return res.status(400).json({ message: 'Provide a valid restriction type and a reason of at least 10 characters' });
     }
     const target = await users.findOne({ id: req.params.id });
-    if (!target) return res.status(404).json({ message: 'User not found' });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ message: 'User not found' });
     if (target.deletedAt) return res.status(409).json({ message: 'Cannot restrict a deactivated account' });
     let expiration: Date | undefined;
     if (type !== 'ban') {
@@ -5017,6 +5120,10 @@ app.post('/api/admin/users/:id/restrict', adminMiddleware, requirePermission('us
 
 app.get('/api/admin/users/:id/restrictions', adminMiddleware, requirePermission('users:ban'), async (req: any, res) => {
   try {
+    const target = await users.findOne({ id: req.params.id });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
     const restrictions = await userRestrictions.find({ userId: req.params.id }).toArray();
     const presentRestrictions = restrictions.map(restriction => {
       const endDate = restriction.endDate ?? restriction.expiresAt;
@@ -5081,11 +5188,14 @@ app.post('/api/account/restrictions/:id/appeals', authMiddleware, async (req: an
   }
 });
 
-app.get('/api/admin/restrictions', adminMiddleware, requirePermission('users:ban'), async (_req: any, res) => {
+app.get('/api/admin/restrictions', adminMiddleware, requirePermission('users:ban'), async (req: any, res) => {
   try {
-    const restrictions = await userRestrictions.find().sort({ createdAt: -1 }).toArray();
-    const userIds = [...new Set(restrictions.map(restriction => restriction.userId))];
-    const restrictedUsers = await users.find({ id: { $in: userIds } }, { projection: { id: 1, name: 1 } }).toArray();
+    const allRestrictions = await userRestrictions.find().sort({ createdAt: -1 }).toArray();
+    const userIds = [...new Set(allRestrictions.map(restriction => restriction.userId))];
+    const restrictedUsers = await users.find({ id: { $in: userIds } }, { projection: { id: 1, name: 1, role: 1, staffRole: 1 } }).toArray();
+    const visibleUsers = filterVisibleAccounts(req.staffRole, restrictedUsers);
+    const visibleUserIds = new Set(visibleUsers.map(user => user.id));
+    const restrictions = allRestrictions.filter(restriction => visibleUserIds.has(restriction.userId));
     const names = new Map(restrictedUsers.map(user => [user.id, user.name]));
     res.json({ success: true, restrictions: restrictions.map(restriction => {
       const endDate = restriction.endDate ?? restriction.expiresAt;
@@ -5099,6 +5209,8 @@ app.patch('/api/admin/restrictions/:id/lift', adminMiddleware, requirePermission
   try {
     const restriction = await userRestrictions.findOne({ id: req.params.id });
     if (!restriction) return res.status(404).json({ message: 'Restriction not found' });
+    const target = await users.findOne({ id: restriction.userId });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) return res.status(404).json({ message: 'Restriction not found' });
     await userRestrictions.updateOne({ id: req.params.id }, { $set: { status: 'lifted', liftedAt: new Date(), liftedBy: req.user.userId } });
     await adminLogs.insertOne({ id: uid(), action: 'lift_restriction', performedBy: requestActorId(req), timestamp: new Date(), details: { restrictionId: req.params.id, userId: restriction.userId } });
     res.json({ success: true });
@@ -5114,6 +5226,10 @@ app.patch('/api/admin/restrictions/:id/appeal', adminMiddleware, requirePermissi
     }
     const restriction = await userRestrictions.findOne({ id: req.params.id });
     if (!restriction) return res.status(404).json({ success: false, message: 'Restriction not found' });
+    const target = await users.findOne({ id: restriction.userId });
+    if (!target || !canViewStaffAccount(req.staffRole, target)) {
+      return res.status(404).json({ success: false, message: 'Restriction not found' });
+    }
     if (restriction.appeal?.status !== 'pending') {
       return res.status(409).json({ success: false, message: 'This restriction has no pending appeal' });
     }
