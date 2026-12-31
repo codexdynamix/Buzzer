@@ -37,7 +37,7 @@ import BuyerOrdersPage from "./pages/BuyerOrdersPage";
 import ProfilePage from "./pages/ProfilePage";
 import SellerCompareBar from "@/components/compare/SellerCompareBar";
 import { AnimatePresence } from "framer-motion";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -147,11 +147,36 @@ const PageViewTracker = () => {
 const AccountViewBanner = () => {
   const { user, isAccountView, accountViewActor, accountViewExpiresAt, stopAccountView } = useAuth();
   const navigate = useNavigate();
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const banner = bannerRef.current;
+    if (!isAccountView || !banner) {
+      document.documentElement.style.removeProperty('--account-view-banner-height');
+      return;
+    }
+
+    const updateHeight = () => {
+      document.documentElement.style.setProperty(
+        '--account-view-banner-height',
+        `${banner.getBoundingClientRect().height}px`,
+      );
+    };
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(banner);
+    updateHeight();
+
+    return () => {
+      observer.disconnect();
+      document.documentElement.style.removeProperty('--account-view-banner-height');
+    };
+  }, [isAccountView]);
+
   if (!isAccountView) return null;
 
   const expiresAt = accountViewExpiresAt ? new Date(accountViewExpiresAt).toLocaleTimeString() : 'soon';
   return (
-    <div role="status" className="sticky top-0 z-[70] flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-950 shadow-sm">
+    <div ref={bannerRef} role="status" className="sticky top-0 z-[70] flex flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-100 px-4 py-2 text-sm text-amber-950 shadow-sm">
       <p className="font-medium">
         Read-only account view: {user?.name ?? 'account'} · opened by {accountViewActor?.name ?? 'staff'} · expires {expiresAt}
       </p>

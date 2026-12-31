@@ -33,7 +33,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({
      */
     <div
       className="flex overflow-hidden bg-background w-full"
-      style={{ height: '100dvh' }}
+      style={{ height: 'calc(100dvh - var(--account-view-banner-height, 0px))' }}
       data-testid="app-layout"
     >
       <main
