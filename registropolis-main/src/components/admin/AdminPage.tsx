@@ -19,7 +19,7 @@ export const AdminPage = ({
   className,
   children,
 }: AdminPageProps) => (
-  <section className={cn('mx-auto grid w-full max-w-[1560px] gap-4', className)}>
+  <section className={cn('grid w-full min-w-0 gap-4', className)}>
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#43877F]">{eyebrow}</p>

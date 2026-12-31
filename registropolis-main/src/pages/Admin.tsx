@@ -315,7 +315,7 @@ const Admin = () => {
           </div>
         </header>
 
-        <div className="mx-auto grid min-h-[calc(100vh-61px)] max-w-[1920px] lg:h-[calc(100dvh-61px)] lg:min-h-0 lg:overflow-hidden lg:grid-cols-[232px_minmax(0,1fr)]">
+        <div className="grid min-h-[calc(100vh-61px)] w-full lg:h-[calc(100dvh-61px)] lg:min-h-0 lg:overflow-hidden lg:grid-cols-[232px_minmax(0,1fr)]">
           <aside className="border-b border-[#E4E9EF] bg-white p-2.5 text-[#4C5C6D] lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:border-[#E4E9EF] lg:p-3">
             <nav aria-label="Back-office modules" className="grid grid-cols-2 gap-1.5 lg:block lg:space-y-4">
               {sections.map(section => (
@@ -394,7 +394,7 @@ const Admin = () => {
                   </div>
                 )}
               >
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2400px]:grid-cols-6">
                   {summaryCards.map(card => {
                     const tab = card.tab;
                     const isActionable = tab !== undefined && allowedNavigation.some(item => item.id === tab);

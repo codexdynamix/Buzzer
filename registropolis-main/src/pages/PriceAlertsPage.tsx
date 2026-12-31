@@ -21,7 +21,7 @@ export default function PriceAlertsPage() {
 
   return (
     <AppLayout withSidebar>
-      <div className="max-w-2xl mx-auto px-4 py-8">
+      <div className="w-full px-4 py-8 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="flex items-center gap-3 mb-8">
           <button

@@ -52,7 +52,7 @@ export default function BuyerOrdersPage() {
   return (
     <AppLayout withSidebar>
       <div className="flex-1 overflow-y-auto px-4 pb-24 pt-5 sm:px-7 sm:pt-8">
-        <div className="mx-auto max-w-4xl space-y-5">
+        <div className="w-full space-y-5">
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#43877F]">Purchases</p>

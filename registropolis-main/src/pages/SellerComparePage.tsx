@@ -256,7 +256,7 @@ export default function SellerComparePage() {
         </button>
       </div>
 
-      <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
+      <div className="w-full px-4 py-6 space-y-6 sm:px-6 lg:px-8">
 
         {/* Seller headers */}
         <div className="grid grid-cols-2 gap-4">

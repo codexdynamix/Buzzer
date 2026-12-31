@@ -102,7 +102,7 @@ const ProfileSettings: React.FC<ProfileSettingsProps> = ({ user: propUser }) => 
   const initials = profileData.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase() || '?';
 
   return (
-    <div className="space-y-4 max-w-xl">
+    <div className="w-full space-y-4">
       {/* ── Photo card ── */}
       <div className="rounded-2xl p-6" style={{ backgroundColor: '#fff', border: '1px solid #E8E2D8' }}>
         <div className="flex items-center gap-5">
