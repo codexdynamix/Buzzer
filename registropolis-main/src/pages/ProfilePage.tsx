@@ -226,7 +226,7 @@ export default function ProfilePage() {
           </motion.div>
 
           {/* ── Profile info ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
+          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.08 }}>
             <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
               <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid #F0EBE1' }}>
                 <div>
@@ -258,9 +258,9 @@ export default function ProfilePage() {
                 )}
               </div>
 
-              <div className="p-5 space-y-4">
+              <div className="p-5">
                 {isEditing ? (
-                  <>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <Field label={t('Full name')} icon={User}>
                       <input
                         value={profile.name}
@@ -279,7 +279,7 @@ export default function ProfilePage() {
                         style={inputStyle}
                       />
                     </Field>
-                    <div>
+                    <div className="md:col-span-2">
                       <label className="block text-xs font-semibold mb-1.5" style={{ color: '#6E7A8A' }}>{t('Bio')}</label>
                       <textarea
                         value={profile.bio}
@@ -290,9 +290,9 @@ export default function ProfilePage() {
                         style={inputStyle}
                       />
                     </div>
-                  </>
+                  </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {[
                       { label: t('Name'), value: profile.name, Icon: User },
                       { label: t('Email'), value: user?.email || t('Not provided'), Icon: Mail },
@@ -533,12 +533,12 @@ export default function ProfilePage() {
           </motion.div>
 
           {/* ── Account / sign out ── */}
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.20 }}>
+          <motion.div className="lg:col-span-2" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, delay: 0.20 }}>
             <div className="rounded-2xl p-5" style={{ border: '1px solid #E8E2D8', backgroundColor: '#fff' }}>
               <p className="text-xs font-semibold uppercase tracking-wider mb-4" style={{ color: '#6E7A8A' }}>{t('Account')}</p>
               <button
                 onClick={signOut}
-                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold border transition-all hover:bg-red-50"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 py-3 px-6 rounded-xl text-sm font-semibold border transition-all hover:bg-red-50"
                 style={{ borderColor: '#fecaca', color: '#dc2626' }}
               >
                 <LogOut size={15} /> {t('Sign out')}
